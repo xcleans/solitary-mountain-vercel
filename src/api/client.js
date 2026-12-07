@@ -1,0 +1,152 @@
+// 统一后端联机客户端（Vercel 同域 /api/* + 自动 Mock 兜底）
+const MOCK_RELICS = [
+  { id: 'relic_chrono_1', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。', claimed: false },
+  { id: 'relic_chrono_2', name: '逆熵怀表残片', note: '时间在这里停在了第 28 个黄昏。', claimed: false }
+];
+
+const MOCK_LANTERNS = [
+  { fromPlanetId: 'FS-26·7C1E·MIST', text: '今天山顶起雾了，慢一点也没关系。' },
+  { fromPlanetId: 'FS-26·4B2A·SOL', text: '把焦虑折成纸船，放进星海里漂走吧。' }
+];
+
+const FALLBACK_ORACLES = [
+  '山风不问归期，云散时答案自会落在石阶上。',
+  '把急促的呼吸交给松涛，慢下来的那一刻已在路上。',
+  '星轨从不催促黎明，你只需照亮脚下这一步。',
+  '落叶归根并非结束，而是为下一季留出空隙。'
+];
+
+export class FuShanApiClient {
+  constructor() {
+    this.baseUrl =
+      (typeof window !== 'undefined' && window.FUSHAN_CONFIG?.apiBaseUrl) ||
+      (typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : '');
+    this.sessionToken = localStorage.getItem('fushan_session_token') || '';
+    this.isLive = false;
+  }
+
+  async _request(path, { method = 'GET', body, auth = false } = {}) {
+    if (!this.baseUrl) throw new Error('offline');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8500);
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (auth && this.sessionToken) headers.Authorization = `Bearer ${this.sessionToken}`;
+      const res = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+        signal: controller.signal
+      });
+      const data = await res.json();
+      if (!res.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${res.status}`);
+      this.isLive = true;
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async checkHealth() {
+    try {
+      const res = await this._request('/api/health');
+      return { live: true, ...res };
+    } catch {
+      this.isLive = false;
+      return { live: false, service: 'mock-preview' };
+    }
+  }
+
+  async bindPlanet(payload) {
+    try {
+      const res = await this._request('/api/planet/bind', { method: 'POST', body: payload });
+      if (res.sessionToken) {
+        this.sessionToken = res.sessionToken;
+        localStorage.setItem('fushan_session_token', res.sessionToken);
+      }
+      return res;
+    } catch {
+      return { ok: true, restored: false, planetId: payload.planetId, mock: true };
+    }
+  }
+
+  async syncPlanet(encryptedSnapshot) {
+    try {
+      return await this._request('/api/planet/sync', { method: 'POST', auth: true, body: { encryptedSnapshot } });
+    } catch {
+      return { ok: true, lastSeenAt: Date.now(), mock: true };
+    }
+  }
+
+  async scanWilderness() {
+    try {
+      return await this._request('/api/wilderness/scan');
+    } catch {
+      return {
+        ok: true,
+        mock: true,
+        planets: [
+          {
+            planetId: 'FS-25·3D9A·CHRONO',
+            seed: 3948172,
+            daysAdrift: 95,
+            relics: MOCK_RELICS.filter((r) => !r.claimed)
+          }
+        ]
+      };
+    }
+  }
+
+  async claimRelic(targetPlanetId, relicId) {
+    try {
+      return await this._request('/api/wilderness/claim', { method: 'POST', body: { targetPlanetId, relicId } });
+    } catch {
+      const found = MOCK_RELICS.find((r) => r.id === relicId);
+      if (found) found.claimed = true;
+      return {
+        ok: true,
+        mock: true,
+        relic: found || { id: relicId, name: '琥珀星尘瓶', note: '一段来自荒芜星海的回响。', fromPlanetId: targetPlanetId }
+      };
+    }
+  }
+
+  async exchangeLantern(fromPlanetId, text) {
+    try {
+      return await this._request('/api/lanterns/exchange', { method: 'POST', body: { fromPlanetId, text } });
+    } catch {
+      const pick = MOCK_LANTERNS[Math.floor(Math.random() * MOCK_LANTERNS.length)];
+      MOCK_LANTERNS.push({ fromPlanetId, text });
+      return { ok: true, mock: true, received: pick };
+    }
+  }
+
+  async askDandelion(payload) {
+    try {
+      return await this._request('/api/dandelion/oracle', { method: 'POST', body: payload });
+    } catch {
+      return {
+        ok: true,
+        mock: true,
+        source: 'fallback',
+        answer: FALLBACK_ORACLES[Math.floor(Math.random() * FALLBACK_ORACLES.length)]
+      };
+    }
+  }
+
+  async getVisitors(seed) {
+    try {
+      return await this._request(`/api/visitors/${encodeURIComponent(seed)}`);
+    } catch {
+      return { ok: true, stones: [{ fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }] };
+    }
+  }
+
+  async sendTwinPulse(payload) {
+    try {
+      return await this._request('/api/twin/pulse', { method: 'POST', body: payload });
+    } catch {
+      return { ok: true, echoed: true, mock: true };
+    }
+  }
+}

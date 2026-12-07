@@ -39,12 +39,13 @@ async function fromStore(req) {
   }
 
   const born = await persistLiveWilderness();
-  if (born) planets.unshift(born);
+  const ordered = shuffle(planets);
+  if (born) ordered.unshift(born);
 
   const fromPlanetId = cleanId(req.query?.fromPlanetId || req.body?.fromPlanetId);
   const visitSeed = cleanId(req.query?.visitSeed || req.body?.visitSeed, 16);
   if (fromPlanetId && visitSeed) await recordVisit(visitSeed, fromPlanetId);
-  return { status: 200, body: { ok: true, source: 'store', planets: shuffle(planets) } };
+  return { status: 200, body: { ok: true, source: 'store', planets: ordered } };
 }
 
 export default async function handler(req, res) {

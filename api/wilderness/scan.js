@@ -1,35 +1,55 @@
-import { checkRateLimit, cleanId, decryptAtRest, ensureSeeded, EXILE_DAYS, KEYS, recordVisit, redis, withStore } from '../_lib/vault.js';
+import { botPlanets } from '../_lib/bots.js';
+import { applyCors, checkRateLimit, cleanId, decryptAtRest, ensureBotWorld, EXILE_DAYS, KEYS, recordVisit, redis, redisConfigured, withStore } from '../_lib/vault.js';
+
+function shuffle(list) {
+  const copy = list.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const swap = copy[i];
+    copy[i] = copy[j];
+    copy[j] = swap;
+  }
+  return copy;
+}
+
+async function fromStore(req) {
+  if (req.method !== 'GET' && req.method !== 'POST') return { status: 405, body: { ok: false, error: 'Method Not Allowed' } };
+  if (!(await checkRateLimit(req))) return { status: 429, body: { ok: false, error: 'Too many requests' } };
+
+  await ensureBotWorld();
+  const ids = ((await redis.smembers(KEYS.exiledIndex)) || []).slice(0, 24);
+  const now = Date.now();
+  const planets = [];
+  for (const id of ids) {
+    const planet = await redis.get(KEYS.planet(id));
+    if (!planet || !planet.exiled) continue;
+    const relics = (planet.relics || [])
+      .filter((relic) => !relic.claimed)
+      .map((relic) => ({ id: relic.id, name: relic.name, note: decryptAtRest(relic.noteEnc) }));
+    if (!relics.length) continue;
+    planets.push({
+      planetId: planet.planetId,
+      seed: planet.seed,
+      daysAdrift: Math.max(EXILE_DAYS, Math.floor((now - (planet.exiledAt || now)) / 86400000)),
+      need: planet.need || '',
+      relics
+    });
+  }
+
+  const fromPlanetId = cleanId(req.query?.fromPlanetId || req.body?.fromPlanetId);
+  const visitSeed = cleanId(req.query?.visitSeed || req.body?.visitSeed, 16);
+  if (fromPlanetId && visitSeed) await recordVisit(visitSeed, fromPlanetId);
+  return { status: 200, body: { ok: true, source: 'store', planets: shuffle(planets) } };
+}
 
 export default async function handler(req, res) {
-  await withStore(req, res, async () => {
+  if (applyCors(req, res)) return;
+  if (!redisConfigured()) {
     if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    if (!(await checkRateLimit(req))) return res.status(429).json({ ok: false, error: 'Too many requests' });
-
-    await ensureSeeded();
-    const ids = ((await redis.smembers(KEYS.exiledIndex)) || []).slice(0, 24);
-    const now = Date.now();
-    const planets = [];
-
-    for (const id of ids) {
-      const p = await redis.get(KEYS.planet(id));
-      if (!p || !p.exiled) continue;
-      const relics = (p.relics || [])
-        .filter((r) => !r.claimed)
-        .map((r) => ({ id: r.id, name: r.name, note: decryptAtRest(r.noteEnc) }));
-      if (relics.length > 0) {
-        planets.push({
-          planetId: p.planetId,
-          seed: p.seed,
-          daysAdrift: Math.max(EXILE_DAYS, Math.floor((now - (p.exiledAt || now)) / 86400000)),
-          relics
-        });
-      }
-    }
-
-    const fromPlanetId = cleanId(req.query?.fromPlanetId || req.body?.fromPlanetId);
-    const visitSeed = cleanId(req.query?.visitSeed || req.body?.visitSeed, 16);
-    if (fromPlanetId && visitSeed) await recordVisit(visitSeed, fromPlanetId);
-
-    return res.status(200).json({ ok: true, planets });
+    return res.status(200).json({ ok: true, source: 'bot', planets: botPlanets() });
+  }
+  await withStore(req, res, async () => {
+    const result = await fromStore(req);
+    return res.status(result.status).json(result.body);
   });
 }

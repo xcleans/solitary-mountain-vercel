@@ -1,14 +1,22 @@
-import { checkRateLimit, cleanId, decryptAtRest, KEYS, recordVisit, redis, withStore } from '../_lib/vault.js';
+import { botRelic } from '../_lib/bots.js';
+import { applyCors, checkRateLimit, cleanId, decryptAtRest, KEYS, recordVisit, redis, redisConfigured, withStore } from '../_lib/vault.js';
 
 export default async function handler(req, res) {
+  if (applyCors(req, res)) return;
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+  const targetPlanetId = cleanId(req.body?.targetPlanetId);
+  const relicId = cleanId(req.body?.relicId, 64);
+  if (!targetPlanetId || !relicId) return res.status(400).json({ ok: false, error: 'Missing target' });
+  if (!redisConfigured()) {
+    const relic = botRelic(targetPlanetId, relicId);
+    if (!relic) return res.status(404).json({ ok: false, error: 'Exiled planet not found' });
+    return res.status(200).json({ ok: true, source: 'bot', relic });
+  }
   await withStore(req, res, async () => {
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
     if (!(await checkRateLimit(req, 30))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
-    const targetPlanetId = cleanId(req.body?.targetPlanetId);
-    const relicId = cleanId(req.body?.relicId, 64);
     const fromPlanetId = cleanId(req.body?.fromPlanetId);
-    if (!targetPlanetId || !relicId) return res.status(400).json({ ok: false, error: 'Missing target' });
 
     const planet = await redis.get(KEYS.planet(targetPlanetId));
     if (!planet || !planet.exiled) return res.status(404).json({ ok: false, error: 'Exiled planet not found' });
@@ -17,6 +25,7 @@ export default async function handler(req, res) {
     if (!relic) return res.status(409).json({ ok: false, error: 'Relic already claimed' });
 
     relic.claimed = true;
+    relic.claimedAt = Date.now();
     await redis.set(KEYS.planet(targetPlanetId), planet);
     if (fromPlanetId && planet.seed) await recordVisit(planet.seed, fromPlanetId);
 

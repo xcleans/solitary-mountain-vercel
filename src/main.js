@@ -241,7 +241,7 @@ document.getElementById('wormholeBtn').onclick = async () => {
   document.getElementById('targetPlanetLabel').textContent = target.planetId;
   if (target.seed) await api.leaveStone(target.seed, planetId);
   document.getElementById('expeditionBadge').style.display = 'block';
-  showToast(`已抵达 ${target.planetId}（漂流 ${target.daysAdrift} 天），点击山体发光信标寻宝`);
+  showToast(`已抵达 ${target.planetId}（漂流 ${target.daysAdrift} 天）${target.need ? ` · ${target.need}` : ''}`);
 };
 
 document.getElementById('lanternBtn').onclick = () => {
@@ -374,7 +374,7 @@ document.getElementById('cardBtn').onclick = () => {
   const health = await api.checkHealth();
   document.getElementById('modeBadge').textContent = !health.live
     ? 'Mock 离线预览'
-    : health.store ? '云端实时联机' : '云端联机';
+    : health.store ? '云端实时联机' : '星海预热';
   const v = await api.getVisitors(homeSeed);
   if (v?.stones) renderer?.setVisitorStones(v.stones);
 })();

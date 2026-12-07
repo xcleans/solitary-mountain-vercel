@@ -78,9 +78,10 @@ export class FuShanApiClient {
     }
   }
 
-  async scanWilderness() {
+  async scanWilderness(fromPlanetId) {
     try {
-      return await this._request('/api/wilderness/scan');
+      const query = fromPlanetId ? `?fromPlanetId=${encodeURIComponent(fromPlanetId)}` : '';
+      return await this._request(`/api/wilderness/scan${query}`);
     } catch {
       return {
         ok: true,
@@ -97,9 +98,9 @@ export class FuShanApiClient {
     }
   }
 
-  async claimRelic(targetPlanetId, relicId) {
+  async claimRelic(targetPlanetId, relicId, fromPlanetId) {
     try {
-      return await this._request('/api/wilderness/claim', { method: 'POST', body: { targetPlanetId, relicId } });
+      return await this._request('/api/wilderness/claim', { method: 'POST', body: { targetPlanetId, relicId, fromPlanetId } });
     } catch {
       const found = MOCK_RELICS.find((r) => r.id === relicId);
       if (found) found.claimed = true;
@@ -131,6 +132,17 @@ export class FuShanApiClient {
         source: 'fallback',
         answer: FALLBACK_ORACLES[Math.floor(Math.random() * FALLBACK_ORACLES.length)]
       };
+    }
+  }
+
+  async leaveStone(seed, fromPlanetId) {
+    try {
+      return await this._request(`/api/visitors/${encodeURIComponent(seed)}`, {
+        method: 'POST',
+        body: { fromPlanetId }
+      });
+    } catch {
+      return { ok: true, mock: true, stones: [] };
     }
   }
 

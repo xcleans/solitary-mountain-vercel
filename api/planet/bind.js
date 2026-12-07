@@ -1,53 +1,55 @@
-import { applyCors, checkRateLimit, KEYS, redis, signSessionToken } from '../_lib/vault.js';
+import { checkRateLimit, cleanId, cleanText, KEYS, redis, signSessionToken, withStore } from '../_lib/vault.js';
 
 export default async function handler(req, res) {
-  if (applyCors(req, res)) return;
-  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-  if (!(await checkRateLimit(req))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+  await withStore(req, res, async () => {
+    if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+    if (!(await checkRateLimit(req, 20))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
-  const { ownerHash, planetId, seed, encryptedSnapshot } = req.body || {};
-  if (!ownerHash || String(ownerHash).length < 16) return res.status(400).json({ ok: false, error: 'Invalid ownerHash' });
+    const ownerHash = cleanText(req.body?.ownerHash, 128).toLowerCase();
+    if (!/^[a-f0-9]{32,128}$/.test(ownerHash)) return res.status(400).json({ ok: false, error: 'Invalid ownerHash' });
+    const snapshot = cleanText(req.body?.encryptedSnapshot, 8000);
 
-  const now = Date.now();
-  const existingId = await redis.get(KEYS.owner(ownerHash));
-  if (existingId) {
-    const existing = await redis.get(KEYS.planet(existingId));
-    if (existing) {
-      existing.lastSeenAt = now;
-      existing.exiled = false;
-      if (encryptedSnapshot) existing.encryptedSnapshot = String(encryptedSnapshot);
-      await Promise.all([
-        redis.set(KEYS.planet(existingId), existing),
-        redis.srem(KEYS.exiledIndex, existingId)
-      ]);
-      return res.status(200).json({
-        ok: true,
-        restored: true,
-        planetId: existing.planetId,
-        seed: existing.seed,
-        encryptedSnapshot: existing.encryptedSnapshot,
-        sessionToken: signSessionToken(ownerHash)
-      });
+    const now = Date.now();
+    const existingId = await redis.get(KEYS.owner(ownerHash));
+    if (existingId) {
+      const existing = await redis.get(KEYS.planet(existingId));
+      if (existing) {
+        existing.lastSeenAt = now;
+        existing.exiled = false;
+        if (snapshot) existing.encryptedSnapshot = snapshot;
+        await Promise.all([
+          redis.set(KEYS.planet(existingId), existing),
+          redis.srem(KEYS.exiledIndex, existingId)
+        ]);
+        return res.status(200).json({
+          ok: true,
+          restored: true,
+          planetId: existing.planetId,
+          seed: existing.seed,
+          encryptedSnapshot: existing.encryptedSnapshot,
+          sessionToken: signSessionToken(ownerHash)
+        });
+      }
     }
-  }
 
-  if (!planetId) return res.status(400).json({ ok: false, error: 'Missing planetId' });
-  const cleanId = String(planetId).slice(0, 32);
-  const planet = {
-    planetId: cleanId,
-    seed: Number(seed || 0),
-    ownerHash: String(ownerHash),
-    exiled: false,
-    lastSeenAt: now,
-    encryptedSnapshot: String(encryptedSnapshot || ''),
-    relics: []
-  };
+    const planetId = cleanId(req.body?.planetId);
+    if (!planetId) return res.status(400).json({ ok: false, error: 'Missing planetId' });
+    const planet = {
+      planetId,
+      seed: Number(req.body?.seed) || 0,
+      ownerHash,
+      exiled: false,
+      lastSeenAt: now,
+      encryptedSnapshot: snapshot,
+      relics: []
+    };
 
-  await Promise.all([
-    redis.set(KEYS.planet(cleanId), planet),
-    redis.set(KEYS.owner(ownerHash), cleanId),
-    redis.sadd(KEYS.planetsIndex, cleanId)
-  ]);
+    await Promise.all([
+      redis.set(KEYS.planet(planetId), planet),
+      redis.set(KEYS.owner(ownerHash), planetId),
+      redis.sadd(KEYS.planetsIndex, planetId)
+    ]);
 
-  return res.status(200).json({ ok: true, restored: false, planetId: cleanId, sessionToken: signSessionToken(ownerHash) });
+    return res.status(200).json({ ok: true, restored: false, planetId, sessionToken: signSessionToken(ownerHash) });
+  });
 }

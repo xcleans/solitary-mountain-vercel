@@ -8,10 +8,35 @@ const MASTER_KEY_HEX = process.env.FUSHAN_MASTER_KEY || '0'.repeat(64);
 const SESSION_SECRET = process.env.FUSHAN_SESSION_SECRET || 'dev_session_secret_change_me';
 const MASTER_KEY = Buffer.from(MASTER_KEY_HEX.slice(0, 64).padEnd(64, '0'), 'hex');
 
+const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
+const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+
+export function redisConfigured() {
+  return Boolean(REDIS_URL && REDIS_TOKEN);
+}
+
 export const redis = new Redis({
-  url: process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL,
-  token: process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
+  url: REDIS_URL || 'https://unused.upstash.io',
+  token: REDIS_TOKEN || 'unused'
 });
+
+export function cleanId(value, max = 32) {
+  return String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+}
+
+export function cleanText(value, max) {
+  return String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+}
+
+export async function withStore(req, res, handler) {
+  if (applyCors(req, res)) return;
+  if (!redisConfigured()) return res.status(503).json({ ok: false, error: 'Store unavailable' });
+  try {
+    await handler();
+  } catch {
+    if (!res.writableEnded) res.status(503).json({ ok: false, error: 'Store unavailable' });
+  }
+}
 
 export const KEYS = {
   planet: (id) => `fushan:planet:${id}`,
@@ -86,9 +111,28 @@ export async function checkRateLimit(req, limit = 60) {
   return count <= limit;
 }
 
+export async function recordVisit(seed, fromPlanetId) {
+  const seedKey = cleanId(seed);
+  const from = cleanId(fromPlanetId);
+  if (!seedKey || !from) return [];
+  await redis.lpush(KEYS.visitors(seedKey), { fromPlanetId: from, at: Date.now() });
+  await redis.ltrim(KEYS.visitors(seedKey), 0, 6);
+  return (await redis.lrange(KEYS.visitors(seedKey), 0, 6)) || [];
+}
+
+export async function pushPulse(seed, pulse) {
+  const seedKey = cleanId(seed);
+  if (!seedKey) return [];
+  await redis.lpush(KEYS.twinPulse(seedKey), pulse);
+  await redis.ltrim(KEYS.twinPulse(seedKey), 0, 19);
+  return (await redis.lrange(KEYS.twinPulse(seedKey), 0, 19)) || [];
+}
+
 export async function ensureSeeded() {
-  const ok = await redis.get(KEYS.seeded);
-  if (ok) return;
+  if (await redis.get(KEYS.seeded)) return;
+  const locked = await redis.set('fushan:init:lock', '1', { nx: true, ex: 30 });
+  if (!locked) return;
+  if (await redis.get(KEYS.seeded)) return;
 
   const now = Date.now();
   const initPlanet = {

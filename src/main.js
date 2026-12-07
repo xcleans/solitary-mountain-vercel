@@ -76,7 +76,7 @@ function detectWebGL() {
 
 async function onRelicTap(relic) {
   if (!state.expeditionTarget) return;
-  const res = await api.claimRelic(state.expeditionTarget.planetId, relic.id);
+  const res = await api.claimRelic(state.expeditionTarget.planetId, relic.id, planetId);
   const claimed = res.relic || relic;
   state.expeditionTarget.relics = (state.expeditionTarget.relics || []).filter((r) => r.id !== relic.id);
   renderer?.setRelics(state.expeditionTarget.relics);
@@ -231,7 +231,7 @@ document.getElementById('returnHomeBtn').onclick = () => {
 
 document.getElementById('wormholeBtn').onclick = async () => {
   showToast('🌌 正在扫描荒芜星海…');
-  const data = await api.scanWilderness();
+  const data = await api.scanWilderness(planetId);
   const target = data.planets?.[0];
   if (!target) return showToast('暂未探测到带遗珍的荒芜星球');
   state.wormholeFlash = 1;
@@ -239,6 +239,7 @@ document.getElementById('wormholeBtn').onclick = async () => {
   state.currentSeed = target.seed || 3948172;
   renderer?.rebuildForSeed(state.currentSeed, target.relics || []);
   document.getElementById('targetPlanetLabel').textContent = target.planetId;
+  if (target.seed) await api.leaveStone(target.seed, planetId);
   document.getElementById('expeditionBadge').style.display = 'block';
   showToast(`已抵达 ${target.planetId}（漂流 ${target.daysAdrift} 天），点击山体发光信标寻宝`);
 };
@@ -371,7 +372,9 @@ document.getElementById('cardBtn').onclick = () => {
 // 启动后检测后端健康状态并加载访客石
 (async () => {
   const health = await api.checkHealth();
-  document.getElementById('modeBadge').textContent = health.live ? '云端实时联机' : 'Mock 离线预览';
+  document.getElementById('modeBadge').textContent = !health.live
+    ? 'Mock 离线预览'
+    : health.store ? '云端实时联机' : '云端联机';
   const v = await api.getVisitors(homeSeed);
   if (v?.stones) renderer?.setVisitorStones(v.stones);
 })();

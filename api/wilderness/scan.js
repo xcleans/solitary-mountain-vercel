@@ -17,7 +17,8 @@ async function fromStore(req) {
   if (!(await checkRateLimit(req))) return { status: 429, body: { ok: false, error: 'Too many requests' } };
 
   await ensureBotWorld();
-  const ids = ((await redis.smembers(KEYS.exiledIndex)) || []).slice(0, 24);
+  const sampled = await redis.srandmember(KEYS.exiledIndex, 24);
+  const ids = Array.isArray(sampled) ? sampled : sampled ? [sampled] : [];
   const now = Date.now();
   const planets = [];
   for (const id of ids) {

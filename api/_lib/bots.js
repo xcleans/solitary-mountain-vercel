@@ -123,6 +123,71 @@ export function botPulse() {
   return { fromPlanetId: planet.planetId, type: 'meteor', at: Date.now() - 180 * 1000, bot: true };
 }
 
+export const WILDERNESS_COUNT = 1000;
+export const ROBOT_COUNT = 1000;
+
+const TAGS = ['MIST', 'SOL', 'DUSK', 'NORTH', 'AURORA', 'CHRONO', 'MOSS', 'TIDE', 'EMBER', 'CLOUD'];
+const NEEDS = [
+  '想有人替这座山听一场风',
+  '想把没说完的话放进灯里',
+  '想被安静地看一眼',
+  '想知道还有没有人醒着',
+  '想把今天的尽头交给别人保管',
+  '想被记得九十天',
+  '想有一个不必回答的位置',
+  '想把焦虑折成纸船送走',
+  '想留一扇窗缝给后来的人',
+  '想把没听完的潮声留在这里'
+];
+const RELIC_NAMES = ['星尘瓶', '雾纹信笺', '暖石', '夜航纽扣', '黄昏贝壳', '北风罗盘', '薄雪封蜡', '归鸟哨', '日光折页', '未寄出的灯油'];
+const NOTES = [
+  '若有人来到这里，请替我听一会儿风。',
+  '慢一点也没关系，山还在。',
+  '不必回答，看见这道光就算遇见了。',
+  '针不指向路，只指向还醒着的人。',
+  '吹一下，就当有人在等你回家。',
+  '信没有写完，蜡已经替我封好了。',
+  '我把正午留在石头里，谁捡到谁就暖一会儿。',
+  '如果灯还亮着，请把这句话送到对岸。',
+  '今天可以只完成一件很小的事。',
+  '路还在，扣子掉了也没关系。'
+];
+
+function serialPlanet(prefix, index) {
+  const n = index + 1;
+  const serial = String(n).padStart(4, '0');
+  const tag = TAGS[n % TAGS.length];
+  return {
+    planetId: `${prefix}·${serial}·${tag}`,
+    seed: (prefix === 'FS-W' ? 200000 : 800000) + n * 97,
+    daysAdrift: prefix === 'FS-W' ? 20 + (n % 200) : 1 + (n % 40),
+    need: NEEDS[n % NEEDS.length],
+    kind: prefix === 'FS-W' ? 'wilderness' : 'robot'
+  };
+}
+
+export function wildernessPlanet(index) {
+  const planet = serialPlanet('FS-W', index);
+  const serial = String(index + 1).padStart(4, '0');
+  return {
+    ...planet,
+    relics: [0, 1].map((slot) => ({
+      id: `relic_w_${serial}_${slot}`,
+      name: RELIC_NAMES[(index + slot) % RELIC_NAMES.length],
+      note: NOTES[(index + slot * 3) % NOTES.length]
+    }))
+  };
+}
+
+export function robotPlanet(index) {
+  return { ...serialPlanet('FS-R', index), relics: [] };
+}
+
+export function robotLantern(index) {
+  const planet = robotPlanet(index % ROBOT_COUNT);
+  return { fromPlanetId: planet.planetId, text: NEEDS[index % NEEDS.length] };
+}
+
 export function storedBotPlanet(bot, now) {
   return {
     planetId: bot.planetId,

@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import { Redis } from '@upstash/redis';
-import { BOT_LANTERNS, BOT_PLANETS, storedBotPlanet } from './bots.js';
 
 export const EXILE_DAYS = Number(process.env.EXILE_DAYS || 90);
 export const EXILE_MS = EXILE_DAYS * 24 * 3600 * 1000;
@@ -47,6 +46,8 @@ export const KEYS = {
   owner: (hash) => `fushan:owner:${hash}`,
   planetsIndex: 'fushan:planets:index',
   exiledIndex: 'fushan:exiled:index',
+  activeIndex: 'fushan:active:index',
+  robotIndex: 'fushan:robots:index',
   lanterns: 'fushan:lanterns',
   visitors: (seed) => `fushan:visitors:${seed}`,
   twinPulse: (seed) => `fushan:twin:${seed}`,
@@ -132,91 +133,17 @@ export async function pushPulse(seed, pulse) {
   return (await redis.lrange(KEYS.twinPulse(seedKey), 0, 19)) || [];
 }
 
-const REVIVE_MS = 6 * 3600 * 1000;
-
-function sealPlanet(bot, now) {
-  const planet = storedBotPlanet(bot, now);
-  planet.relics = planet.relics.map((relic) => ({
-    id: relic.id,
-    name: relic.name,
-    noteEnc: encryptAtRest(relic.note),
-    claimed: false
-  }));
-  return planet;
-}
-
 export async function ensureBotWorld() {
-  await ensureSeeded();
-  const now = Date.now();
-  for (const bot of BOT_PLANETS) {
-    let planet = await redis.get(KEYS.planet(bot.planetId));
-    if (!planet) {
-      planet = sealPlanet(bot, now);
-      await Promise.all([
-        redis.set(KEYS.planet(bot.planetId), planet),
-        redis.sadd(KEYS.planetsIndex, bot.planetId),
-        redis.sadd(KEYS.exiledIndex, bot.planetId)
-      ]);
-      continue;
-    }
-    if (!String(planet.ownerHash || '').startsWith('bot:')) continue;
-    let changed = false;
-    for (const relic of planet.relics || []) {
-      if (relic.claimed && now - (relic.claimedAt || 0) > REVIVE_MS) {
-        relic.claimed = false;
-        delete relic.claimedAt;
-        changed = true;
-      }
-    }
-    if (changed) await redis.set(KEYS.planet(bot.planetId), planet);
-  }
-
-  const list = (await redis.lrange(KEYS.lanterns, 0, 299)) || [];
-  if (list.length >= BOT_LANTERNS.length) return;
-  const present = new Set(list.map((item) => `${item?.fromPlanetId}|${decryptAtRest(item?.textEnc)}`));
-  for (const lantern of BOT_LANTERNS) {
-    const key = `${lantern.fromPlanetId}|${lantern.text}`;
-    if (present.has(key)) continue;
-    await redis.lpush(KEYS.lanterns, {
-      id: `lan_bot_${crypto.randomBytes(3).toString('hex')}`,
-      fromPlanetId: lantern.fromPlanetId,
-      textEnc: encryptAtRest(lantern.text),
-      createdAt: now - 3600 * 1000,
-      bot: true
-    });
-  }
-  await redis.ltrim(KEYS.lanterns, 0, 299);
+  const marker = await redis.get(KEYS.seeded);
+  if (marker === 'world-v2') return;
 }
 
 export async function ensureSeeded() {
-  if (await redis.get(KEYS.seeded)) return;
-  const locked = await redis.set('fushan:init:lock', '1', { nx: true, ex: 30 });
-  if (!locked) return;
-  if (await redis.get(KEYS.seeded)) return;
-
-  const now = Date.now();
-  const writes = [];
-  for (const bot of BOT_PLANETS) {
-    const planet = sealPlanet(bot, now);
-    writes.push(redis.set(KEYS.planet(bot.planetId), planet));
-    writes.push(redis.sadd(KEYS.planetsIndex, bot.planetId));
-    writes.push(redis.sadd(KEYS.exiledIndex, bot.planetId));
-  }
-  for (const lantern of BOT_LANTERNS) {
-    writes.push(redis.lpush(KEYS.lanterns, {
-      id: `lan_bot_${crypto.randomBytes(3).toString('hex')}`,
-      fromPlanetId: lantern.fromPlanetId,
-      textEnc: encryptAtRest(lantern.text),
-      createdAt: now - 3600 * 1000,
-      bot: true
-    }));
-  }
-  writes.push(redis.set(KEYS.seeded, 'bots-v1'));
-  await Promise.all(writes);
+  await ensureBotWorld();
 }
 
 export async function runExileSweep() {
-  const ids = (await redis.smembers(KEYS.planetsIndex)) || [];
+  const ids = (await redis.smembers(KEYS.activeIndex)) || [];
   const now = Date.now();
   let exiledCount = 0;
 
@@ -238,7 +165,8 @@ export async function runExileSweep() {
       }
       await Promise.all([
         redis.set(KEYS.planet(id), p),
-        redis.sadd(KEYS.exiledIndex, id)
+        redis.sadd(KEYS.exiledIndex, id),
+        redis.srem(KEYS.activeIndex, id)
       ]);
       exiledCount += 1;
     }

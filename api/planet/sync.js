@@ -21,7 +21,8 @@ export default async function handler(req, res) {
 
     await Promise.all([
       redis.set(KEYS.planet(planetId), planet),
-      redis.srem(KEYS.exiledIndex, planetId)
+      redis.srem(KEYS.exiledIndex, planetId),
+      redis.sadd(KEYS.activeIndex, planetId)
     ]);
 
     return res.status(200).json({ ok: true, lastSeenAt: planet.lastSeenAt });

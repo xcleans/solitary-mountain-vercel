@@ -19,7 +19,8 @@ export default async function handler(req, res) {
         if (snapshot) existing.encryptedSnapshot = snapshot;
         await Promise.all([
           redis.set(KEYS.planet(existingId), existing),
-          redis.srem(KEYS.exiledIndex, existingId)
+          redis.srem(KEYS.exiledIndex, existingId),
+          redis.sadd(KEYS.activeIndex, existingId)
         ]);
         return res.status(200).json({
           ok: true,
@@ -47,7 +48,8 @@ export default async function handler(req, res) {
     await Promise.all([
       redis.set(KEYS.planet(planetId), planet),
       redis.set(KEYS.owner(ownerHash), planetId),
-      redis.sadd(KEYS.planetsIndex, planetId)
+      redis.sadd(KEYS.planetsIndex, planetId),
+      redis.sadd(KEYS.activeIndex, planetId)
     ]);
 
     return res.status(200).json({ ok: true, restored: false, planetId, sessionToken: signSessionToken(ownerHash) });

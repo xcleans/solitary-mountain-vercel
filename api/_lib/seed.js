@@ -1,5 +1,5 @@
 import { ROBOT_COUNT, WILDERNESS_COUNT, liveRobot, liveWilderness, robotLantern, robotPlanet, wildernessPlanet } from './bots.js';
-import { encryptAtRest, KEYS, redis, redisConfigured } from './vault.js';
+import { encryptAtRest, KEYS, publishLive, redis, redisConfigured } from './vault.js';
 
 const CURSOR = 'fushan:init:cursor';
 const TOTAL = WILDERNESS_COUNT + ROBOT_COUNT;
@@ -37,6 +37,7 @@ export async function persistLiveWilderness() {
     redis.sadd(KEYS.planetsIndex, planet.planetId),
     redis.sadd(KEYS.exiledIndex, planet.planetId)
   ]);
+  await publishLive({ type: 'planet', planetId: planet.planetId, seed: planet.seed, need: planet.need, clientId: 'live' });
   return {
     planetId: planet.planetId,
     seed: planet.seed,
@@ -66,6 +67,7 @@ export async function persistLiveRobot() {
     })
   ]);
   await redis.ltrim(KEYS.lanterns, 0, 299);
+  await publishLive({ type: 'lantern', fromPlanetId: planet.planetId, text: planet.need, clientId: 'live' });
   return { fromPlanetId: planet.planetId, text: planet.need, createdAt: now, live: true };
 }
 

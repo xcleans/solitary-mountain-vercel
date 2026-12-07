@@ -9,7 +9,12 @@ export default async function handler(req, res) {
   const twinSeed = cleanId(req.body?.twinSeed, 16);
   if (!twinSeed) return res.status(400).json({ ok: false, error: 'Missing twinSeed' });
   const type = TYPES.has(req.body?.type) ? req.body.type : 'meteor';
-  const pulse = { fromPlanetId: cleanId(req.body?.planetId) || 'FS-GUEST', type, at: Date.now() };
+  const pulse = {
+    fromPlanetId: cleanId(req.body?.planetId) || 'FS-GUEST',
+    type,
+    at: Date.now(),
+    clientId: cleanId(req.body?.clientId, 24)
+  };
   if (!redisConfigured()) {
     return res.status(200).json({ ok: true, source: 'bot', echoed: true, pulse, pulses: [botPulse(), pulse] });
   }

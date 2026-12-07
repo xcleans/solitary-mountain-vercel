@@ -51,6 +51,7 @@ export const KEYS = {
   lanterns: 'fushan:lanterns',
   visitors: (seed) => `fushan:visitors:${seed}`,
   twinPulse: (seed) => `fushan:twin:${seed}`,
+  live: 'fushan:live',
   rate: (digest) => `fushan:rl:${digest}`,
   seeded: 'fushan:init:seeded'
 };
@@ -116,12 +117,25 @@ export async function checkRateLimit(req, limit = 60) {
   return count <= limit;
 }
 
-export async function recordVisit(seed, fromPlanetId) {
+export async function publishLive(event) {
+  if (!redisConfigured()) return;
+  const item = {
+    id: crypto.randomBytes(4).toString('hex'),
+    at: Date.now(),
+    ...event
+  };
+  await redis.lpush(KEYS.live, item);
+  await redis.ltrim(KEYS.live, 0, 199);
+}
+
+export async function recordVisit(seed, fromPlanetId, clientId = '') {
   const seedKey = cleanId(seed);
   const from = cleanId(fromPlanetId);
   if (!seedKey || !from) return [];
-  await redis.lpush(KEYS.visitors(seedKey), { fromPlanetId: from, at: Date.now() });
+  const at = Date.now();
+  await redis.lpush(KEYS.visitors(seedKey), { fromPlanetId: from, at });
   await redis.ltrim(KEYS.visitors(seedKey), 0, 6);
+  await publishLive({ type: 'visit', fromPlanetId: from, seed: seedKey, clientId: cleanId(clientId, 24) });
   return (await redis.lrange(KEYS.visitors(seedKey), 0, 6)) || [];
 }
 
@@ -130,6 +144,7 @@ export async function pushPulse(seed, pulse) {
   if (!seedKey) return [];
   await redis.lpush(KEYS.twinPulse(seedKey), pulse);
   await redis.ltrim(KEYS.twinPulse(seedKey), 0, 19);
+  await publishLive({ type: 'meteor', fromPlanetId: pulse.fromPlanetId, seed: seedKey, clientId: cleanId(pulse.clientId, 24) });
   return (await redis.lrange(KEYS.twinPulse(seedKey), 0, 19)) || [];
 }
 

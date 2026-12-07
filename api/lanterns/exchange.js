@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { liveRobot, pickBotLantern } from '../_lib/bots.js';
 import { persistLiveRobot } from '../_lib/seed.js';
-import { applyCors, checkRateLimit, cleanId, cleanText, decryptAtRest, encryptAtRest, ensureBotWorld, KEYS, redis, redisConfigured, withStore } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, cleanId, cleanText, decryptAtRest, encryptAtRest, ensureBotWorld, KEYS, publishLive, redis, redisConfigured, withStore } from '../_lib/vault.js';
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
@@ -30,12 +30,14 @@ export default async function handler(req, res) {
       ? { fromPlanetId: picked.fromPlanetId, text: decryptAtRest(picked.textEnc), createdAt: picked.createdAt }
       : pickBotLantern(fromPlanetId));
 
+    const clientId = cleanId(req.body?.clientId, 24);
     await redis.lpush(KEYS.lanterns, {
       id: `lan_${crypto.randomBytes(4).toString('hex')}`,
       fromPlanetId,
       textEnc: encryptAtRest(cleanBody),
       createdAt: Date.now()
     });
+    await publishLive({ type: 'lantern', fromPlanetId, text: cleanBody, clientId });
     await redis.ltrim(KEYS.lanterns, 0, 299);
 
     return res.status(200).json({

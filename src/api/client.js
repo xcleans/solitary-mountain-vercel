@@ -112,9 +112,9 @@ export class FuShanApiClient {
     }
   }
 
-  async exchangeLantern(fromPlanetId, text) {
+  async exchangeLantern(fromPlanetId, text, clientId) {
     try {
-      return await this._request('/api/lanterns/exchange', { method: 'POST', body: { fromPlanetId, text } });
+      return await this._request('/api/lanterns/exchange', { method: 'POST', body: { fromPlanetId, text, clientId } });
     } catch {
       const pick = MOCK_LANTERNS[Math.floor(Math.random() * MOCK_LANTERNS.length)];
       MOCK_LANTERNS.push({ fromPlanetId, text });
@@ -135,11 +135,11 @@ export class FuShanApiClient {
     }
   }
 
-  async leaveStone(seed, fromPlanetId) {
+  async leaveStone(seed, fromPlanetId, clientId) {
     try {
       return await this._request(`/api/visitors/${encodeURIComponent(seed)}`, {
         method: 'POST',
-        body: { fromPlanetId }
+        body: { fromPlanetId, clientId }
       });
     } catch {
       return { ok: true, mock: true, stones: [] };
@@ -151,6 +151,15 @@ export class FuShanApiClient {
       return await this._request(`/api/visitors/${encodeURIComponent(seed)}`);
     } catch {
       return { ok: true, stones: [{ fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }] };
+    }
+  }
+
+  async liveFeed(since, clientId) {
+    try {
+      const query = `?since=${encodeURIComponent(since || 0)}&client=${encodeURIComponent(clientId || '')}`;
+      return await this._request(`/api/live/feed${query}`);
+    } catch {
+      return { ok: true, now: Date.now(), events: [] };
     }
   }
 

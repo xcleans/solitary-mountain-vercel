@@ -20,7 +20,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, source: 'store', stones });
     }
     if (req.method === 'POST') {
-      const stones = await recordVisit(seedKey, req.body?.fromPlanetId || 'FS-GUEST');
+      const stones = await recordVisit(seedKey, req.body?.fromPlanetId || 'FS-GUEST', req.body?.clientId);
       return res.status(200).json({ ok: true, stones });
     }
     return res.status(405).json({ ok: false, error: 'Method Not Allowed' });

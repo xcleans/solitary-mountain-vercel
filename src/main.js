@@ -239,7 +239,7 @@ document.getElementById('wormholeBtn').onclick = async () => {
   state.currentSeed = target.seed || 3948172;
   renderer?.rebuildForSeed(state.currentSeed, target.relics || []);
   document.getElementById('targetPlanetLabel').textContent = target.planetId;
-  if (target.seed) await api.leaveStone(target.seed, planetId);
+  if (target.seed) await api.leaveStone(target.seed, planetId, clientId);
   document.getElementById('expeditionBadge').style.display = 'block';
   showToast(`已抵达 ${target.planetId}（漂流 ${target.daysAdrift} 天）${target.need ? ` · ${target.need}` : ''}`);
 };
@@ -257,7 +257,7 @@ document.getElementById('lanternBtn').onclick = () => {
     const text = document.getElementById('lanternInput').value.trim();
     if (!text) return showToast('请先写下灯笺内容');
     renderer?.spawnLantern();
-    const res = await api.exchangeLantern(planetId, text);
+    const res = await api.exchangeLantern(planetId, text, clientId);
     document.getElementById('lanternReply').innerHTML = res.received
       ? `<div class="card-box"><strong style="color:var(--gold)">收到来自 ${escapeHtml(res.received.fromPlanetId)} 的回灯：</strong><br/>「${escapeHtml(res.received.text)}」</div>`
       : '灯已升入星河。';
@@ -287,7 +287,7 @@ document.getElementById('dandelionBtn').onclick = () => {
 
 document.getElementById('twinBtn').onclick = async () => {
   renderer?.spawnMeteorShower();
-  await api.sendTwinPulse({ twinSeed: String(homeSeed), planetId, type: 'meteor' });
+  await api.sendTwinPulse({ twinSeed: String(homeSeed), planetId, type: 'meteor', clientId });
   showToast('✨ 已向双生星海发送同频流星雨');
 };
 
@@ -368,6 +368,26 @@ document.getElementById('cardBtn').onclick = () => {
   a.click();
   showToast('📜 已导出 750×1334 标本档案卡');
 };
+
+const clientId = localStorage.getItem('fushan_client') || crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+localStorage.setItem('fushan_client', clientId);
+let liveSince = Date.now();
+let meteorLock = 0;
+setInterval(async () => {
+  const feed = await api.liveFeed(liveSince, clientId);
+  liveSince = feed.now || Date.now();
+  for (const event of feed.events || []) {
+    if (event.type === 'lantern') renderer?.spawnLantern();
+    if (event.type === 'meteor' && Date.now() - meteorLock > 8000) {
+      meteorLock = Date.now();
+      renderer?.spawnMeteorShower();
+    }
+    if (event.type === 'visit' && String(event.seed) === String(homeSeed)) {
+      const visitors = await api.getVisitors(homeSeed);
+      if (visitors?.stones) renderer?.setVisitorStones(visitors.stones);
+    }
+  }
+}, 4000);
 
 // 启动后检测后端健康状态并加载访客石
 (async () => {

@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>浮山 · Solitary Mountain</title>
+<style>
+  :root {
+    --glass: rgba(14, 20, 32, 0.56);
+    --border: rgba(255, 255, 255, 0.14);
+    --text: #eef3fb;
+    --muted: rgba(238, 243, 251, 0.68);
+    --gold: #f5d38c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070b14; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .hud-top { position: fixed; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 10; }
+  .badge { pointer-events: auto; background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 14px; padding: 8px 13px; font-size: 12px; line-height: 1.45; }
+  .badge strong { color: var(--gold); font-weight: 600; }
+  .hud-bottom { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 94vw; z-index: 10; }
+  .btn { background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); color: var(--text); border-radius: 999px; padding: 8px 14px; font-size: 12px; cursor: pointer; transition: transform .15s, border-color .2s; }
+  .btn:hover { border-color: rgba(245, 211, 140, 0.55); transform: translateY(-1px); }
+  .btn.active { border-color: var(--gold); color: var(--gold); }
+  .zoom-pill { position: fixed; right: 14px; bottom: 72px; display: flex; align-items: center; gap: 6px; background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 999px; padding: 4px 8px; z-index: 10; font-size: 12px; }
+  .zoom-pill button { background: none; border: none; color: var(--text); width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 15px; }
+  .season-bar { position: fixed; left: 14px; bottom: 72px; background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 14px; padding: 8px 12px; z-index: 10; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+  .season-bar input { width: 110px; accent-color: var(--gold); }
+  .modal-mask { position: fixed; inset: 0; background: rgba(5, 8, 15, 0.65); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 30; padding: 16px; }
+  .modal-mask.open { display: flex; }
+  .modal { width: min(440px, 94vw); background: rgba(15, 22, 36, 0.94); border: 1px solid var(--border); border-radius: 18px; padding: 18px; box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
+  .modal h3 { margin: 0 0 10px; font-size: 16px; color: var(--gold); display: flex; justify-content: space-between; align-items: center; }
+  .modal textarea, .modal input[type="text"] { width: 100%; background: rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius: 10px; color: var(--text); padding: 10px; font-size: 13px; outline: none; margin: 8px 0; }
+  .modal .muted { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .toast { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); background: rgba(15, 22, 36, 0.92); border: 1px solid rgba(245,211,140,0.4); color: var(--gold); padding: 8px 16px; border-radius: 999px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 40; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="hud-top">
+  <div class="badge">
+    <div><strong id="planetIdLabel">FS-26·8A4F·AURORA</strong> · <span id="modeBadge">云端同域联机</span></div>
+    <div id="seasonLabel" style="color:var(--muted)">第 1 天 · 春 · 苏醒</div>
+  </div>
+  <div class="badge" id="expeditionBadge" style="display:none">
+    🌌 远征荒芜星：<strong id="targetPlanetLabel"></strong>
+    <button class="btn" style="padding:3px 10px;margin-left:6px" id="returnHomeBtn">返回母星</button>
+  </div>
+</div>
+
+<div class="season-bar">
+  <span>星历</span>
+  <input id="daySlider" type="range" min="1" max="28" step="0.1" value="4" />
+</div>
+
+<div class="zoom-pill">
+  <button id="zoomOutBtn" title="缩小">−</button>
+  <span id="zoomLabel">100%</span>
+  <button id="zoomInBtn" title="放大">+</button>
+</div>
+
+<div class="hud-bottom">
+  <button class="btn" id="foldBtn">⏳ 双季光缝</button>
+  <button class="btn" id="reverseBtn">⏪ 逆熵回溯</button>
+  <button class="btn" id="wormholeBtn">🌌 虫洞寻宝</button>
+  <button class="btn" id="lanternBtn">🏮 放灯换灯</button>
+  <button class="btn" id="dandelionBtn">🌬️ 答案蒲公英</button>
+  <button class="btn" id="keyBtn">🔑 灵魂星匙</button>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="modal-mask" id="modalMask"><div class="modal" id="modalBody"></div></div>
+
+<script>
+// 默认走 Vercel 同域 /api/*；若离线或本地直接双击打开，自动优雅降级至内置 Mock
+window.FUSHAN_CONFIG = {
+  apiBaseUrl: location.protocol.startsWith('http') ? window.location.origin : ''
+};
+
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  let W = innerWidth, H = innerHeight, DPR = Math.min(devicePixelRatio || 1, 2);
+  function resize() {
+    W = innerWidth; H = innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const storedSeed = Number(localStorage.getItem('fushan_seed')) || (100000 + Math.floor(Math.random() * 899999));
+  localStorage.setItem('fushan_seed', String(storedSeed));
+  const planetId = localStorage.getItem('fushan_planet_id') || `FS-26·${storedSeed.toString(16).toUpperCase().slice(0,4)}·AURORA`;
+  localStorage.setItem('fushan_planet_id', planetId);
+  document.getElementById('planetIdLabel').textContent = planetId;
+
+  const state = {
+    day: 4,
+    foldActive: false,
+    reverseEntropy: false,
+    expeditionTarget: null,
+    wormholeFlash: 0,
+    yaw: 0.4,
+    pitch: 0.36,
+    velYaw: 0.0025,
+    zoom: 1,
+    targetZoom: 1,
+    time: 0
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function openModal(html) {
+    document.getElementById('modalBody').innerHTML = html;
+    document.getElementById('modalMask').classList.add('open');
+  }
+  function closeModal() { document.getElementById('modalMask').classList.remove('open'); }
+  document.getElementById('modalMask').addEventListener('click', (e) => { if (e.target.id === 'modalMask') closeModal(); });
+
+  // 统一 API 客户端（优先同域 Vercel API，失败自动降级本地 Mock）
+  const api = {
+    async call(path, { method = 'GET', body } = {}) {
+      if (window.FUSHAN_CONFIG.apiBaseUrl) {
+        try {
+          const res = await fetch(`${window.FUSHAN_CONFIG.apiBaseUrl}${path}`, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: body ? JSON.stringify(body) : undefined
+          });
+          if (res.ok) return await res.json();
+        } catch {}
+      }
+      document.getElementById('modeBadge').textContent = 'Mock 离线兜底';
+      if (path === '/api/wilderness/scan') {
+        return { ok: true, planets: [{ planetId: 'FS-25·3D9A·CHRONO', seed: 3948172, daysAdrift: 95, relics: [{ id: 'r1', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。' }] }] };
+      }
+      if (path === '/api/lanterns/exchange') {
+        return { ok: true, received: { fromPlanetId: 'FS-26·7C1E·MIST', text: '今天山顶起雾了，慢一点也没关系。' } };
+      }
+      if (path === '/api/dandelion/oracle') {
+        return { ok: true, source: 'fallback', answer: '山风不问归期，云散时答案自会落在石阶上。' };
+      }
+      return { ok: true };
+    }
+  };
+
+  // 低多边形浮山网格生成
+  function createMountain(seed) {
+    let s = seed % 2147483647;
+    const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const rings = 5, segs = 12;
+    const verts = [{ x: 0, y: -1.15, z: 0 }];
+    for (let r = 1; r <= rings; r++) {
+      const t = r / rings;
+      const rad = t * 1.15;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const n = (rand() - 0.5) * 0.16;
+        const y = r < rings ? (-1.15 + t * 1.35 + n) : (0.28 + (rand() - 0.5) * 0.1);
+        verts.push({ x: Math.cos(a) * (rad + n), y, z: Math.sin(a) * (rad + n) });
+      }
+    }
+    const bottomIdx = verts.length;
+    verts.push({ x: 0, y: 1.25, z: 0 });
+    const faces = [];
+    for (let i = 0; i < segs; i++) {
+      faces.push([0, 1 + i, 1 + ((i + 1) % segs)]);
+    }
+    for (let r = 1; r < rings; r++) {
+      const base = 1 + (r - 1) * segs;
+      const next = 1 + r * segs;
+      for (let i = 0; i < segs; i++) {
+        const i2 = (i + 1) % segs;
+        faces.push([base + i, next + i, next + i2]);
+        faces.push([base + i, next + i2, base + i2]);
+      }
+    }
+    const lastBase = 1 + (rings - 1) * segs;
+    for (let i = 0; i < segs; i++) {
+      faces.push([lastBase + i, bottomIdx, lastBase + ((i + 1) % segs)]);
+    }
+    return { verts, faces };
+  }
+
+  let mesh = createMountain(storedSeed);
+
+  function getSeasonInfo(day) {
+    if (day < 7) return { name: '春 · 苏醒', top: [125, 198, 152], rock: [96, 118, 134], skyTop: '#0d1b2a', skyBot: '#1b3b4b' };
+    if (day < 14) return { name: '夏 · 繁茂', top: [72, 176, 128], rock: [84, 108, 126], skyTop: '#08182b', skyBot: '#1a4a5e' };
+    if (day < 21) return { name: '秋 · 沉淀', top: [216, 148, 86], rock: [118, 98, 92], skyTop: '#1a1222', skyBot: '#4a2b34' };
+    return { name: '冬 · 澄明', top: [224, 236, 248], rock: [110, 128, 148], skyTop: '#0a1224', skyBot: '#213652' };
+  }
+
+  function updateSeasonUI() {
+    const s = getSeasonInfo(state.day);
+    document.getElementById('seasonLabel').textContent = `第 ${Math.floor(state.day)} 天 · ${s.name}`;
+  }
+  updateSeasonUI();
+
+  // 多指手势（Pointer Events）+ 滚轮 + 触控板捏合缩放
+  const pointers = new Map();
+  let lastPinchDist = 0;
+  function setZoom(z) {
+    state.targetZoom = Math.max(0.45, Math.min(2.6, z));
+    document.getElementById('zoomLabel').textContent = `${Math.round(state.targetZoom * 100)}%`;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    const curr = { x: e.clientX, y: e.clientY };
+    pointers.set(e.pointerId, curr);
+    if (pointers.size === 1) {
+      state.velYaw = (curr.x - prev.x) * 0.006;
+      state.yaw += state.velYaw;
+      state.pitch = Math.max(-0.5, Math.min(0.85, state.pitch + (curr.y - prev.y) * 0.005));
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (lastPinchDist > 0) setZoom(state.targetZoom * (dist / lastPinchDist));
+      lastPinchDist = dist;
+    }
+  });
+  const endPointer = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) lastPinchDist = 0; };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  window.addEventListener('wheel', (e) => {
+    if (document.getElementById('modalMask').classList.contains('open')) return;
+    e.preventDefault();
+    const factor = e.ctrlKey ? 1 - e.deltaY * 0.01 : 1 - Math.sign(e.deltaY) * 0.09;
+    setZoom(state.targetZoom * factor);
+  }, { passive: false });
+
+  document.getElementById('zoomInBtn').onclick = () => setZoom(state.targetZoom * 1.15);
+  document.getElementById('zoomOutBtn').onclick = () => setZoom(state.targetZoom / 1.15);
+  document.getElementById('daySlider').oninput = (e) => { state.day = Number(e.target.value); updateSeasonUI(); };
+
+  document.getElementById('foldBtn').onclick = (e) => {
+    state.foldActive = !state.foldActive;
+    e.currentTarget.classList.toggle('active', state.foldActive);
+    showToast(state.foldActive ? '已展开双季折叠光缝' : '已收拢双季光缝');
+  };
+  document.getElementById('reverseBtn').onclick = (e) => {
+    state.reverseEntropy = !state.reverseEntropy;
+    e.currentTarget.classList.toggle('active', state.reverseEntropy);
+    showToast(state.reverseEntropy ? '逆熵回溯中…' : '恢复正向星历');
+  };
+  document.getElementById('returnHomeBtn').onclick = () => {
+    state.expeditionTarget = null;
+    mesh = createMountain(storedSeed);
+    document.getElementById('expeditionBadge').style.display = 'none';
+    showToast('已返回母星');
+  };
+
+  document.getElementById('wormholeBtn').onclick = async () => {
+    showToast('正在扫描荒芜星海…');
+    const data = await api.call('/api/wilderness/scan');
+    const target = data.planets?.[0];
+    if (!target) return showToast('暂未探测到荒芜星球');
+    state.wormholeFlash = 1;
+    state.expeditionTarget = target;
+    mesh = createMountain(target.seed || 3948172);
+    document.getElementById('targetPlanetLabel').textContent = target.planetId;
+    document.getElementById('expeditionBadge').style.display = 'block';
+    const r = target.relics?.[0];
+    showToast(`虫洞跃迁抵达 ${target.planetId}${r ? ` · 发现「${r.name}」` : ''}`);
+  };
+
+  document.getElementById('lanternBtn').onclick = () => {
+    openModal(`
+      <h3>🏮 匿名漂流灯河 <button class="btn" onclick="document.getElementById('modalMask').classList.remove('open')">关闭</button></h3>
+      <p class="muted">仅附带你的星图编号（${planetId}），不采集任何地理位置。放出一盏灯，换回远方一盏灯。</p>
+      <textarea id="lanternInput" rows="3" maxlength="140" placeholder="写下一句低熵心事…"></textarea>
+      <div id="lanternReply" class="muted"></div>
+      <div class="actions"><button class="btn active" id="sendLanternBtn">放灯换灯</button></div>
+    `);
+    document.getElementById('sendLanternBtn').onclick = async () => {
+      const text = document.getElementById('lanternInput').value.trim();
+      if (!text) return showToast('请先写下灯笺内容');
+      const res = await api.call('/api/lanterns/exchange', { method: 'POST', body: { fromPlanetId: planetId, text } });
+      document.getElementById('lanternReply').innerHTML = res.received
+        ? `<strong style="color:var(--gold)">收到来自 ${res.received.fromPlanetId} 的回灯：</strong><br/>「${res.received.text}」`
+        : '灯已入星河。';
+    };
+  };
+
+  document.getElementById('dandelionBtn').onclick = () => {
+    openModal(`
+      <h3>🌬️ 答案蒲公英 <button class="btn" onclick="document.getElementById('modalMask').classList.remove('open')">关闭</button></h3>
+      <p class="muted">向山灵轻声提问，将通过 Vercel 后端双通道 AI（Gemini / OpenAI）返回诗意回响。</p>
+      <input id="oracleInput" type="text" maxlength="120" placeholder="此刻心里在想什么？" />
+      <div id="oracleReply" class="muted" style="min-height:36px"></div>
+      <div class="actions"><button class="btn active" id="askOracleBtn">吹散蒲公英</button></div>
+    `);
+    document.getElementById('askOracleBtn').onclick = async () => {
+      const question = document.getElementById('oracleInput').value.trim();
+      if (!question) return showToast('请输入你的问题');
+      document.getElementById('oracleReply').textContent = '山风正在聆听…';
+      const s = getSeasonInfo(state.day);
+      const res = await api.call('/api/dandelion/oracle', { method: 'POST', body: { question, planetId, season: s.name, weather: '微风' } });
+      document.getElementById('oracleReply').innerHTML = `<strong style="color:var(--gold)">「${res.answer}」</strong><br/><span style="opacity:.6">通道：${res.source || 'fallback'}</span>`;
+    };
+  };
+
+  document.getElementById('keyBtn').onclick = () => {
+    openModal(`
+      <h3>🔑 灵魂星匙（零明文） <button class="btn" onclick="document.getElementById('modalMask').classList.remove('open')">关闭</button></h3>
+      <p class="muted">你的星图编号：<strong>${planetId}</strong><br/>创世种子：<strong>${storedSeed}</strong><br/>后端仅存储 SHA-256 哈希与 AES-256-GCM 密文快照，90 天无人认领将自动流放至荒芜星海。</p>
+    `);
+  };
+
+  // 3D 软件渲染循环
+  function project(v) {
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const x1 = v.x * cy - v.z * sy;
+    const z1 = v.x * sy + v.z * cy;
+    const y2 = v.y * cp - z1 * sp;
+    const z2 = v.y * sp + z1 * cp + 4.2;
+    const scale = Math.min(W, H) * 0.42 * state.zoom / z2;
+    return { x: W / 2 + x1 * scale, y: H / 2 + y2 * scale, z: z2, rx: x1, ry: y2 };
+  }
+
+  function frame() {
+    state.time += 0.016;
+    state.zoom += (state.targetZoom - state.zoom) * 0.14;
+    if (pointers.size === 0) {
+      state.yaw += state.velYaw;
+      state.velYaw = state.velYaw * 0.96 + (state.reverseEntropy ? -0.0028 : 0.0022) * 0.04;
+    }
+    if (state.wormholeFlash > 0) state.wormholeFlash = Math.max(0, state.wormholeFlash - 0.03);
+
+    const season = getSeasonInfo(state.day);
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, season.skyTop);
+    grad.addColorStop(1, season.skyBot);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    const floatY = Math.sin(state.time * 1.4) * 0.08;
+    const pts = mesh.verts.map((v) => project({ x: v.x, y: v.y + floatY, z: v.z }));
+
+    const tris = mesh.faces.map(([a, b, c]) => {
+      const pa = pts[a], pb = pts[b], pc = pts[c];
+      const cross = (pb.x - pa.x) * (pc.y - pa.y) - (pb.y - pa.y) * (pc.x - pa.x);
+      return { pa, pb, pc, z: (pa.z + pb.z + pc.z) / 3, cross, avgY: (mesh.verts[a].y + mesh.verts[b].y + mesh.verts[c].y) / 3, avgX: (pa.rx + pb.rx + pc.rx) / 3 };
+    }).filter((t) => t.cross > 0).sort((a, b) => b.z - a.z);
+
+    for (const t of tris) {
+      const isTop = t.avgY < 0.05;
+      let base = isTop ? season.top : season.rock;
+      if (state.foldActive && t.avgX > 0) base = isTop ? [224, 236, 248] : [110, 128, 148];
+      const shade = Math.max(0.42, Math.min(1.18, 0.78 + (t.pa.x - t.pb.x) * 0.004));
+      ctx.beginPath();
+      ctx.moveTo(t.pa.x, t.pa.y);
+      ctx.lineTo(t.pb.x, t.pb.y);
+      ctx.lineTo(t.pc.x, t.pc.y);
+      ctx.closePath();
+      ctx.fillStyle = `rgb(${Math.round(base[0]*shade)},${Math.round(base[1]*shade)},${Math.round(base[2]*shade)})`;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+
+    if (state.foldActive) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(245, 211, 140, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#f5d38c';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, H / 2 - 160 * state.zoom);
+      ctx.lineTo(W / 2, H / 2 + 160 * state.zoom);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (state.wormholeFlash > 0) {
+      ctx.fillStyle = `rgba(245, 211, 140, ${state.wormholeFlash * 0.45})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { ROBOT_COUNT, WILDERNESS_COUNT, robotLantern, robotPlanet, wildernessPlanet } from './bots.js';
+import { ROBOT_COUNT, WILDERNESS_COUNT, liveRobot, liveWilderness, robotLantern, robotPlanet, wildernessPlanet } from './bots.js';
 import { encryptAtRest, KEYS, redis, redisConfigured } from './vault.js';
 
 const CURSOR = 'fushan:init:cursor';
@@ -22,6 +22,51 @@ function seal(planet, now, ownerHash, exiled) {
       claimed: false
     }))
   };
+}
+
+const LIVE_CAP = 5000;
+
+export async function persistLiveWilderness() {
+  if (!redisConfigured()) return null;
+  if ((Number(await redis.scard(KEYS.exiledIndex)) || 0) >= LIVE_CAP) return null;
+  const planet = liveWilderness();
+  const now = Date.now();
+  const stored = seal(planet, now, `bot:live:${planet.planetId}`, true);
+  await Promise.all([
+    redis.set(KEYS.planet(planet.planetId), stored),
+    redis.sadd(KEYS.planetsIndex, planet.planetId),
+    redis.sadd(KEYS.exiledIndex, planet.planetId)
+  ]);
+  return {
+    planetId: planet.planetId,
+    seed: planet.seed,
+    daysAdrift: planet.daysAdrift,
+    need: planet.need,
+    live: true,
+    relics: planet.relics
+  };
+}
+
+export async function persistLiveRobot() {
+  if (!redisConfigured()) return null;
+  if ((Number(await redis.scard(KEYS.robotIndex)) || 0) >= LIVE_CAP) return null;
+  const planet = liveRobot();
+  const now = Date.now();
+  const stored = seal(planet, now, `bot:live:${planet.planetId}`, false);
+  await Promise.all([
+    redis.set(KEYS.planet(planet.planetId), stored),
+    redis.sadd(KEYS.planetsIndex, planet.planetId),
+    redis.sadd(KEYS.robotIndex, planet.planetId),
+    redis.lpush(KEYS.lanterns, {
+      id: `lan_live_${planet.planetId.slice(5, 11)}`,
+      fromPlanetId: planet.planetId,
+      textEnc: encryptAtRest(planet.need),
+      createdAt: now,
+      bot: true
+    })
+  ]);
+  await redis.ltrim(KEYS.lanterns, 0, 299);
+  return { fromPlanetId: planet.planetId, text: planet.need, createdAt: now, live: true };
 }
 
 export async function seedWorldBatch(size = 25) {

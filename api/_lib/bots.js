@@ -183,6 +183,36 @@ export function robotPlanet(index) {
   return { ...serialPlanet('FS-R', index), relics: [] };
 }
 
+export function liveWilderness() {
+  const token = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const tag = TAGS[crypto.randomInt(TAGS.length)];
+  return {
+    planetId: `FS-W·${token}·${tag}`,
+    seed: 100000 + crypto.randomInt(1, 9000000),
+    daysAdrift: 15 + crypto.randomInt(200),
+    need: NEEDS[crypto.randomInt(NEEDS.length)],
+    kind: 'wilderness',
+    relics: [0, 1].map((slot) => ({
+      id: `relic_live_${token}_${slot}`,
+      name: RELIC_NAMES[crypto.randomInt(RELIC_NAMES.length)],
+      note: NOTES[crypto.randomInt(NOTES.length)]
+    }))
+  };
+}
+
+export function liveRobot() {
+  const token = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const tag = TAGS[crypto.randomInt(TAGS.length)];
+  return {
+    planetId: `FS-R·${token}·${tag}`,
+    seed: 100000 + crypto.randomInt(1, 9000000),
+    daysAdrift: 1 + crypto.randomInt(40),
+    need: NEEDS[crypto.randomInt(NEEDS.length)],
+    kind: 'robot',
+    relics: []
+  };
+}
+
 export function robotLantern(index) {
   const planet = robotPlanet(index % ROBOT_COUNT);
   return { fromPlanetId: planet.planetId, text: NEEDS[index % NEEDS.length] };

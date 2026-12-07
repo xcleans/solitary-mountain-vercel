@@ -1,4 +1,5 @@
-import { botPlanets } from '../_lib/bots.js';
+import { botPlanets, liveWilderness } from '../_lib/bots.js';
+import { persistLiveWilderness } from '../_lib/seed.js';
 import { applyCors, checkRateLimit, cleanId, decryptAtRest, ensureBotWorld, EXILE_DAYS, KEYS, recordVisit, redis, redisConfigured, withStore } from '../_lib/vault.js';
 
 function shuffle(list) {
@@ -37,6 +38,9 @@ async function fromStore(req) {
     });
   }
 
+  const born = await persistLiveWilderness();
+  if (born) planets.unshift(born);
+
   const fromPlanetId = cleanId(req.query?.fromPlanetId || req.body?.fromPlanetId);
   const visitSeed = cleanId(req.query?.visitSeed || req.body?.visitSeed, 16);
   if (fromPlanetId && visitSeed) await recordVisit(visitSeed, fromPlanetId);
@@ -47,7 +51,10 @@ export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (!redisConfigured()) {
     if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    return res.status(200).json({ ok: true, source: 'bot', planets: botPlanets() });
+    const planets = botPlanets();
+    const born = liveWilderness();
+    planets.unshift({ ...born, live: true });
+    return res.status(200).json({ ok: true, source: 'bot', planets });
   }
   await withStore(req, res, async () => {
     const result = await fromStore(req);

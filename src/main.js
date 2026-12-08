@@ -416,15 +416,19 @@ const galaxyLabelsEl = document.getElementById('galaxyLabels');
 const scaleHintEl = document.getElementById('scaleHint');
 
 function getScaleLayerName(sl) {
-  if (sl >= -0.4) return { name: '单体山', showHint: false };
-  if (sl >= -1.25) return { name: '群山聚合', showHint: true, tip: '群山聚合 · 轻点锁定浮山，继续推近无缝入山' };
-  if (sl >= -2.1) return { name: '浮山星海', showHint: true, tip: '浮山星海 · 拖拽或 WASD 漫游，琥珀光环为荒芜星' };
-  return { name: '多星云宇宙', showHint: true, tip: '多星云宇宙 · 我们的浮山只是浩瀚星海中的一隅' };
+  if (sl >= 0.72) return { name: '1/8 峰顶微境', showHint: true, tip: '峰顶微境 · 近观松柏、微光孢子与山顶蒲公英' };
+  if (sl >= -0.45) return { name: '2/8 孤山全貌', showHint: false };
+  if (sl >= -1.15) return { name: '3/8 伴星近域', showHint: true, tip: '伴星近域 · 伴生浮屿与访客微光石随呼吸环绕' };
+  if (sl >= -1.95) return { name: '4/8 群山聚合', showHint: true, tip: '群山聚合 · 轻点锁定浮山，继续推近无缝入山' };
+  if (sl >= -2.85) return { name: '5/8 浮山星海', showHint: true, tip: '浮山星海 · 拖拽或 WASD 漫游，琥珀光环为荒芜星' };
+  if (sl >= -3.85) return { name: '6/8 多星云域', showHint: true, tip: '多星云域 · 浮山星云只是深空六大星云中的一隅' };
+  if (sl >= -4.85) return { name: '7/8 超星系团', showHint: true, tip: '超星系团 · 跨越光年遥望十四座远方星系团与引力桥' };
+  return { name: '8/8 宇宙丝网', showHint: true, tip: '宇宙丝网 · 鸿蒙尺度下，万千星系团织成呼吸的宇宙之网' };
 }
 
 function setScaleLog(nextSl) {
   const prevSl = state.targetScaleLog;
-  state.targetScaleLog = Math.max(-3.15, Math.min(0.85, nextSl));
+  state.targetScaleLog = Math.max(-5.85, Math.min(1.45, nextSl));
 
   // 当已锁定某颗星海浮山并继续向前推近越过阈值时，无缝触发虫洞登岛
   if (state.focusedGalaxyPlanet && prevSl <= -0.55 && state.targetScaleLog > -0.55) {
@@ -441,7 +445,15 @@ function setScaleLog(nextSl) {
     scaleHintEl.style.display = 'none';
   }
 }
-document.getElementById('zoomLabel').textContent = '单体山';
+const zoomLabelEl = document.getElementById('zoomLabel');
+zoomLabelEl.textContent = '2/8 孤山全貌';
+zoomLabelEl.style.cursor = 'pointer';
+zoomLabelEl.title = '点击平滑回到孤山全貌 (快捷键 0)';
+zoomLabelEl.onclick = () => {
+  state.targetPanX = 0;
+  state.targetPanZ = 0;
+  setScaleLog(0);
+};
 
 let labelFrame = 0;
 setInterval(() => {
@@ -454,7 +466,7 @@ setInterval(() => {
   if (keysDown.size > 0 && !document.getElementById('modalMask').classList.contains('open') && genesisOverlay.classList.contains('hidden')) {
     if (keysDown.has('e') || keysDown.has('=')) setScaleLog(state.targetScaleLog + 0.04);
     if (keysDown.has('q') || keysDown.has('-')) setScaleLog(state.targetScaleLog - 0.04);
-    const panSpeed = 0.25 * Math.exp(-Math.min(0, state.scaleLog) * 0.85);
+    const panSpeed = 0.22 * Math.exp(-Math.min(0, state.scaleLog) * 1.05);
     if (state.scaleLog < -0.35) {
       if (keysDown.has('w') || keysDown.has('arrowup')) state.targetPanZ -= panSpeed;
       if (keysDown.has('s') || keysDown.has('arrowdown')) state.targetPanZ += panSpeed;
@@ -515,7 +527,7 @@ container.addEventListener('pointermove', (e) => {
     const dy = curr.y - prev.y;
     if (state.scaleLog < -0.55) {
       // 宏观星海/群山层：单指平滑平移宇宙
-      const panFactor = 0.022 * Math.exp(-state.scaleLog * 0.9);
+      const panFactor = 0.018 * Math.exp(-state.scaleLog * 1.08);
       const cy = Math.cos(state.yaw);
       const sy = Math.sin(state.yaw);
       state.targetPanX -= (dx * cy - dy * sy) * panFactor;
@@ -557,8 +569,8 @@ window.addEventListener('wheel', (e) => {
   setScaleLog(state.targetScaleLog + delta);
 }, { passive: false });
 
-document.getElementById('zoomInBtn').onclick = () => setScaleLog(state.targetScaleLog + 0.42);
-document.getElementById('zoomOutBtn').onclick = () => setScaleLog(state.targetScaleLog - 0.42);
+document.getElementById('zoomInBtn').onclick = () => setScaleLog(state.targetScaleLog + 0.65);
+document.getElementById('zoomOutBtn').onclick = () => setScaleLog(state.targetScaleLog - 0.65);
 
 let keySeq = '';
 window.addEventListener('keydown', (e) => {
@@ -837,7 +849,7 @@ document.getElementById('wormholeBtn').onclick = async () => {
     // 丝滑拉远进入星海总图，直接仰望包含荒芜星在内的整片浮山星云
     state.targetPanX = 0;
     state.targetPanZ = 0;
-    setScaleLog(-1.68);
+    setScaleLog(-2.25);
     audio.playChime(440);
     showToast(
       exiled.length
@@ -957,167 +969,196 @@ function exportOracleSignCard({ question, answer, seasonName, weatherLabel, sour
   showToast('📜 已导出高清山灵回响签图');
 }
 
-// 🌬️ 答案蒲公英：凝结 → 问风（支持无字问风）→ 长按 0.8s 蓄力吹散 → 落签沉淀
-function openDandelionModal() {
-  openModal(`
-    <h3>🌬️ 答案蒲公英 <button class="btn small glass" id="closeModalBtn">关闭</button></h3>
-    <div id="dandelionStage">
-      <p class="muted">写下一句此刻的心事，或留空心里默念「无字问风」。长按下方按钮 0.8 秒蓄力，松手吹散蒲公英。</p>
-      <input id="oracleInput" type="text" maxlength="120" placeholder="此刻心里在想什么？（留空即无字问风）" />
-      <div style="margin-top:12px">
-        <button class="btn glass hold-btn" id="holdBlowBtn" type="button">
-          <span class="hold-fill" id="holdFill"></span>
-          <span class="hold-text" id="holdText">🌬️ 长按 0.8s 无字问风</span>
-        </button>
-      </div>
-    </div>
-  `);
+// 🌬️ 无弹窗答案蒲公英：山顶凝结 → 页面直出问风条 → 长按 0.8s 蓄力吹散（亲眼看发出去）→ 金色光籽落回山顶（亲眼看收到回复）
+const hudBottomEl = document.querySelector('.hud-bottom');
+const dandelionDockEl = document.getElementById('dandelionDock');
+const dandelionInputEl = document.getElementById('dandelionInlineInput');
+const dandelionHoldBtn = document.getElementById('dandelionHoldBtn');
+const dandelionHoldFill = document.getElementById('dandelionHoldFill');
+const dandelionHoldText = document.getElementById('dandelionHoldText');
+const dandelionListenHint = document.getElementById('dandelionListenHint');
+const dandelionReplyCard = document.getElementById('dandelionReplyCard');
 
-  document.getElementById('closeModalBtn').onclick = closeModal;
+let dandelionLocked = false;
+let dandelionHolding = false;
+let dandelionHoldStart = 0;
+let dandelionHoldRaf = 0;
+let dandelionReady = false;
+let lastOracleExportPayload = null;
+const DANDELION_HOLD_MS = 800;
 
-  const inputEl = document.getElementById('oracleInput');
-  const holdBtn = document.getElementById('holdBlowBtn');
-  const holdFill = document.getElementById('holdFill');
-  const holdText = document.getElementById('holdText');
-  const stageEl = document.getElementById('dandelionStage');
+function updateInlineHoldLabel() {
+  if (dandelionHolding) return;
+  const hasText = dandelionInputEl.value.trim().length > 0;
+  dandelionHoldText.textContent = hasText ? '🌬️ 长按吹散蒲公英' : '🌬️ 长按无字问风';
+}
+dandelionInputEl.addEventListener('input', updateInlineHoldLabel);
 
-  let locked = false;
-  let holding = false;
-  let holdStart = 0;
-  let holdRaf = 0;
-  let readyToBlow = false;
-  const HOLD_MS = 800;
+function closeDandelionInline() {
+  dandelionHolding = false;
+  cancelAnimationFrame(dandelionHoldRaf);
+  dandelionDockEl.style.display = 'none';
+  dandelionListenHint.style.display = 'none';
+  dandelionReplyCard.style.display = 'none';
+  hudBottomEl.style.display = 'flex';
+  dandelionHoldFill.style.width = '0%';
+  dandelionHoldBtn.classList.remove('holding');
+  renderer?.setDandelionState('idle');
+  dandelionLocked = false;
+}
 
-  function updateHoldLabel() {
-    if (holding) return;
-    const hasText = inputEl.value.trim().length > 0;
-    holdText.textContent = hasText ? '🌬️ 长按 0.8s 吹散蒲公英' : '🌬️ 长按 0.8s 无字问风';
+function openDandelionInline() {
+  // 若当前在星海宏观层，平滑拉回单体山视角以便亲眼看山顶蒲公英
+  if (state.targetScaleLog < -0.35) {
+    state.targetPanX = 0;
+    state.targetPanZ = 0;
+    setScaleLog(0);
   }
-  inputEl.addEventListener('input', updateHoldLabel);
+  dandelionLocked = false;
+  dandelionReplyCard.style.display = 'none';
+  dandelionListenHint.style.display = 'none';
+  hudBottomEl.style.display = 'none';
+  dandelionInputEl.value = '';
+  dandelionHoldFill.style.width = '0%';
+  updateInlineHoldLabel();
+  dandelionDockEl.style.display = 'block';
+  renderer?.setDandelionState('ready');
+  audio.playChime(440);
+}
 
-  async function triggerBlow() {
-    if (locked) return;
-    locked = true;
-    const rawQ = inputEl.value.trim();
-    const isSilent = rawQ.length === 0;
-    const displayQ = isSilent ? '无字问风（默念于心）' : rawQ;
+async function triggerInlineBlow() {
+  if (dandelionLocked) return;
+  dandelionLocked = true;
 
-    audio.playChime(620);
-    renderer?.spawnDandelionBurst();
+  const rawQ = dandelionInputEl.value.trim();
+  const isSilent = rawQ.length === 0;
+  const displayQ = isSilent ? '无字问风（默念于心）' : rawQ;
 
-    stageEl.innerHTML = `
-      <div class="oracle-wait">
-        🌬️ 蒲公英正随风升空…<br/>
-        <span style="font-size:12px;color:var(--muted)">山风正在聆听你的心事</span>
-      </div>
-    `;
+  // 立即收起输入条，全屏毫无遮挡地观看蒲公英种子从山顶炸开飞向星海
+  dandelionDockEl.style.display = 'none';
+  dandelionListenHint.style.display = 'block';
+  audio.playChime(620);
+  renderer?.launchDandelionSeeds();
 
-    const s = getSeasonProfile(state.day);
-    const wLabel = state.weatherOverride === 'auto' ? s.weatherLabel : WEATHER_LABELS[state.weatherOverride];
-    const startTs = Date.now();
+  const s = getSeasonProfile(state.day);
+  const wLabel = state.weatherOverride === 'auto' ? s.weatherLabel : WEATHER_LABELS[state.weatherOverride];
+  const startTs = Date.now();
 
-    let res;
-    try {
-      res = await api.askDandelion({
-        question: rawQ,
-        silent: isSilent,
-        planetId,
-        season: s.name,
-        weather: wLabel
-      });
-    } catch (err) {
-      if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
-        stageEl.innerHTML = `
-          <div class="oracle-sign-card">
-            <div class="oracle-sign-quote">「山风暂歇，听会儿松涛再来问吧。」</div>
-            <div class="oracle-sign-meta">每分钟最多问风 20 次 · 稍作片刻即可继续</div>
-          </div>
-          <div class="actions"><button class="btn small glass" id="backValleyBtn">回到山谷</button></div>
-        `;
-        document.getElementById('backValleyBtn').onclick = closeModal;
-        return;
-      }
+  let res;
+  let rateLimited = false;
+  try {
+    res = await api.askDandelion({
+      question: rawQ,
+      silent: isSilent,
+      planetId,
+      season: s.name,
+      weather: wLabel
+    });
+  } catch (err) {
+    if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
+      rateLimited = true;
+    } else {
       res = { ok: true, source: 'fallback', answer: '山风不问归期，云散时答案自会落在石阶上。' };
     }
+  }
 
-    // 保持至少 1.1s 自然飘散节奏，去焦虑化
-    const elapsed = Date.now() - startTs;
-    if (elapsed < 1100) await new Promise((r) => setTimeout(r, 1100 - elapsed));
+  // 至少保持 1.5s 让发出去的种子充分飞向星海，再触发回复降落
+  const elapsed = Date.now() - startTs;
+  if (elapsed < 1500) await new Promise((r) => setTimeout(r, 1500 - elapsed));
 
-    const answer = res.answer || '山风不问归期，云散时答案自会落在石阶上。';
-    const source = res.source || 'fallback';
+  dandelionListenHint.style.display = 'none';
 
-    archive.oracles.unshift({ question: displayQ, answer, source, at: Date.now() });
-    archive.oracles = archive.oracles.slice(0, 60);
-    saveArchive();
+  if (rateLimited) {
+    document.getElementById('dandelionReplyQuestion').textContent = '山风暂歇 · 温润提示';
+    document.getElementById('dandelionReplyQuote').textContent = '「山风暂歇，听会儿松涛再来问吧。」';
+    document.getElementById('dandelionReplySource').textContent = '每分钟最多问风 20 次';
+    lastOracleExportPayload = null;
+    document.getElementById('dandelionExportBtn').style.display = 'none';
+    dandelionReplyCard.style.display = 'block';
+    dandelionLocked = false;
+    return;
+  }
+
+  const answer = res.answer || '山风不问归期，云散时答案自会落在石阶上。';
+  const source = res.source || 'fallback';
+  archive.oracles.unshift({ question: displayQ, answer, source, at: Date.now() });
+  archive.oracles = archive.oracles.slice(0, 60);
+  saveArchive();
+
+  lastOracleExportPayload = { question: rawQ, answer, seasonName: s.name, weatherLabel: wLabel, source };
+
+  // 收到回复动效：金色光籽从星海缓缓盘旋降落回山顶，落定绽开涟漪后展开轻浮回响签
+  audio.playChime(587);
+  renderer?.receiveDandelionReply(() => {
     audio.playChime(528);
-
-    stageEl.innerHTML = `
-      <div class="oracle-sign-card">
-        <div class="oracle-sign-meta">${isSilent ? '无字问风 · 山灵回响签' : `问：「${escapeHtml(rawQ.slice(0, 28))}${rawQ.length > 28 ? '…' : ''}」`}</div>
-        <div class="oracle-sign-quote">「${escapeHtml(answer)}」</div>
-        <div class="oracle-sign-meta">通道：${escapeHtml(source)} · 已自动收录至岁物图鉴</div>
-      </div>
-      <div class="actions">
-        <button class="btn small glass active" id="exportOracleBtn">📜 导出回响签图</button>
-        <button class="btn small glass" id="askAgainBtn">🌬️ 再问一题</button>
-        <button class="btn small glass" id="backValleyBtn">回到山谷</button>
-      </div>
-    `;
-
-    document.getElementById('exportOracleBtn').onclick = () =>
-      exportOracleSignCard({ question: rawQ, answer, seasonName: s.name, weatherLabel: wLabel, source });
-    document.getElementById('askAgainBtn').onclick = () => openDandelionModal();
-    document.getElementById('backValleyBtn').onclick = closeModal;
-  }
-
-  function startHold(e) {
-    if (locked) return;
-    e.preventDefault();
-    holding = true;
-    readyToBlow = false;
-    holdStart = performance.now();
-    holdBtn.classList.add('holding');
-    audio.playChime(392);
-
-    const step = (now) => {
-      if (!holding) return;
-      const pct = Math.min(100, ((now - holdStart) / HOLD_MS) * 100);
-      holdFill.style.width = `${pct}%`;
-      if (pct >= 100) {
-        readyToBlow = true;
-        holdText.textContent = '✨ 松手吹散蒲公英';
-      } else {
-        holdText.textContent = `蓄力问风中… ${Math.round(pct)}%`;
-        holdRaf = requestAnimationFrame(step);
-      }
-    };
-    holdRaf = requestAnimationFrame(step);
-  }
-
-  function endHold() {
-    if (!holding) return;
-    holding = false;
-    cancelAnimationFrame(holdRaf);
-    holdBtn.classList.remove('holding');
-    if (readyToBlow) {
-      triggerBlow();
-    } else {
-      holdFill.style.width = '0%';
-      updateHoldLabel();
-      showToast('长按满 0.8 秒松手即可吹散蒲公英');
-    }
-  }
-
-  holdBtn.addEventListener('pointerdown', startHold);
-  holdBtn.addEventListener('pointerup', endHold);
-  holdBtn.addEventListener('pointercancel', endHold);
-  holdBtn.addEventListener('pointerleave', () => {
-    if (holding && !readyToBlow) endHold();
+    document.getElementById('dandelionReplyQuestion').textContent = isSilent
+      ? '无字问风 · 山灵回响签'
+      : `问：「${rawQ.slice(0, 26)}${rawQ.length > 26 ? '…' : ''}」`;
+    document.getElementById('dandelionReplyQuote').textContent = `「${answer}」`;
+    document.getElementById('dandelionReplySource').textContent = `通道：${source} · 已存入岁物图鉴`;
+    document.getElementById('dandelionExportBtn').style.display = 'inline-block';
+    dandelionReplyCard.style.display = 'block';
+    dandelionLocked = false;
   });
 }
 
-document.getElementById('dandelionBtn').onclick = openDandelionModal;
+function startInlineHold(e) {
+  if (dandelionLocked) return;
+  e.preventDefault();
+  dandelionHolding = true;
+  dandelionReady = false;
+  dandelionHoldStart = performance.now();
+  dandelionHoldBtn.classList.add('holding');
+  renderer?.setDandelionState('charging');
+  audio.playChime(392);
+
+  const step = (now) => {
+    if (!dandelionHolding) return;
+    const pct = Math.min(1, (now - dandelionHoldStart) / DANDELION_HOLD_MS);
+    dandelionHoldFill.style.width = `${pct * 100}%`;
+    renderer?.setDandelionCharge(pct);
+    if (pct >= 1) {
+      dandelionReady = true;
+      dandelionHoldText.textContent = '✨ 松手吹散';
+    } else {
+      dandelionHoldText.textContent = `蓄力中 ${Math.round(pct * 100)}%`;
+      dandelionHoldRaf = requestAnimationFrame(step);
+    }
+  };
+  dandelionHoldRaf = requestAnimationFrame(step);
+}
+
+function endInlineHold() {
+  if (!dandelionHolding) return;
+  dandelionHolding = false;
+  cancelAnimationFrame(dandelionHoldRaf);
+  dandelionHoldBtn.classList.remove('holding');
+  if (dandelionReady) {
+    triggerInlineBlow();
+  } else {
+    dandelionHoldFill.style.width = '0%';
+    renderer?.setDandelionCharge(0);
+    renderer?.setDandelionState('ready');
+    updateInlineHoldLabel();
+    showToast('长按满 0.8 秒松手即可吹散蒲公英');
+  }
+}
+
+dandelionHoldBtn.addEventListener('pointerdown', startInlineHold);
+dandelionHoldBtn.addEventListener('pointerup', endInlineHold);
+dandelionHoldBtn.addEventListener('pointercancel', endInlineHold);
+dandelionHoldBtn.addEventListener('pointerleave', () => {
+  if (dandelionHolding && !dandelionReady) endInlineHold();
+});
+
+document.getElementById('dandelionCloseBtn').onclick = closeDandelionInline;
+document.getElementById('dandelionDismissBtn').onclick = closeDandelionInline;
+document.getElementById('dandelionAgainBtn').onclick = openDandelionInline;
+document.getElementById('dandelionExportBtn').onclick = () => {
+  if (lastOracleExportPayload) exportOracleSignCard(lastOracleExportPayload);
+};
+
+document.getElementById('dandelionBtn').onclick = openDandelionInline;
 
 // ✨ 双生山暗号配对与双向同频共鸣
 let lastTwinPulseAt = Number(localStorage.getItem('fushan_last_twin_at') || 0);

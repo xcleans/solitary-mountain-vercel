@@ -91,6 +91,38 @@
     <button class="btn glass" id="cardBtn">📜 标本档案卡</button>
   </div>
 
+  
+  <!-- 无弹窗答案蒲公英：底部轻浮问风条（不遮挡 3D 浮山） -->
+  <div id="dandelionDock" class="dandelion-dock glass" style="display:none">
+    <div class="dandelion-dock-row">
+      <input id="dandelionInlineInput" type="text" maxlength="120" placeholder="写下此刻心事，或留空「无字问风」…" />
+      <button class="btn glass hold-btn inline-hold" id="dandelionHoldBtn" type="button">
+        <span class="hold-fill" id="dandelionHoldFill"></span>
+        <span class="hold-text" id="dandelionHoldText">🌬️ 长按无字问风</span>
+      </button>
+      <button class="btn small glass" id="dandelionCloseBtn" type="button" title="收起">✕</button>
+    </div>
+  </div>
+
+  <!-- 答案蒲公英：种子升空聆听提示 -->
+  <div id="dandelionListenHint" class="dandelion-listen-hint" style="display:none">
+    🌬️ 蒲公英正随风飞向星海 · 山风正在聆听…
+  </div>
+
+  <!-- 答案蒲公英：落签后轻浮「山灵回响签」（不遮挡上方主山） -->
+  <div id="dandelionReplyCard" class="dandelion-reply-card glass" style="display:none">
+    <div class="oracle-sign-meta" id="dandelionReplyQuestion"></div>
+    <div class="oracle-sign-quote" id="dandelionReplyQuote"></div>
+    <div class="dandelion-reply-foot">
+      <span class="oracle-sign-meta" id="dandelionReplySource"></span>
+      <div class="dandelion-reply-actions">
+        <button class="btn small glass active" id="dandelionExportBtn" type="button">📜 导出签图</button>
+        <button class="btn small glass" id="dandelionAgainBtn" type="button">🌬️ 再问一题</button>
+        <button class="btn small glass" id="dandelionDismissBtn" type="button">收起</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
   <div class="modal-mask" id="modalMask"><div class="modal" id="modalBody"></div></div>
 

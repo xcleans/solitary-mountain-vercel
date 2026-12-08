@@ -8,7 +8,6 @@
 <body>
   <div id="stage-container"></div>
   <div id="galaxyLabels" class="galaxy-labels"></div>
-  <div id="scaleHint" class="scale-hint glass" style="display:none"></div>
 
   <!-- 初始创世生成界面 -->
   <div id="genesisOverlay" class="genesis-overlay">
@@ -63,6 +62,13 @@
         <button class="btn small glass" id="returnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
       </div>
 
+      
+      <div class="badge glass" id="gazingBadge" style="display:none">
+        <div><span data-i18n="gazingTitle">🪐 正在遥望旅人浮山：</span><strong id="gazingPlanetLabel"></strong></div>
+        <div class="sub" data-i18n="gazingSub">静默观山中 · 随时可返回你的母星</div>
+        <button class="btn small glass active" id="gazingReturnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
+      </div>
+
       <div class="badge glass visitor-banner" id="visitorBadge" style="display:none">
         <div><span data-i18n="visitorTitle">🪐 正在造访：</span><strong id="visitorTargetLabel"></strong></div>
         <div class="sub" data-i18n="visitorSub">可留下一颗微光访客石（每星最多环绕 7 颗）</div>
@@ -78,11 +84,12 @@
     </div>
   </div>
 
-  <!-- 右下角缩放胶囊（静止自动弱化） -->
-  <div class="zoom-pill glass hud-auto-fade">
-    <button id="zoomOutBtn" data-i18n-title="zoomOutTitle" title="缩小 (-)">−</button>
-    <span id="zoomLabel">2/8 孤山全貌</span>
-    <button id="zoomInBtn" data-i18n-title="zoomInTitle" title="放大 (+)">+</button>
+  <!-- 4/8~8/8 星系多视角切换胶囊（进入星海尺度柔和浮现） -->
+  <div id="viewPresetBar" class="view-preset-bar glass hud-auto-fade" style="display:none">
+    <button class="btn small glass active" data-preset="oblique" type="button" data-i18n="presetOblique">🔭 斜俯全景</button>
+    <button class="btn small glass" data-preset="top" type="button" data-i18n="presetTop">🛸 俯瞰星盘</button>
+    <button class="btn small glass" data-preset="edge" type="button" data-i18n="presetEdge">🌌 侧视银心</button>
+    <button class="btn small glass active" id="galaxySpinBtn" type="button" data-i18n="presetSpin">🔄 缓旋</button>
   </div>
 
   <!-- 底部极简三互动入口（静止自动弱化，不打扰观山） -->
@@ -164,6 +171,22 @@
       <span class="oracle-sign-meta" id="memoryRewindSub" data-i18n="memoryRewindSub">⏪ 逆熵回溯中 · 重返那一刻的山风与天色</span>
       <div class="dandelion-reply-actions">
         <button class="btn small glass active" id="exitMemoryRewindBtn" type="button" data-i18n="exitMemoryRewindBtn">回到此刻</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- 星海星球锁定轻浮条（零遮挡，支持一键跃迁登岛或返回母星） -->
+  <div id="planetLockDock" class="dandelion-dock glass" style="display:none">
+    <div class="dandelion-dock-row" style="justify-content:space-between">
+      <div style="min-width:0;flex:1">
+        <div id="lockDockTitle" style="font-size:13px;font-weight:600;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+        <div id="lockDockSub" class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0">
+        <button class="btn small glass active" id="lockDockWarpBtn" type="button" data-i18n="lockWarpBtn">🚀 跃迁登岛</button>
+        <button class="btn small glass" id="lockDockHomeBtn" type="button" data-i18n="returnHome">返回母星</button>
+        <button class="btn small glass" id="lockDockCloseBtn" type="button" data-i18n-title="dismissBtn" title="收起">✕</button>
       </div>
     </div>
   </div>

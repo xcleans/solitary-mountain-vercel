@@ -401,6 +401,25 @@ export class ThreeWebGLRenderer {
     }
     this.galaxyNodes = [];
 
+    // 银道平面 3D 参考同心轨道环（在斜俯/俯瞰/侧视多视角下清晰展现星系立体层次）
+    this.galaxyPlaneRings = [];
+    for (const r of [32, 68, 108]) {
+      const pts = [];
+      for (let k = 0; k <= 72; k++) {
+        const a = (k / 72) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      }
+      const rGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const rMat = new THREE.LineBasicMaterial({
+        color: r === 68 ? 0xf6d58e : 0x7be3f6,
+        transparent: true,
+        opacity: 0
+      });
+      const loop = new THREE.Line(rGeo, rMat);
+      this.galaxyGroup.add(loop);
+      this.galaxyPlaneRings.push({ mat: rMat, baseOp: r === 68 ? 0.16 : 0.1 });
+    }
+
     const list = [];
     const seenSeeds = new Set();
 
@@ -535,6 +554,20 @@ export class ThreeWebGLRenderer {
         nodeGroup.add(ringMesh);
       }
 
+      let dropMat = null;
+      if (!p.isHome && Math.abs(p.y) > 0.8) {
+        const dropGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, -p.y, 0)
+        ]);
+        dropMat = new THREE.LineBasicMaterial({
+          color: p.exiled ? 0xfbbf24 : 0x7be3f6,
+          transparent: true,
+          opacity: 0
+        });
+        nodeGroup.add(new THREE.Line(dropGeo, dropMat));
+      }
+
       this.galaxyGroup.add(nodeGroup);
       this.galaxyNodes.push({
         planet: p,
@@ -544,6 +577,7 @@ export class ThreeWebGLRenderer {
         spriteMat,
         baseSpriteScale,
         ringMesh,
+        dropMat,
         phaseLag: (idx % 9) * 0.42
       });
     });
@@ -1466,7 +1500,7 @@ export class ThreeWebGLRenderer {
       }
     }
 
-    if (this.state.scaleLog <= -0.35 && this.galaxyNodes.length) {
+    if (this.state.scaleLog <= -0.25 && this.galaxyNodes.length) {
       const hitTargets = [];
       for (const n of this.galaxyNodes) {
         hitTargets.push(n.sprite);
@@ -1475,6 +1509,25 @@ export class ThreeWebGLRenderer {
       const hits = this.raycaster.intersectObjects(hitTargets, false);
       if (hits.length > 0 && hits[0].object.userData?.galaxyPlanet) {
         this.callbacks.onGalaxyPlanetTap?.(hits[0].object.userData.galaxyPlanet, isDouble);
+        return true;
+      }
+
+      // 44px 屏幕空间容错拾取（确保手机小屏与远景星点一触即中）
+      let bestPlanet = null;
+      let bestPx = 44;
+      for (const n of this.galaxyNodes) {
+        this._projVec.set(n.planet.x, n.group.position.y, n.planet.z).project(this.camera);
+        if (this._projVec.z >= 1) continue;
+        const sx = (this._projVec.x * 0.5 + 0.5) * rect.width + rect.left;
+        const sy = (-this._projVec.y * 0.5 + 0.5) * rect.height + rect.top;
+        const dPx = Math.hypot(sx - clientX, sy - clientY);
+        if (dPx < bestPx) {
+          bestPx = dPx;
+          bestPlanet = n.planet;
+        }
+      }
+      if (bestPlanet) {
+        this.callbacks.onGalaxyPlanetTap?.(bestPlanet, isDouble);
         return true;
       }
     }
@@ -1541,25 +1594,30 @@ export class ThreeWebGLRenderer {
       });
     }
 
-    if (s.scaleLog < -0.55 && s.scaleLog > -2.65) {
-      const alpha = smoothstep(-0.55, -0.95, s.scaleLog) * (1 - smoothstep(-2.25, -2.65, s.scaleLog));
-      for (const n of this.galaxyNodes) {
+    if (s.scaleLog < -0.45 && s.scaleLog > -2.75) {
+      const alpha = smoothstep(-0.45, -0.85, s.scaleLog) * (1 - smoothstep(-2.35, -2.75, s.scaleLog));
+      for (let i = 0; i < this.galaxyNodes.length; i++) {
+        const n = this.galaxyNodes[i];
         const p = n.planet;
-        const isFocused = s.focusedGalaxyPlanet && s.focusedGalaxyPlanet.seed === p.seed;
-        if (!p.exiled && !p.isHome && !isFocused) continue;
-        this._projVec.set(p.x, p.y + 2.5, p.z).project(this.camera);
+        const isFocused = s.focusedGalaxyPlanet && Number(s.focusedGalaxyPlanet.seed) === Number(p.seed);
+        const distToPan = Math.hypot(p.x - s.panX, p.z - s.panZ);
+        const showActive = !p.exiled && !p.isHome && (isFocused || (s.scaleLog > -1.75 && distToPan < 46 && i % 2 === 0));
+        if (!p.exiled && !p.isHome && !showActive) continue;
+        this._projVec.set(p.x, n.group.position.y + 2.6, p.z).project(this.camera);
         if (this._projVec.z < 1) {
           const sx = (this._projVec.x * 0.5 + 0.5) * w;
           const sy = (-this._projVec.y * 0.5 + 0.5) * h;
-          if (sx > 40 && sx < w - 40 && sy > 40 && sy < h - 40) {
+          if (sx > 32 && sx < w - 32 && sy > 36 && sy < h - 48) {
             labels.push({
+              seed: p.seed,
+              focused: isFocused,
               text: p.isHome
                 ? tr('homePlanetTag', { id: p.planetId })
-                : (p.exiled ? tr('exiledPlanetTag', { id: p.planetId, count: p.relicCount }) : p.planetId),
+                : (p.exiled ? tr('exiledPlanetTag', { id: p.planetId, count: p.relicCount }) : tr('activePlanetTag', { id: p.planetId })),
               x: sx,
               y: sy,
               kind: p.exiled ? 'exiled' : (p.isHome ? 'home' : 'active'),
-              alpha: alpha * (isFocused ? 1.0 : 0.85)
+              alpha: alpha * (isFocused ? 1.0 : (p.exiled || p.isHome ? 0.9 : 0.72))
             });
           }
         }
@@ -1676,7 +1734,7 @@ export class ThreeWebGLRenderer {
     // 8 级广域对数轨道相机（峰顶微境 dist≈2.0；孤山≈7.4；星海≈130；星云≈520；超星系团≈1600；宇宙丝网≈6000）
     const rawDist = 7.4 * Math.exp(-sl * 1.15);
     const dist = Math.max(2.05, rawDist);
-    const pitchClamped = Math.max(-0.52, Math.min(1.22, s.pitch + deepSpaceBlend * 0.36));
+    const pitchClamped = Math.max(-0.52, Math.min(1.46, s.pitch));
     const panBlend = smoothstep(-0.95, -1.35, sl);
     const lookX = s.panX * panBlend;
     const lookZ = s.panZ * panBlend;
@@ -1776,11 +1834,16 @@ export class ThreeWebGLRenderer {
     // 疏朗星海 & 群山聚合层更新
     this.galaxyGroup.visible = starPointVis > 0.01 || clusterVis > 0.01;
     if (this.galaxyGroup.visible) {
+      const planeVis = Math.max(starPointVis, clusterVis);
+      for (const pr of this.galaxyPlaneRings || []) {
+        pr.mat.opacity = planeVis * pr.baseOp;
+      }
       for (const n of this.galaxyNodes) {
         const bNode = sampleBreath(s.time, n.phaseLag);
         n.group.position.y = n.planet.y + (bNode - 0.5) * 0.65;
         if (n.miniMesh) {
-          n.miniMesh.visible = clusterVis > 0.02;
+          const isCurrentCentered = Number(n.planet.seed) === Number(s.currentSeed) && sl > -1.35;
+          n.miniMesh.visible = clusterVis > 0.02 && !isCurrentCentered;
           n.miniMesh.material.opacity = clusterVis * 0.94;
           n.miniMesh.rotation.y += 0.004 * dir;
         }
@@ -1788,6 +1851,9 @@ export class ThreeWebGLRenderer {
         n.spriteMat.opacity = starPointVis * (n.planet.exiled ? 0.96 : 0.8);
         n.sprite.scale.setScalar(n.baseSpriteScale * pulse * (1 + deepSpaceBlend * 1.15));
 
+        if (n.dropMat) {
+          n.dropMat.opacity = Math.max(starPointVis, clusterVis) * 0.24;
+        }
         if (n.ringMesh) {
           n.ringMesh.material.opacity = starPointVis * (n.planet.exiled ? (0.48 + 0.36 * Math.sin(s.time * 2.6)) : 0.62);
           n.ringMesh.scale.setScalar(1 + (n.planet.exiled ? Math.sin(s.time * 2.6) * 0.24 : bNode * 0.14));

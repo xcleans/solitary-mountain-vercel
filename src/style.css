@@ -251,6 +251,7 @@ html, body {
 }
 .g-label {
   position: absolute; transform: translate(-50%, -100%);
+  pointer-events: auto; cursor: pointer; transition: transform 0.18s ease, border-color 0.18s ease;
   white-space: nowrap; font-size: 11px; letter-spacing: 0.6px;
   padding: 2px 8px; border-radius: 999px;
   background: rgba(6, 11, 22, 0.52);
@@ -265,6 +266,7 @@ html, body {
   color: var(--gold); border-color: rgba(246, 213, 142, 0.45);
 }
 .g-label.nebula {
+  pointer-events: none; cursor: default;
   background: none; border: none; font-size: 12px; letter-spacing: 2px;
   color: rgba(190, 226, 255, 0.72); text-shadow: 0 0 14px rgba(123, 227, 246, 0.35);
 }
@@ -443,4 +445,40 @@ body.hud-idle .hud-bottom.hud-auto-fade:focus-within {
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.14);
   color: var(--text);
+}
+
+.g-label:not(.nebula):hover {
+  transform: translate(-50%, -105%) scale(1.06);
+  border-color: rgba(246, 213, 142, 0.72);
+}
+.g-label.focused {
+  border-color: rgba(246, 213, 142, 0.92);
+  box-shadow: 0 0 16px rgba(246, 213, 142, 0.35);
+}
+/* 4/8~8/8 星系多视角切换胶囊 */
+.view-preset-bar {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  display: flex;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  z-index: 10;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 28px);
+}
+.view-preset-bar .btn {
+  padding: 5px 10px;
+  font-size: 11px;
+}
+body.hud-idle .view-preset-bar.hud-auto-fade {
+  opacity: 0.14;
+}
+@media (max-width: 680px) {
+  .view-preset-bar {
+    top: auto;
+    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+    right: 10px;
+  }
 }

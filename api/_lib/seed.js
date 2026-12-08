@@ -17,12 +17,13 @@ function seal(planet, now, ownerHash, exiled) {
     need: planet.need,
     relics: (planet.relics || []).map((relic, index) => {
       const catalog = RELIC_POOL[(index + (planet.seed || 0)) % RELIC_POOL.length];
-      const picked = relic.kind ? relic : catalog;
+      const useCatalog = !relic.kind;
+      const picked = useCatalog ? catalog : relic;
       return {
-        id: relic.id || `${picked.id}_${index}`,
-        kind: picked.kind || relic.kind || 'amber_bottle',
-        name: picked.kind ? relic.name : picked.name,
-        noteEnc: encryptAtRest(picked.kind ? relic.note : picked.note),
+        id: useCatalog ? `${catalog.id}_${planet.seed}_${index}` : relic.id,
+        kind: picked.kind || 'amber_bottle',
+        name: picked.name,
+        noteEnc: encryptAtRest(picked.note),
         claimed: false
       };
     })

@@ -210,9 +210,10 @@ export function maybeSpawnIrregularRelic(planet, now = Date.now(), override = {}
 }
 
 export function publicRelic(relic) {
+  const byName = RELIC_POOL.find((item) => item.name === relic.name);
   return {
     id: relic.id,
-    kind: relic.kind || 'amber_bottle',
+    kind: relic.kind || byName?.kind || 'amber_bottle',
     name: relic.name,
     note: decryptAtRest(relic.noteEnc)
   };

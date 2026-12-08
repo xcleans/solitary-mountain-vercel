@@ -1,5 +1,5 @@
 import { ROBOT_COUNT, WILDERNESS_COUNT, liveRobot, liveWilderness, robotLantern, robotPlanet, wildernessPlanet } from './bots.js';
-import { encryptAtRest, KEYS, publishLive, RELIC_POOL, redis, redisConfigured } from './vault.js';
+import { encryptAtRest, KEYS, publicRelic, publishLive, RELIC_POOL, redis, redisConfigured } from './vault.js';
 
 const CURSOR = 'fushan:init:cursor';
 const TOTAL = WILDERNESS_COUNT + ROBOT_COUNT;
@@ -50,7 +50,7 @@ export async function persistLiveWilderness() {
     daysAdrift: planet.daysAdrift,
     need: planet.need,
     live: true,
-    relics: planet.relics
+    relics: (stored.relics || []).map(publicRelic)
   };
 }
 

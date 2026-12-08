@@ -31,7 +31,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       ok: true,
-      relic: { id: relic.id, name: relic.name, note: decryptAtRest(relic.noteEnc), fromPlanetId: planet.planetId }
+      relic: { id: relic.id, kind: relic.kind || 'amber_bottle', name: relic.name, note: decryptAtRest(relic.noteEnc), fromPlanetId: planet.planetId }
     });
   });
 }

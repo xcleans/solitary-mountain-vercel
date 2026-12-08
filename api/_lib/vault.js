@@ -148,6 +148,76 @@ export async function pushPulse(seed, pulse) {
   return (await redis.lrange(KEYS.twinPulse(seedKey), 0, 19)) || [];
 }
 
+export const RELIC_POOL = [
+  { id: 'relic_amber_bottle', kind: 'amber_bottle', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。' },
+  { id: 'relic_chrono_watch', kind: 'chrono_watch', name: '逆熵怀表残片', note: '时间在这里停在了第 28 个黄昏。' },
+  { id: 'relic_wind_chime', kind: 'wind_chime', name: '松风风铃骨', note: '山顶起雾的那天，我把焦虑留在云海里了。' },
+  { id: 'relic_snow_seal', kind: 'snow_seal', name: '初雪琉璃印', note: '愿下一位拾得它的旅人，今夜好眠。' },
+  { id: 'relic_stone_lantern', kind: 'stone_lantern', name: '旧夜石灯笼', note: '灯芯不灭，只是等一个愿意停下脚步的人。' },
+  { id: 'relic_cloud_arch', kind: 'arch', name: '云海残拱石门', note: '跨过这道半截石门，云端便不再有界限。' },
+  { id: 'relic_star_monolith', kind: 'monolith', name: '旧日星图碑', note: '碑文刻着一颗旧星的坐标，如今归于寂静。' },
+  { id: 'relic_pine_bonsai', kind: 'bonsai', name: '星尘古松枝', note: '在风最硬的崖边活下来，才懂柔软的分量。' },
+  { id: 'relic_paper_boat', kind: 'paper_boat', name: '折纸星舟', note: '折纸时没想远方，却顺着星风漂到了这里。' },
+  { id: 'relic_hourglass', kind: 'hourglass', name: '倒流沙漏', note: '沙粒往回走的时候，连遗憾也变得轻盈。' },
+  { id: 'relic_moon_crescent', kind: 'crescent', name: '碎月弯钩', note: '缺了一角也无妨，刚好勾住今晚的星光。' },
+  { id: 'relic_wish_bell', kind: 'bell', name: '远山祈愿钟', note: '轻敲一下就好，回声会慢慢传回心底。' }
+];
+
+export function getRelicSpawnConfig(override = {}) {
+  const chance = override.irregularChance ?? process.env.FUSHAN_RELIC_IRREGULAR_CHANCE;
+  const interval = override.minIntervalMs ?? process.env.FUSHAN_RELIC_SPAWN_INTERVAL_MS;
+  const maxActive = override.maxActiveRelics ?? process.env.FUSHAN_RELIC_MAX_PER_PLANET;
+  return {
+    irregularChance: Math.min(1, Math.max(0, Number(chance ?? 0.24))),
+    minIntervalMs: Math.max(5000, Number(interval ?? 60000)),
+    maxActiveRelics: Math.max(1, Number(maxActive ?? 4))
+  };
+}
+
+export function spawnConfigFromQuery(query = {}) {
+  const override = {};
+  if (query.chance !== undefined && query.chance !== '') override.irregularChance = Number(query.chance);
+  if (query.intervalMs !== undefined && query.intervalMs !== '') override.minIntervalMs = Number(query.intervalMs);
+  if (query.max !== undefined && query.max !== '') override.maxActiveRelics = Number(query.max);
+  return getRelicSpawnConfig(override);
+}
+
+export function maybeSpawnIrregularRelic(planet, now = Date.now(), override = {}) {
+  if (!planet || !planet.exiled) return false;
+  if (!Array.isArray(planet.relics)) planet.relics = [];
+  const cfg = getRelicSpawnConfig(override);
+  const unclaimed = planet.relics.filter((relic) => !relic.claimed);
+  if (unclaimed.length >= cfg.maxActiveRelics) return false;
+  const lastAt = Number(planet.lastIrregularSpawnAt || 0);
+  if (lastAt && now - lastAt < cfg.minIntervalMs) return false;
+  if (Math.random() > cfg.irregularChance) return false;
+
+  const usedKinds = new Set(unclaimed.map((relic) => relic.kind).filter(Boolean));
+  const candidates = RELIC_POOL.filter((item) => !usedKinds.has(item.kind));
+  const pool = candidates.length ? candidates : RELIC_POOL;
+  const picked = pool[crypto.randomInt(0, pool.length)];
+  planet.relics.push({
+    id: `${picked.id}_${crypto.randomBytes(2).toString('hex')}`,
+    kind: picked.kind,
+    name: picked.name,
+    noteEnc: encryptAtRest(picked.note),
+    claimed: false,
+    irregular: true,
+    spawnedAt: now
+  });
+  planet.lastIrregularSpawnAt = now;
+  return true;
+}
+
+export function publicRelic(relic) {
+  return {
+    id: relic.id,
+    kind: relic.kind || 'amber_bottle',
+    name: relic.name,
+    note: decryptAtRest(relic.noteEnc)
+  };
+}
+
 export async function ensureBotWorld() {
   const marker = await redis.get(KEYS.seeded);
   if (marker === 'world-v2') return;

@@ -130,9 +130,12 @@ export class FuShanApiClient {
     }
   }
 
-  async getGalaxyOverview() {
+  async getGalaxyOverview(spawn) {
     try {
-      return await this._request('/api/galaxy/overview');
+      const query = spawn
+        ? `?chance=${encodeURIComponent(spawn.irregularChance)}&intervalMs=${encodeURIComponent(spawn.minIntervalMs)}&max=${encodeURIComponent(spawn.maxRelicsPerPlanet)}`
+        : '';
+      return await this._request(`/api/galaxy/overview${query}`);
     } catch {
       return {
         ok: true,

@@ -8,7 +8,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
 html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none;
   background: #060a14; color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
 }
@@ -332,4 +332,115 @@ html, body {
   .dandelion-dock-row { flex-wrap: wrap; }
   .dandelion-dock input[type="text"] { flex-basis: 100%; }
   .inline-hold { flex: 1; }
+}
+
+.genesis-lang-row {
+  display: flex; justify-content: center; gap: 6px; margin-bottom: 12px;
+}
+
+/* 手机端 & PC 端深度适配：安全区、输入框可选、长按防系统菜单、单行横滑底栏 */
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.hold-btn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.hud-top {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+}
+.hud-bottom {
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.dandelion-dock, .dandelion-reply-card {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.dandelion-listen-hint {
+  bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 680px) {
+  .hud-bottom {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    max-width: calc(100vw - 16px);
+    padding: 4px 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .hud-bottom::-webkit-scrollbar { display: none; }
+  .hud-bottom .btn { flex-shrink: 0; padding: 7px 11px; font-size: 12px; }
+  .zoom-pill { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); right: 10px; }
+  .badge { padding: 7px 11px; max-width: 62vw; }
+  .icon-btn { padding: 7px 10px; font-size: 12px; }
+}
+
+/* 观山沉浸自动弱化：静止 4.5s 后入口柔和隐退，触碰或悬停瞬间唤醒 */
+.hud-auto-fade {
+  transition: opacity 0.9s ease, transform 0.9s ease, filter 0.9s ease;
+}
+body.hud-idle .hud-top.hud-auto-fade {
+  opacity: 0.14;
+  transform: translateY(-4px);
+}
+body.hud-idle .hud-bottom.hud-auto-fade {
+  opacity: 0.12;
+  transform: translate(-50%, 6px);
+}
+body.hud-idle .zoom-pill.hud-auto-fade {
+  opacity: 0.14;
+}
+body.hud-idle .hud-auto-fade:hover,
+body.hud-idle .hud-auto-fade:focus-within {
+  opacity: 1 !important;
+  transform: translateY(0);
+}
+body.hud-idle .hud-bottom.hud-auto-fade:hover,
+body.hud-idle .hud-bottom.hud-auto-fade:focus-within {
+  transform: translate(-50%, 0);
+}
+.inline-action-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 9px 14px;
+}
+
+/* 岁物图鉴：带季节色卡的情绪胶囊与安放/回溯操作栏 */
+.capsule-card {
+  position: relative;
+  padding-left: 16px !important;
+  overflow: hidden;
+}
+.capsule-card::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+  background: linear-gradient(180deg, var(--cap-c1, #7be3f6), var(--cap-c2, #f6d58e));
+  border-radius: 4px 0 0 4px;
+}
+.capsule-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.capsule-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.season-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.14);
+  color: var(--text);
 }

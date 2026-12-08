@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>浮山 · Solitary Mountain</title>
 </head>
 <body>
@@ -13,112 +13,157 @@
   <!-- 初始创世生成界面 -->
   <div id="genesisOverlay" class="genesis-overlay">
     <div class="genesis-card glass">
-      <div class="genesis-kicker">SOLITARY MOUNTAIN · 创世星海</div>
-      <h1>凝结属于你的浮山</h1>
-      <p class="genesis-desc">写下一句此刻的心境，或在下方星幕中轻划一笔山势轮廓，星海将为你凝结独一无二的孤山基因。</p>
+      <div class="genesis-lang-row">
+        <button class="btn small glass genesis-lang-btn" data-lang="zh" type="button">中文</button>
+        <button class="btn small glass genesis-lang-btn" data-lang="en" type="button">English</button>
+        <button class="btn small glass genesis-lang-btn" data-lang="ja" type="button">日本語</button>
+      </div>
 
-      <input id="genesisPromptInput" type="text" maxlength="60" placeholder="此刻心境（如：山风慢一点、星夜独行…，可留空）" />
+      <div class="genesis-kicker" data-i18n="genesisKicker">SOLITARY MOUNTAIN · 创世星海</div>
+      <h1 data-i18n="genesisTitle">凝结属于你的浮山</h1>
+      <p class="genesis-desc" data-i18n="genesisDesc">写下一句此刻的心境，或在下方星幕中轻划一笔山势轮廓，星海将为你凝结独一无二的孤山基因。</p>
+
+      <input id="genesisPromptInput" type="text" maxlength="60" data-i18n-placeholder="genesisPromptPh" placeholder="此刻心境（如：山风慢一点、星夜独行…，可留空）" />
 
       <div class="genesis-pad-wrap">
         <canvas id="genesisSketch" width="420" height="120"></canvas>
-        <div class="pad-hint" id="sketchHint">在此轻划一笔山脉轮廓（可选）</div>
-        <button class="btn small glass pad-clear" id="clearSketchBtn" type="button">清空笔迹</button>
+        <div class="pad-hint" id="sketchHint" data-i18n="sketchHint">在此轻划一笔山脉轮廓（可选）</div>
+        <button class="btn small glass pad-clear" id="clearSketchBtn" type="button" data-i18n="clearSketch">清空笔迹</button>
       </div>
 
       <div class="genesis-actions">
-        <button class="btn glass active big" id="genesisCreateBtn" type="button">✨ 凝结我的浮山</button>
-        <button class="btn glass" id="genesisRandomBtn" type="button">顺应星海随机生成</button>
+        <button class="btn glass active big" id="genesisCreateBtn" type="button" data-i18n="genesisCreate">✨ 凝结我的浮山</button>
+        <button class="btn glass" id="genesisRandomBtn" type="button" data-i18n="genesisRandom">顺应星海随机生成</button>
       </div>
 
       <div class="genesis-restore">
-        <button class="link-btn" id="genesisRestoreToggle" type="button">🔑 已有浮山？用灵魂星匙唤醒旧山</button>
+        <button class="link-btn" id="genesisRestoreToggle" type="button" data-i18n="genesisRestoreToggle">🔑 已有浮山？用灵魂星匙唤醒旧山</button>
         <div id="genesisRestoreBox" class="restore-inline" style="display:none">
-          <input id="genesisKeyInput" type="text" placeholder="输入灵魂星匙（如 FSK-XXXX...）" />
-          <button class="btn small glass active" id="genesisRestoreSubmit" type="button">唤醒</button>
+          <input id="genesisKeyInput" type="text" data-i18n-placeholder="genesisKeyPh" placeholder="输入灵魂星匙（如 FSK-XXXX...）" />
+          <button class="btn small glass active" id="genesisRestoreSubmit" type="button" data-i18n="wakeBtn">唤醒</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 顶部极简状态栏 -->
-  <div class="hud-top">
+  <!-- 顶部极简状态栏（静止自动弱化） -->
+  <div class="hud-top hud-auto-fade">
     <div class="badge glass">
       <div class="row">
         <strong id="planetIdLabel">FS-26·8A4F·AURORA</strong>
-        <span id="modeBadge" class="chip subtle">检测联机…</span>
+        <span id="modeBadge" class="chip subtle" data-i18n="modeChecking" style="display:none">检测联机…</span>
       </div>
       <div id="seasonLabel" class="sub">第 4 天 · 春 · 苏醒 · 落樱微风</div>
     </div>
 
     <div class="top-right">
       <div class="badge glass expedition" id="expeditionBadge" style="display:none">
-        <div>🌌 远征荒芜星：<strong id="targetPlanetLabel"></strong></div>
-        <div class="sub">点击山体发光遗珍信标拾取</div>
-        <button class="btn small glass" id="returnHomeBtn" style="margin-top:6px">返回母星</button>
+        <div><span data-i18n="expeditionTitle">🌌 远征荒芜星：</span><strong id="targetPlanetLabel"></strong></div>
+        <div class="sub" data-i18n="expeditionSub">点击山体发光遗珍信标拾取</div>
+        <button class="btn small glass" id="returnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
       </div>
 
       <div class="badge glass visitor-banner" id="visitorBadge" style="display:none">
-        <div>🪐 正在造访：<strong id="visitorTargetLabel"></strong></div>
-        <div class="sub">可留下一颗微光访客石（每星最多环绕 7 颗）</div>
+        <div><span data-i18n="visitorTitle">🪐 正在造访：</span><strong id="visitorTargetLabel"></strong></div>
+        <div class="sub" data-i18n="visitorSub">可留下一颗微光访客石（每星最多环绕 7 颗）</div>
         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-          <button class="btn small glass active" id="leaveStoneBtn">🪨 留下访客石</button>
-          <button class="btn small glass" id="exitVisitorBtn">返回我的浮山</button>
+          <button class="btn small glass active" id="leaveStoneBtn" data-i18n="leaveStone">🪨 留下访客石</button>
+          <button class="btn small glass" id="exitVisitorBtn" data-i18n="exitVisitor">返回我的浮山</button>
         </div>
       </div>
 
-      <button class="btn glass icon-btn" id="muteBtn" title="开关山风环境声与音效">🔊 声景</button>
-      <button class="btn glass icon-btn" id="settingsBtn" title="星历、天气昼夜与系统设置">⚙️ 设置</button>
+      <button class="btn glass icon-btn" id="langBtn" data-i18n-title="langTitle" title="切换界面与山灵语言">🌐 中文</button>
+      <button class="btn glass icon-btn" id="muteBtn" data-i18n-title="muteTitle" title="开关山风环境声与音效">🔊 声景</button>
+      <button class="btn glass icon-btn" id="settingsBtn" data-i18n-title="settingsTitle" data-i18n="settingsBtn" title="星历、天气昼夜与系统设置">⚙️ 设置</button>
     </div>
   </div>
 
-  <!-- 右下角缩放胶囊 -->
-  <div class="zoom-pill glass">
-    <button id="zoomOutBtn" title="缩小 (-)">−</button>
-    <span id="zoomLabel">100%</span>
-    <button id="zoomInBtn" title="放大 (+)">+</button>
+  <!-- 右下角缩放胶囊（静止自动弱化） -->
+  <div class="zoom-pill glass hud-auto-fade">
+    <button id="zoomOutBtn" data-i18n-title="zoomOutTitle" title="缩小 (-)">−</button>
+    <span id="zoomLabel">2/8 孤山全貌</span>
+    <button id="zoomInBtn" data-i18n-title="zoomInTitle" title="放大 (+)">+</button>
   </div>
 
-  <!-- 底部功能浮岛 -->
-  <div class="hud-bottom">
-    <button class="btn glass" id="foldBtn" title="快捷键 T-G-B-N">⏳ 双季光缝</button>
-    <button class="btn glass" id="reverseBtn">⏪ 逆熵回溯</button>
-    <button class="btn glass" id="wormholeBtn">🌌 虫洞寻宝</button>
-    <button class="btn glass" id="lanternBtn">🏮 放灯换灯</button>
-    <button class="btn glass" id="dandelionBtn">🌬️ 答案蒲公英</button>
-    <button class="btn glass" id="twinBtn" title="快捷键 Y-U-I-O">✨ 双生共鸣</button>
-    <button class="btn glass" id="archiveBtn">📖 岁物图鉴</button>
-    <button class="btn glass" id="keyBtn">🔑 灵魂星匙</button>
-    <button class="btn glass" id="cardBtn">📜 标本档案卡</button>
+  <!-- 底部极简三互动入口（静止自动弱化，不打扰观山） -->
+  <div class="hud-bottom hud-auto-fade">
+    <button class="btn glass" id="lanternBtn" data-i18n="lanternBtn">🏮 放灯换灯</button>
+    <button class="btn glass" id="dandelionBtn" data-i18n="dandelionBtn">🌬️ 答案蒲公英</button>
+    <button class="btn glass" id="twinBtn" data-i18n-title="twinTitle" data-i18n="twinBtn" title="快捷键 Y-U-I-O">✨ 双生共鸣</button>
   </div>
 
-  
-  <!-- 无弹窗答案蒲公英：底部轻浮问风条（不遮挡 3D 浮山） -->
+  <!-- 1) 无遮挡放灯换灯：底部轻浮灯笺条 -->
+  <div id="lanternDock" class="dandelion-dock glass" style="display:none">
+    <div class="dandelion-dock-row">
+      <input id="lanternInlineInput" type="text" maxlength="140" data-i18n-placeholder="lanternPh" placeholder="写下一句低熵心事…" />
+      <button class="btn glass active inline-action-btn" id="lanternSendInlineBtn" type="button" data-i18n="lanternSendBtn">🏮 放灯换灯</button>
+      <button class="btn small glass" id="lanternCloseBtn" type="button" data-i18n-title="dismissBtn" title="收起">✕</button>
+    </div>
+  </div>
+
+  <!-- 放灯换灯：轻浮回灯签（不遮挡主山） -->
+  <div id="lanternReplyCard" class="dandelion-reply-card glass" style="display:none">
+    <div class="oracle-sign-meta" id="lanternReplyFrom"></div>
+    <div class="oracle-sign-quote" id="lanternReplyText"></div>
+    <div class="dandelion-reply-foot">
+      <span class="oracle-sign-meta" data-i18n="lanternSavedHint">已自动收录至岁物图鉴</span>
+      <div class="dandelion-reply-actions">
+        <button class="btn small glass" id="lanternAgainBtn" type="button" data-i18n="lanternAgainBtn">🏮 再放一盏</button>
+        <button class="btn small glass" id="lanternDismissBtn" type="button" data-i18n="dismissBtn">收起</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) 无遮挡答案蒲公英：底部轻浮问风条 -->
   <div id="dandelionDock" class="dandelion-dock glass" style="display:none">
     <div class="dandelion-dock-row">
-      <input id="dandelionInlineInput" type="text" maxlength="120" placeholder="写下此刻心事，或留空「无字问风」…" />
+      <input id="dandelionInlineInput" type="text" maxlength="120" data-i18n-placeholder="dandelionPh" placeholder="写下此刻心事，或留空「无字问风」…" />
       <button class="btn glass hold-btn inline-hold" id="dandelionHoldBtn" type="button">
         <span class="hold-fill" id="dandelionHoldFill"></span>
-        <span class="hold-text" id="dandelionHoldText">🌬️ 长按无字问风</span>
+        <span class="hold-text" id="dandelionHoldText" data-i18n="dandelionHoldSilent">🌬️ 长按无字问风</span>
       </button>
-      <button class="btn small glass" id="dandelionCloseBtn" type="button" title="收起">✕</button>
+      <button class="btn small glass" id="dandelionCloseBtn" type="button" data-i18n-title="dismissBtn" title="收起">✕</button>
     </div>
   </div>
 
   <!-- 答案蒲公英：种子升空聆听提示 -->
-  <div id="dandelionListenHint" class="dandelion-listen-hint" style="display:none">
+  <div id="dandelionListenHint" class="dandelion-listen-hint" style="display:none" data-i18n="dandelionListening">
     🌬️ 蒲公英正随风飞向星海 · 山风正在聆听…
   </div>
 
-  <!-- 答案蒲公英：落签后轻浮「山灵回响签」（不遮挡上方主山） -->
+  <!-- 答案蒲公英：落签后轻浮「山灵回响签」 -->
   <div id="dandelionReplyCard" class="dandelion-reply-card glass" style="display:none">
     <div class="oracle-sign-meta" id="dandelionReplyQuestion"></div>
     <div class="oracle-sign-quote" id="dandelionReplyQuote"></div>
     <div class="dandelion-reply-foot">
       <span class="oracle-sign-meta" id="dandelionReplySource"></span>
       <div class="dandelion-reply-actions">
-        <button class="btn small glass active" id="dandelionExportBtn" type="button">📜 导出签图</button>
-        <button class="btn small glass" id="dandelionAgainBtn" type="button">🌬️ 再问一题</button>
-        <button class="btn small glass" id="dandelionDismissBtn" type="button">收起</button>
+        <button class="btn small glass active" id="dandelionExportBtn" type="button" data-i18n="exportSignBtn">📜 导出签图</button>
+        <button class="btn small glass" id="dandelionAgainBtn" type="button" data-i18n="askAgainBtn">🌬️ 再问一题</button>
+        <button class="btn small glass" id="dandelionDismissBtn" type="button" data-i18n="dismissBtn">收起</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3) 无遮挡双生共鸣：底部轻浮共鸣条 -->
+  <div id="twinDock" class="dandelion-dock glass" style="display:none">
+    <div class="dandelion-dock-row">
+      <input id="twinInlineInput" type="text" maxlength="32" data-i18n-placeholder="twinPh" placeholder="输入双生暗号（如：STAR-2026）" />
+      <button class="btn glass active inline-action-btn" id="twinMeteorInlineBtn" type="button" data-i18n="twinMeteorShort">🌠 流星</button>
+      <button class="btn glass active inline-action-btn" id="twinGuqinInlineBtn" type="button" data-i18n="twinGuqinShort">🎵 古琴</button>
+      <button class="btn small glass" id="twinCloseBtn" type="button" data-i18n-title="dismissBtn" title="收起">✕</button>
+    </div>
+  </div>
+
+  
+  <!-- 逆熵回溯：记忆重现轻浮横幅（不遮挡 3D 浮山） -->
+  <div id="memoryRewindBanner" class="dandelion-reply-card glass" style="display:none">
+    <div class="oracle-sign-meta" id="memoryRewindMeta"></div>
+    <div class="oracle-sign-quote" id="memoryRewindQuote"></div>
+    <div class="dandelion-reply-foot">
+      <span class="oracle-sign-meta" id="memoryRewindSub" data-i18n="memoryRewindSub">⏪ 逆熵回溯中 · 重返那一刻的山风与天色</span>
+      <div class="dandelion-reply-actions">
+        <button class="btn small glass active" id="exitMemoryRewindBtn" type="button" data-i18n="exitMemoryRewindBtn">回到此刻</button>
       </div>
     </div>
   </div>

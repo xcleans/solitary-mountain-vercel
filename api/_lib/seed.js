@@ -1,5 +1,5 @@
 import { ROBOT_COUNT, WILDERNESS_COUNT, liveRobot, liveWilderness, robotLantern, robotPlanet, wildernessPlanet } from './bots.js';
-import { encryptAtRest, KEYS, publishLive, redis, redisConfigured } from './vault.js';
+import { encryptAtRest, KEYS, publishLive, RELIC_POOL, redis, redisConfigured } from './vault.js';
 
 const CURSOR = 'fushan:init:cursor';
 const TOTAL = WILDERNESS_COUNT + ROBOT_COUNT;
@@ -15,12 +15,17 @@ function seal(planet, now, ownerHash, exiled) {
     lastSeenAt: now - (exiled ? planet.daysAdrift : 1) * 86400000,
     encryptedSnapshot: '',
     need: planet.need,
-    relics: (planet.relics || []).map((relic) => ({
-      id: relic.id,
-      name: relic.name,
-      noteEnc: encryptAtRest(relic.note),
-      claimed: false
-    }))
+    relics: (planet.relics || []).map((relic, index) => {
+      const catalog = RELIC_POOL[(index + (planet.seed || 0)) % RELIC_POOL.length];
+      const picked = relic.kind ? relic : catalog;
+      return {
+        id: relic.id || `${picked.id}_${index}`,
+        kind: picked.kind || relic.kind || 'amber_bottle',
+        name: picked.kind ? relic.name : picked.name,
+        noteEnc: encryptAtRest(picked.kind ? relic.note : picked.note),
+        claimed: false
+      };
+    })
   };
 }
 

@@ -1,5 +1,5 @@
 import { botPlanets } from '../_lib/bots.js';
-import { applyCors, checkRateLimit, decryptAtRest, EXILE_DAYS, KEYS, redis, redisConfigured } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, EXILE_DAYS, KEYS, maybeSpawnIrregularRelic, publicRelic, redis, redisConfigured, spawnConfigFromQuery } from '../_lib/vault.js';
 
 function asList(value) {
   if (Array.isArray(value)) return value;
@@ -9,7 +9,7 @@ function asList(value) {
 function present(planet, now) {
   const relics = (planet.relics || [])
     .filter((relic) => !relic.claimed)
-    .map((relic) => ({ id: relic.id, name: relic.name, note: decryptAtRest(relic.noteEnc) }));
+    .map(publicRelic);
   const exiled = Boolean(planet.exiled && relics.length);
   return {
     planetId: planet.planetId,
@@ -42,10 +42,15 @@ export default async function handler(req, res) {
     const robots = asList(await redis.srandmember(KEYS.robotIndex, 12));
     const ids = [...new Set([...wild, ...robots])];
     const now = Date.now();
+    const spawnOverride = spawnConfigFromQuery(req.query || {});
     const planets = [];
     for (const id of ids) {
       const planet = await redis.get(KEYS.planet(id));
-      if (planet) planets.push(present(planet, now));
+      if (!planet) continue;
+      if (planet.exiled && maybeSpawnIrregularRelic(planet, now, spawnOverride)) {
+        await redis.set(KEYS.planet(planet.planetId), planet);
+      }
+      planets.push(present(planet, now));
     }
     return res.status(200).json({ ok: true, source: 'store', planets });
   } catch {

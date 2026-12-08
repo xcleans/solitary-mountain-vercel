@@ -1,6 +1,6 @@
 import { botPlanets, liveWilderness } from '../_lib/bots.js';
 import { persistLiveWilderness } from '../_lib/seed.js';
-import { applyCors, checkRateLimit, cleanId, decryptAtRest, ensureBotWorld, EXILE_DAYS, KEYS, recordVisit, redis, redisConfigured, withStore } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, cleanId, ensureBotWorld, EXILE_DAYS, KEYS, maybeSpawnIrregularRelic, publicRelic, recordVisit, redis, redisConfigured, spawnConfigFromQuery, withStore } from '../_lib/vault.js';
 
 function shuffle(list) {
   const copy = list.slice();
@@ -21,13 +21,15 @@ async function fromStore(req) {
   const sampled = await redis.srandmember(KEYS.exiledIndex, 24);
   const ids = Array.isArray(sampled) ? sampled : sampled ? [sampled] : [];
   const now = Date.now();
+  const spawnOverride = spawnConfigFromQuery(req.query || {});
   const planets = [];
   for (const id of ids) {
     const planet = await redis.get(KEYS.planet(id));
     if (!planet || !planet.exiled) continue;
+    if (maybeSpawnIrregularRelic(planet, now, spawnOverride)) await redis.set(KEYS.planet(planet.planetId), planet);
     const relics = (planet.relics || [])
       .filter((relic) => !relic.claimed)
-      .map((relic) => ({ id: relic.id, name: relic.name, note: decryptAtRest(relic.noteEnc) }));
+      .map(publicRelic);
     if (!relics.length) continue;
     planets.push({
       planetId: planet.planetId,

@@ -1,12 +1,24 @@
 import { botPulse } from '../_lib/bots.js';
-import { applyCors, checkRateLimit, cleanId, pushPulse, redisConfigured, withStore } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, cleanId, KEYS, pushPulse, redis, redisConfigured, withStore } from '../_lib/vault.js';
 
-const TYPES = new Set(['meteor', 'lantern', 'fold']);
+const TYPES = new Set(['meteor', 'lantern', 'fold', 'guqin']);
 
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
+  if (req.method === 'GET') {
+    const twinSeed = cleanId(req.query.twinSeed, 32);
+    if (!twinSeed) return res.status(400).json({ ok: false, error: 'Missing twinSeed' });
+    if (!redisConfigured()) return res.status(200).json({ ok: true, source: 'bot', pulse: botPulse() });
+    if (!(await checkRateLimit(req, 30))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    try {
+      const pulses = (await redis.lrange(KEYS.twinPulse(twinSeed), 0, 0)) || [];
+      return res.status(200).json({ ok: true, source: 'store', pulse: pulses[0] || null });
+    } catch {
+      return res.status(200).json({ ok: true, pulse: null });
+    }
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-  const twinSeed = cleanId(req.body?.twinSeed, 16);
+  const twinSeed = cleanId(req.body?.twinSeed, 32);
   if (!twinSeed) return res.status(400).json({ ok: false, error: 'Missing twinSeed' });
   const type = TYPES.has(req.body?.type) ? req.body.type : 'meteor';
   const pulse = {

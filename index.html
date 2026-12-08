@@ -7,43 +7,86 @@
 </head>
 <body>
   <div id="stage-container"></div>
+  <div id="galaxyLabels" class="galaxy-labels"></div>
+  <div id="scaleHint" class="scale-hint glass" style="display:none"></div>
 
+  <!-- 初始创世生成界面 -->
+  <div id="genesisOverlay" class="genesis-overlay">
+    <div class="genesis-card glass">
+      <div class="genesis-kicker">SOLITARY MOUNTAIN · 创世星海</div>
+      <h1>凝结属于你的浮山</h1>
+      <p class="genesis-desc">写下一句此刻的心境，或在下方星幕中轻划一笔山势轮廓，星海将为你凝结独一无二的孤山基因。</p>
+
+      <input id="genesisPromptInput" type="text" maxlength="60" placeholder="此刻心境（如：山风慢一点、星夜独行…，可留空）" />
+
+      <div class="genesis-pad-wrap">
+        <canvas id="genesisSketch" width="420" height="120"></canvas>
+        <div class="pad-hint" id="sketchHint">在此轻划一笔山脉轮廓（可选）</div>
+        <button class="btn small glass pad-clear" id="clearSketchBtn" type="button">清空笔迹</button>
+      </div>
+
+      <div class="genesis-actions">
+        <button class="btn glass active big" id="genesisCreateBtn" type="button">✨ 凝结我的浮山</button>
+        <button class="btn glass" id="genesisRandomBtn" type="button">顺应星海随机生成</button>
+      </div>
+
+      <div class="genesis-restore">
+        <button class="link-btn" id="genesisRestoreToggle" type="button">🔑 已有浮山？用灵魂星匙唤醒旧山</button>
+        <div id="genesisRestoreBox" class="restore-inline" style="display:none">
+          <input id="genesisKeyInput" type="text" placeholder="输入灵魂星匙（如 FSK-XXXX...）" />
+          <button class="btn small glass active" id="genesisRestoreSubmit" type="button">唤醒</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 顶部极简状态栏 -->
   <div class="hud-top">
     <div class="badge glass">
       <div class="row">
         <strong id="planetIdLabel">FS-26·8A4F·AURORA</strong>
-        <button id="engineBadge" class="chip" title="点击切换 3D 渲染引擎">⚡ THREE.JS 3D</button>
-        <span id="modeBadge" class="chip subtle">云端联机</span>
+        <span id="modeBadge" class="chip subtle">检测联机…</span>
       </div>
-      <div id="seasonLabel" class="sub">第 4 天 · 春 · 苏醒 · 微风</div>
+      <div id="seasonLabel" class="sub">第 4 天 · 春 · 苏醒 · 落樱微风</div>
     </div>
 
-    <div class="badge glass expedition" id="expeditionBadge" style="display:none">
-      <div>🌌 荒芜星远征：<strong id="targetPlanetLabel"></strong></div>
-      <div class="sub">点击山体发光遗珍信标即可拾取</div>
-      <button class="btn small" id="returnHomeBtn" style="margin-top:6px">返回母星</button>
+    <div class="top-right">
+      <div class="badge glass expedition" id="expeditionBadge" style="display:none">
+        <div>🌌 远征荒芜星：<strong id="targetPlanetLabel"></strong></div>
+        <div class="sub">点击山体发光遗珍信标拾取</div>
+        <button class="btn small glass" id="returnHomeBtn" style="margin-top:6px">返回母星</button>
+      </div>
+
+      <div class="badge glass visitor-banner" id="visitorBadge" style="display:none">
+        <div>🪐 正在造访：<strong id="visitorTargetLabel"></strong></div>
+        <div class="sub">可留下一颗微光访客石（每星最多环绕 7 颗）</div>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          <button class="btn small glass active" id="leaveStoneBtn">🪨 留下访客石</button>
+          <button class="btn small glass" id="exitVisitorBtn">返回我的浮山</button>
+        </div>
+      </div>
+
+      <button class="btn glass icon-btn" id="muteBtn" title="开关山风环境声与音效">🔊 声景</button>
+      <button class="btn glass icon-btn" id="settingsBtn" title="星历、天气昼夜与系统设置">⚙️ 设置</button>
     </div>
   </div>
 
-  <div class="season-bar glass">
-    <span class="label">星历</span>
-    <input id="daySlider" type="range" min="1" max="28" step="0.1" value="4" />
-    <span id="dayNum">D04</span>
-  </div>
-
+  <!-- 右下角缩放胶囊 -->
   <div class="zoom-pill glass">
     <button id="zoomOutBtn" title="缩小 (-)">−</button>
     <span id="zoomLabel">100%</span>
     <button id="zoomInBtn" title="放大 (+)">+</button>
   </div>
 
+  <!-- 底部功能浮岛 -->
   <div class="hud-bottom">
     <button class="btn glass" id="foldBtn" title="快捷键 T-G-B-N">⏳ 双季光缝</button>
     <button class="btn glass" id="reverseBtn">⏪ 逆熵回溯</button>
     <button class="btn glass" id="wormholeBtn">🌌 虫洞寻宝</button>
     <button class="btn glass" id="lanternBtn">🏮 放灯换灯</button>
     <button class="btn glass" id="dandelionBtn">🌬️ 答案蒲公英</button>
-    <button class="btn glass" id="twinBtn" title="快捷键 Y-U-I-O">✨ 同频流星</button>
+    <button class="btn glass" id="twinBtn" title="快捷键 Y-U-I-O">✨ 双生共鸣</button>
+    <button class="btn glass" id="archiveBtn">📖 岁物图鉴</button>
     <button class="btn glass" id="keyBtn">🔑 灵魂星匙</button>
     <button class="btn glass" id="cardBtn">📜 标本档案卡</button>
   </div>

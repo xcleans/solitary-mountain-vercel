@@ -1,7 +1,42 @@
-// 统一后端联机客户端（Vercel 同域 /api/* + 自动 Mock 兜底）
-const MOCK_RELICS = [
-  { id: 'relic_chrono_1', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。', claimed: false },
-  { id: 'relic_chrono_2', name: '逆熵怀表残片', note: '时间在这里停在了第 28 个黄昏。', claimed: false }
+// 统一后端联机客户端（Vercel 同域 / 自定义域名 / Mock 兜底 + 星海总图 + 双向双生共鸣 + 访客留石）
+const MOCK_EXILED_PLANETS = [
+  {
+    planetId: 'FS-25·3D9A·CHRONO',
+    seed: 3948172,
+    exiled: true,
+    daysAdrift: 95,
+    relics: [
+      { id: 'relic_chrono_1', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。', claimed: false },
+      { id: 'relic_chrono_2', name: '逆熵怀表残片', note: '时间在这里停在了第 28 个黄昏。', claimed: false }
+    ]
+  },
+  {
+    planetId: 'FS-25·7F2B·MIST',
+    seed: 7182934,
+    exiled: true,
+    daysAdrift: 118,
+    relics: [
+      { id: 'relic_mist_1', name: '松风风铃骨', note: '山顶起雾的那天，我把焦虑留在云海里了。', claimed: false }
+    ]
+  },
+  {
+    planetId: 'FS-24·9A1C·VALE',
+    seed: 5521983,
+    exiled: true,
+    daysAdrift: 142,
+    relics: [
+      { id: 'relic_vale_1', name: '初雪琉璃印', note: '愿下一位拾得它的旅人，今夜好眠。', claimed: false }
+    ]
+  },
+  {
+    planetId: 'FS-25·4E8D·SOL',
+    seed: 8832145,
+    exiled: true,
+    daysAdrift: 103,
+    relics: [
+      { id: 'relic_sol_1', name: '旧日星图残页', note: '走慢一点，星海不会催促任何一颗孤星。', claimed: false }
+    ]
+  }
 ];
 
 const MOCK_LANTERNS = [
@@ -18,15 +53,26 @@ const FALLBACK_ORACLES = [
 
 export class FuShanApiClient {
   constructor() {
-    this.baseUrl =
-      (typeof window !== 'undefined' && window.FUSHAN_CONFIG?.apiBaseUrl) ||
-      (typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : '');
     this.sessionToken = localStorage.getItem('fushan_session_token') || '';
     this.isLive = false;
+    this.reloadConfig();
+  }
+
+  reloadConfig() {
+    this.forceMock = localStorage.getItem('fushan_force_mock') === '1';
+    const customUrl = (localStorage.getItem('fushan_custom_api_url') || '').trim();
+    const defaultOrigin = typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : '';
+    this.baseUrl = this.forceMock ? '' : (customUrl || defaultOrigin).replace(/\/+$/, '');
+  }
+
+  setConfig({ forceMock, customUrl }) {
+    localStorage.setItem('fushan_force_mock', forceMock ? '1' : '0');
+    localStorage.setItem('fushan_custom_api_url', String(customUrl || '').trim());
+    this.reloadConfig();
   }
 
   async _request(path, { method = 'GET', body, auth = false } = {}) {
-    if (!this.baseUrl) throw new Error('offline');
+    if (this.forceMock || !this.baseUrl) throw new Error('mock_mode');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8500);
     try {
@@ -48,12 +94,16 @@ export class FuShanApiClient {
   }
 
   async checkHealth() {
+    if (this.forceMock) {
+      this.isLive = false;
+      return { live: false, forcedMock: true };
+    }
     try {
       const res = await this._request('/api/health');
       return { live: true, ...res };
     } catch {
       this.isLive = false;
-      return { live: false, service: 'mock-preview' };
+      return { live: false, service: 'mock-fallback' };
     }
   }
 
@@ -65,12 +115,14 @@ export class FuShanApiClient {
         localStorage.setItem('fushan_session_token', res.sessionToken);
       }
       return res;
-    } catch {
-      return { ok: true, restored: false, planetId: payload.planetId, mock: true };
+    } catch (err) {
+      if (err.message !== 'mock_mode' && !payload.planetId) throw err;
+      return { ok: true, restored: !payload.planetId, planetId: payload.planetId || 'FS-26·MOCK·RESTORE', seed: payload.seed || 482910, mock: true };
     }
   }
 
   async syncPlanet(encryptedSnapshot) {
+    if (!this.sessionToken) return { ok: false, skipped: true };
     try {
       return await this._request('/api/planet/sync', { method: 'POST', auth: true, body: { encryptedSnapshot } });
     } catch {
@@ -78,36 +130,54 @@ export class FuShanApiClient {
     }
   }
 
-  async scanWilderness(fromPlanetId) {
+  async getGalaxyOverview() {
     try {
-      const query = fromPlanetId ? `?fromPlanetId=${encodeURIComponent(fromPlanetId)}` : '';
-      return await this._request(`/api/wilderness/scan${query}`);
+      return await this._request('/api/galaxy/overview');
     } catch {
       return {
         ok: true,
         mock: true,
-        planets: [
-          {
-            planetId: 'FS-25·3D9A·CHRONO',
-            seed: 3948172,
-            daysAdrift: 95,
-            relics: MOCK_RELICS.filter((r) => !r.claimed)
-          }
-        ]
+        planets: MOCK_EXILED_PLANETS.map((p) => ({
+          ...p,
+          relics: p.relics.filter((r) => !r.claimed),
+          relicCount: p.relics.filter((r) => !r.claimed).length,
+          exiled: p.relics.some((r) => !r.claimed)
+        }))
       };
     }
   }
 
-  async claimRelic(targetPlanetId, relicId, fromPlanetId) {
+  async scanWilderness() {
     try {
-      return await this._request('/api/wilderness/claim', { method: 'POST', body: { targetPlanetId, relicId, fromPlanetId } });
+      return await this._request('/api/wilderness/scan');
     } catch {
-      const found = MOCK_RELICS.find((r) => r.id === relicId);
-      if (found) found.claimed = true;
       return {
         ok: true,
         mock: true,
-        relic: found || { id: relicId, name: '琥珀星尘瓶', note: '一段来自荒芜星海的回响。', fromPlanetId: targetPlanetId }
+        planets: MOCK_EXILED_PLANETS
+          .map((p) => ({ ...p, relics: p.relics.filter((r) => !r.claimed) }))
+          .filter((p) => p.relics.length > 0)
+      };
+    }
+  }
+
+  async claimRelic(targetPlanetId, relicId, fromPlanetId, clientId) {
+    try {
+      return await this._request('/api/wilderness/claim', { method: 'POST', body: { targetPlanetId, relicId, fromPlanetId, clientId } });
+    } catch {
+      for (const p of MOCK_EXILED_PLANETS) {
+        if (p.planetId === targetPlanetId) {
+          const found = p.relics.find((r) => r.id === relicId);
+          if (found) {
+            found.claimed = true;
+            return { ok: true, mock: true, relic: { ...found, fromPlanetId: targetPlanetId } };
+          }
+        }
+      }
+      return {
+        ok: true,
+        mock: true,
+        relic: { id: relicId, name: '琥珀星尘瓶', note: '一段来自荒芜星海的回响。', fromPlanetId: targetPlanetId }
       };
     }
   }
@@ -135,22 +205,34 @@ export class FuShanApiClient {
     }
   }
 
-  async leaveStone(seed, fromPlanetId, clientId) {
-    try {
-      return await this._request(`/api/visitors/${encodeURIComponent(seed)}`, {
-        method: 'POST',
-        body: { fromPlanetId, clientId }
-      });
-    } catch {
-      return { ok: true, mock: true, stones: [] };
-    }
-  }
-
   async getVisitors(seed) {
     try {
       return await this._request(`/api/visitors/${encodeURIComponent(seed)}`);
     } catch {
       return { ok: true, stones: [{ fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }] };
+    }
+  }
+
+  async leaveVisitorStone(seed, fromPlanetId, clientId) {
+    try {
+      return await this._request(`/api/visitors/${encodeURIComponent(seed)}`, { method: 'POST', body: { fromPlanetId, clientId } });
+    } catch {
+      return {
+        ok: true,
+        mock: true,
+        stones: [
+          { fromPlanetId, at: Date.now() },
+          { fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }
+        ]
+      };
+    }
+  }
+
+  async sendTwinPulse(payload) {
+    try {
+      return await this._request('/api/twin/pulse', { method: 'POST', body: payload });
+    } catch {
+      return { ok: true, echoed: true, mock: true };
     }
   }
 
@@ -163,11 +245,13 @@ export class FuShanApiClient {
     }
   }
 
-  async sendTwinPulse(payload) {
+  async pollTwinPulse(twinSeed) {
+    if (!twinSeed || !this.isLive) return null;
     try {
-      return await this._request('/api/twin/pulse', { method: 'POST', body: payload });
+      const res = await this._request(`/api/twin/pulse?twinSeed=${encodeURIComponent(twinSeed)}`);
+      return res.pulse || null;
     } catch {
-      return { ok: true, echoed: true, mock: true };
+      return null;
     }
   }
 }

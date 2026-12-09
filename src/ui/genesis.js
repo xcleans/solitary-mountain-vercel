@@ -139,6 +139,7 @@ export function initGenesisUI(deps) {
     syncPlacedRelicsToMountain,
     loadVisitorStonesFor,
     refreshGalaxyOverview,
+    syncDockMode,
     closeModal,
     showToast
   } = deps;
@@ -221,9 +222,8 @@ export function initGenesisUI(deps) {
     state.gazingTarget = null;
     state.visitingTarget = null;
     state.wormholeFlash = 0.85;
-    document.getElementById('expeditionBadge').style.display = 'none';
-    document.getElementById('gazingBadge').style.display = 'none';
     document.getElementById('visitorBadge').style.display = 'none';
+    syncDockMode?.();
     const renderer = getRenderer();
     renderer?.rebuildForSeed(seed, []);
     renderer?.triggerEntryGlide();
@@ -273,11 +273,10 @@ export function initGenesisUI(deps) {
         state.gazingTarget = null;
         state.visitingTarget = null;
         state.wormholeFlash = 0.7;
-        document.getElementById('expeditionBadge').style.display = 'none';
-        document.getElementById('gazingBadge').style.display = 'none';
         document.getElementById('visitorBadge').style.display = 'none';
         refreshIdentityUI();
         updateSeasonUI?.();
+        syncDockMode?.();
         genesisOverlay.classList.add('hidden');
         getRenderer()?.rebuildForSeed(seed, []);
         syncPlacedRelicsToMountain();

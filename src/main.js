@@ -222,6 +222,15 @@ function updateSeasonUI() {
     weather: wLabel,
     daytime: tLabel
   });
+  const hex = s.leyHex ?? 0xf6d58e;
+  const r = (hex >> 16) & 255;
+  const g = (hex >> 8) & 255;
+  const b = hex & 255;
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--ley-stroke', `#${hex.toString(16).padStart(6, '0')}`);
+  rootStyle.setProperty('--ley-glow', `rgba(${r}, ${g}, ${b}, 0.38)`);
+  rootStyle.setProperty('--ley-core', `rgba(${r}, ${g}, ${b}, 0.30)`);
+  document.body.classList.toggle('on-exiled', Boolean(state.expeditionTarget));
   localStorage.setItem('fushan_day', String(state.day));
   audio.updateWeather(state.weatherOverride === 'auto' ? s.defaultWeather : state.weatherOverride);
   if (!state.expeditionTarget && !state.gazingTarget && state.memoryRewindTarget === null) {
@@ -293,9 +302,10 @@ let genesisUI = null;
 function isAnyOverlayOpen() {
   const modalOpen = document.getElementById('modalMask').classList.contains('open');
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
-  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner', 'planetLockDock']
+  const lockOpen = hudBottomEl?.dataset.mode === 'lock';
+  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner']
     .some((id) => document.getElementById(id)?.style.display !== 'none');
-  return modalOpen || genesisOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
+  return modalOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
 }
 
 function wakeHud() {
@@ -398,6 +408,7 @@ genesisUI = initGenesisUI({
   syncPlacedRelicsToMountain,
   loadVisitorStonesFor,
   refreshGalaxyOverview: galaxyNav.refreshGalaxyOverview,
+  syncDockMode: galaxyNav.syncDockMode,
   closeModal,
   showToast
 });
@@ -538,6 +549,7 @@ onLangChange(() => {
   refreshMuteBtn();
   updateSeasonUI();
   galaxyNav.refreshScaleLabelUI();
+  galaxyNav.syncDockMode();
   renderModeBadge();
   ritualsUI.updateInlineHoldLabel();
   const relicNameEl = document.getElementById('relicNameLive');

@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|robots\\.txt$|sitemap\\.xml$|favicon\\.svg$).*)", "destination": "/index.html" }
   ],
   "crons": [
     {

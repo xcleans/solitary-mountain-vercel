@@ -204,7 +204,10 @@ export class FuShanApiClient {
   async askDandelion(payload) {
     try {
       return await this._request('/api/dandelion/oracle', { method: 'POST', body: payload, timeoutMs: 10000 });
-    } catch {
+    } catch (err) {
+      if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
+        throw err;
+      }
       const pool = FALLBACK_ORACLES[payload?.lang] || FALLBACK_ORACLES.zh;
       return {
         ok: true,

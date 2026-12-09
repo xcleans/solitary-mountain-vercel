@@ -1,0 +1,382 @@
+import { getSeasonProfile } from '../engine/seasons.js';
+import { getLang, t } from '../i18n/index.js';
+
+const DANDELION_HOLD_MS = 800;
+
+export function createRitualsUI(deps) {
+  const {
+    state,
+    archive,
+    saveArchive,
+    api,
+    audio,
+    clientId,
+    hudBottomEl,
+    getRenderer,
+    getHomeSeed,
+    getPlanetId,
+    getMomentSnapshot,
+    getLocalizedSeasonName,
+    getLocalizedWeatherLabel,
+    isTestPasscode,
+    setTestEntryUnlocked,
+    openSettingsModal,
+    hidePlanetLockDock,
+    setScaleLog,
+    loadVisitorStonesFor,
+    exportOracleSignCard,
+    showToast,
+    wakeHud
+  } = deps;
+
+  const lanternDockEl = document.getElementById('lanternDock');
+  const lanternInputEl = document.getElementById('lanternInlineInput');
+  const lanternReplyCard = document.getElementById('lanternReplyCard');
+  const twinDockEl = document.getElementById('twinDock');
+  const twinInputEl = document.getElementById('twinInlineInput');
+
+  const dandelionDockEl = document.getElementById('dandelionDock');
+  const dandelionInputEl = document.getElementById('dandelionInlineInput');
+  const dandelionHoldBtn = document.getElementById('dandelionHoldBtn');
+  const dandelionHoldFill = document.getElementById('dandelionHoldFill');
+  const dandelionHoldText = document.getElementById('dandelionHoldText');
+  const dandelionListenHint = document.getElementById('dandelionListenHint');
+  const dandelionReplyCard = document.getElementById('dandelionReplyCard');
+
+  let dandelionLocked = false;
+  let dandelionHolding = false;
+  let dandelionHoldStart = 0;
+  let dandelionHoldRaf = 0;
+  let dandelionReady = false;
+  let lastOracleExportPayload = null;
+  let lastTwinPulseAt = Number(localStorage.getItem('fushan_last_twin_at') || 0);
+
+  function updateInlineHoldLabel() {
+    if (dandelionHolding) return;
+    const hasText = dandelionInputEl.value.trim().length > 0;
+    dandelionHoldText.textContent = hasText ? t('dandelionHoldText') : t('dandelionHoldSilent');
+  }
+  dandelionInputEl.addEventListener('input', updateInlineHoldLabel);
+
+  function closeDandelionInline() {
+    dandelionHolding = false;
+    cancelAnimationFrame(dandelionHoldRaf);
+    dandelionDockEl.style.display = 'none';
+    dandelionListenHint.style.display = 'none';
+    dandelionReplyCard.style.display = 'none';
+    hudBottomEl.style.display = 'flex';
+    dandelionHoldFill.style.width = '0%';
+    dandelionHoldBtn.classList.remove('holding');
+    getRenderer()?.setDandelionState('idle');
+    dandelionLocked = false;
+  }
+
+  function closeAllInlineDocks() {
+    lanternDockEl.style.display = 'none';
+    lanternReplyCard.style.display = 'none';
+    twinDockEl.style.display = 'none';
+    hidePlanetLockDock();
+    closeDandelionInline();
+    wakeHud();
+  }
+
+  function openLanternInline() {
+    if (state.targetScaleLog < -0.35) {
+      state.targetPanX = 0;
+      state.targetPanZ = 0;
+      setScaleLog(0);
+    }
+    closeAllInlineDocks();
+    hudBottomEl.style.display = 'none';
+    lanternInputEl.value = '';
+    lanternDockEl.style.display = 'block';
+    wakeHud();
+  }
+
+  document.getElementById('lanternBtn').onclick = openLanternInline;
+  document.getElementById('lanternCloseBtn').onclick = closeAllInlineDocks;
+  document.getElementById('lanternDismissBtn').onclick = closeAllInlineDocks;
+  document.getElementById('lanternAgainBtn').onclick = openLanternInline;
+
+  document.getElementById('lanternSendInlineBtn').onclick = async () => {
+    const text = lanternInputEl.value.trim();
+    if (!text) return showToast(t('toastLanternEmpty'));
+    lanternDockEl.style.display = 'none';
+    audio.playChime(528);
+    getRenderer()?.spawnLantern();
+    const res = await api.exchangeLantern(getPlanetId(), text, clientId);
+    await new Promise((r) => setTimeout(r, 950));
+    if (res.received) {
+      archive.lanterns.unshift({ fromPlanetId: res.received.fromPlanetId, text: res.received.text, ...getMomentSnapshot(), at: Date.now() });
+      archive.lanterns = archive.lanterns.slice(0, 60);
+      saveArchive();
+      document.getElementById('lanternReplyFrom').textContent = t('archiveLanternFrom', { id: res.received.fromPlanetId });
+      document.getElementById('lanternReplyText').textContent = getLang() === 'en' ? `“${res.received.text}”` : `「${res.received.text}」`;
+      lanternReplyCard.style.display = 'block';
+      audio.playChime(659.25);
+    } else {
+      showToast(t('lanternReleased'));
+      closeAllInlineDocks();
+    }
+  };
+
+  function openDandelionInline() {
+    if (state.targetScaleLog < -0.35) {
+      state.targetPanX = 0;
+      state.targetPanZ = 0;
+      setScaleLog(0);
+    }
+    dandelionLocked = false;
+    dandelionReplyCard.style.display = 'none';
+    dandelionListenHint.style.display = 'none';
+    hudBottomEl.style.display = 'none';
+    dandelionInputEl.value = '';
+    dandelionHoldFill.style.width = '0%';
+    updateInlineHoldLabel();
+    dandelionDockEl.style.display = 'block';
+    getRenderer()?.setDandelionState('ready');
+    audio.playChime(440);
+  }
+
+  async function triggerInlineBlow() {
+    if (dandelionLocked) return;
+    const rawQ = dandelionInputEl.value.trim();
+
+    if (isTestPasscode(rawQ)) {
+      setTestEntryUnlocked(true);
+      closeDandelionInline();
+      audio.playChime(659.25);
+      showToast(t('toastTestUnlocked'));
+      openSettingsModal();
+      return;
+    }
+
+    dandelionLocked = true;
+    const isSilent = rawQ.length === 0;
+    const displayQ = isSilent ? t('dandelionSilentLabel') : rawQ;
+
+    dandelionDockEl.style.display = 'none';
+    dandelionListenHint.style.display = 'block';
+    audio.playChime(620);
+    getRenderer()?.launchDandelionSeeds();
+
+    const s = getSeasonProfile(state.day);
+    const seasonName = getLocalizedSeasonName(s);
+    const wLabel = getLocalizedWeatherLabel(s);
+    const startTs = Date.now();
+
+    let res;
+    let rateLimited = false;
+    try {
+      res = await api.askDandelion({
+        question: rawQ,
+        silent: isSilent,
+        planetId: getPlanetId(),
+        season: seasonName,
+        weather: wLabel,
+        lang: getLang()
+      });
+    } catch (err) {
+      if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
+        rateLimited = true;
+      } else {
+        res = { ok: true, source: 'fallback', answer: t('fallbackOracle') };
+      }
+    }
+
+    const elapsed = Date.now() - startTs;
+    if (elapsed < 1500) await new Promise((r) => setTimeout(r, 1500 - elapsed));
+
+    dandelionListenHint.style.display = 'none';
+
+    if (rateLimited) {
+      document.getElementById('dandelionReplyQuestion').textContent = t('dandelionRateTitle');
+      document.getElementById('dandelionReplyQuote').textContent = t('dandelionRateQuote');
+      document.getElementById('dandelionReplySource').textContent = t('dandelionRateSub');
+      lastOracleExportPayload = null;
+      document.getElementById('dandelionExportBtn').style.display = 'none';
+      dandelionReplyCard.style.display = 'block';
+      dandelionLocked = false;
+      return;
+    }
+
+    const answer = res.answer || t('fallbackOracle');
+    const source = res.source || 'fallback';
+    archive.oracles.unshift({ question: displayQ, rawQuestion: rawQ, answer, source, ...getMomentSnapshot(), at: Date.now() });
+    archive.oracles = archive.oracles.slice(0, 60);
+    saveArchive();
+
+    lastOracleExportPayload = { question: rawQ, answer, seasonName, weatherLabel: wLabel, source };
+
+    audio.playChime(587);
+    getRenderer()?.receiveDandelionReply(() => {
+      audio.playChime(528);
+      const shortQ = `${rawQ.slice(0, 26)}${rawQ.length > 26 ? '…' : ''}`;
+      document.getElementById('dandelionReplyQuestion').textContent = isSilent
+        ? t('dandelionSilentMeta')
+        : t('dandelionAskMeta', { q: shortQ });
+      document.getElementById('dandelionReplyQuote').textContent = getLang() === 'en' ? `“${answer}”` : `「${answer}」`;
+      document.getElementById('dandelionReplySource').textContent = t('dandelionSourceMeta', { source });
+      document.getElementById('dandelionExportBtn').style.display = 'inline-block';
+      dandelionReplyCard.style.display = 'block';
+      dandelionLocked = false;
+    });
+  }
+
+  function startInlineHold(e) {
+    if (dandelionLocked) return;
+    e.preventDefault();
+    dandelionHolding = true;
+    dandelionReady = false;
+    dandelionHoldStart = performance.now();
+    dandelionHoldBtn.classList.add('holding');
+    getRenderer()?.setDandelionState('charging');
+    audio.playChime(392);
+
+    const step = (now) => {
+      if (!dandelionHolding) return;
+      const pct = Math.min(1, (now - dandelionHoldStart) / DANDELION_HOLD_MS);
+      dandelionHoldFill.style.width = `${pct * 100}%`;
+      getRenderer()?.setDandelionCharge(pct);
+      if (pct >= 1) {
+        dandelionReady = true;
+        dandelionHoldText.textContent = t('dandelionRelease');
+      } else {
+        dandelionHoldText.textContent = t('dandelionCharging', { pct: Math.round(pct * 100) });
+        dandelionHoldRaf = requestAnimationFrame(step);
+      }
+    };
+    dandelionHoldRaf = requestAnimationFrame(step);
+  }
+
+  function endInlineHold() {
+    if (!dandelionHolding) return;
+    dandelionHolding = false;
+    cancelAnimationFrame(dandelionHoldRaf);
+    dandelionHoldBtn.classList.remove('holding');
+    if (dandelionReady) {
+      triggerInlineBlow();
+    } else {
+      dandelionHoldFill.style.width = '0%';
+      getRenderer()?.setDandelionCharge(0);
+      getRenderer()?.setDandelionState('ready');
+      updateInlineHoldLabel();
+      showToast(t('dandelionHoldTip'));
+    }
+  }
+
+  dandelionInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && isTestPasscode(dandelionInputEl.value)) {
+      e.preventDefault();
+      triggerInlineBlow();
+    }
+  });
+  dandelionHoldBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+  dandelionHoldBtn.addEventListener('pointerdown', startInlineHold);
+  dandelionHoldBtn.addEventListener('pointerup', endInlineHold);
+  dandelionHoldBtn.addEventListener('pointercancel', endInlineHold);
+  dandelionHoldBtn.addEventListener('pointerleave', () => {
+    if (dandelionHolding && !dandelionReady) endInlineHold();
+  });
+
+  document.getElementById('dandelionCloseBtn').onclick = closeDandelionInline;
+  document.getElementById('dandelionDismissBtn').onclick = closeDandelionInline;
+  document.getElementById('dandelionAgainBtn').onclick = openDandelionInline;
+  document.getElementById('dandelionExportBtn').onclick = () => {
+    if (lastOracleExportPayload) exportOracleSignCard(lastOracleExportPayload);
+  };
+  document.getElementById('dandelionBtn').onclick = openDandelionInline;
+
+  // ✨ 双生山暗号配对与双向同频共鸣
+  function openTwinInline() {
+    const savedCode = localStorage.getItem('fushan_twin_code') || `TWIN-${String(getHomeSeed()).slice(-4)}`;
+    closeAllInlineDocks();
+    hudBottomEl.style.display = 'none';
+    twinInputEl.value = savedCode;
+    twinDockEl.style.display = 'block';
+    wakeHud();
+  }
+
+  function getInlineTwinCode() {
+    const fallback = `TWIN-${String(getHomeSeed()).slice(-4)}`;
+    const c = twinInputEl.value.trim() || fallback;
+    localStorage.setItem('fushan_twin_code', c);
+    return c;
+  }
+
+  document.getElementById('twinBtn').onclick = openTwinInline;
+  document.getElementById('twinCloseBtn').onclick = closeAllInlineDocks;
+
+  document.getElementById('twinMeteorInlineBtn').onclick = async () => {
+    const code = getInlineTwinCode();
+    closeAllInlineDocks();
+    audio.playChime(587);
+    getRenderer()?.spawnMeteorShower();
+    const res = await api.sendTwinPulse({ twinSeed: code, planetId: getPlanetId(), type: 'meteor', clientId });
+    if (res?.pulse?.at) {
+      lastTwinPulseAt = res.pulse.at;
+      localStorage.setItem('fushan_last_twin_at', String(lastTwinPulseAt));
+    }
+    showToast(t('toastTwinMeteorSent', { code }));
+  };
+
+  document.getElementById('twinGuqinInlineBtn').onclick = async () => {
+    const code = getInlineTwinCode();
+    closeAllInlineDocks();
+    audio.playGuqinChord();
+    const res = await api.sendTwinPulse({ twinSeed: code, planetId: getPlanetId(), type: 'guqin', clientId });
+    if (res?.pulse?.at) {
+      lastTwinPulseAt = res.pulse.at;
+      localStorage.setItem('fushan_last_twin_at', String(lastTwinPulseAt));
+    }
+    showToast(t('toastTwinGuqinSent', { code }));
+  };
+
+  // 双生山同频轮询 (12s)
+  setInterval(async () => {
+    if (document.hidden) return;
+    const twinCode = localStorage.getItem('fushan_twin_code');
+    if (!twinCode) return;
+    const pulse = await api.pollTwinPulse(twinCode);
+    if (pulse && pulse.at > lastTwinPulseAt && pulse.fromPlanetId !== getPlanetId()) {
+      lastTwinPulseAt = pulse.at;
+      localStorage.setItem('fushan_last_twin_at', String(lastTwinPulseAt));
+      if (pulse.type === 'guqin') {
+        audio.playGuqinChord();
+        showToast(t('toastTwinGuqinRecv', { id: pulse.fromPlanetId }));
+      } else {
+        audio.playChime(587);
+        getRenderer()?.spawnMeteorShower();
+        showToast(t('toastTwinMeteorRecv', { id: pulse.fromPlanetId }));
+      }
+    }
+  }, 12000);
+
+  // 全服实时星海动态轮询 (4s)
+  let liveSince = Date.now();
+  let meteorLock = 0;
+  setInterval(async () => {
+    if (document.hidden) return;
+    const feed = await api.liveFeed(liveSince, clientId);
+    liveSince = feed.now || Date.now();
+    for (const event of feed.events || []) {
+      if (event.type === 'lantern') getRenderer()?.spawnLantern();
+      if (event.type === 'meteor' && Date.now() - meteorLock > 8000) {
+        meteorLock = Date.now();
+        getRenderer()?.spawnMeteorShower();
+      }
+      if (event.type === 'visit' && String(event.seed) === String(state.currentSeed)) {
+        loadVisitorStonesFor(state.currentSeed);
+      }
+    }
+  }, 4000);
+
+  return {
+    closeAllInlineDocks,
+    openLanternInline,
+    openDandelionInline,
+    closeDandelionInline,
+    openTwinInline,
+    updateInlineHoldLabel
+  };
+}

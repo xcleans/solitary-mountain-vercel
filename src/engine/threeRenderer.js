@@ -1,185 +1,15 @@
-import { inferRelicKind } from './relics.js';
 import * as THREE from 'three';
 import { sampleBreath } from './breath.js';
+import { disposeObject } from './dispose.js';
+import {
+  applyMountainSeasonColors,
+  buildFloatingMountainGeometry,
+  createNebulaCloudTexture,
+  createSoftParticleTexture,
+  smoothstep
+} from './mountainGeometry.js';
+import { buildPlacedRelicItem } from './relicMeshes.js';
 import { getOppositeSeasonProfile, getSeasonProfile, getTimeOfDayPalette, mulberry32 } from './seasons.js';
-
-function smoothstep(edge0, edge1, x) {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
-// 锐利柔光星点贴图
-function createSoftParticleTexture() {
-  const size = 64;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.26, 'rgba(255,255,255,0.78)');
-  g.addColorStop(0.62, 'rgba(255,255,255,0.18)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(c);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// 蓬松多层星云气团贴图（解决 WebGL PointsMaterial 远距缩成小点、缺少云气感的问题）
-function createNebulaCloudTexture() {
-  const size = 128;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, 'rgba(255,255,255,0.82)');
-  g.addColorStop(0.24, 'rgba(255,255,255,0.44)');
-  g.addColorStop(0.55, 'rgba(255,255,255,0.14)');
-  g.addColorStop(0.82, 'rgba(255,255,255,0.03)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(c);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function buildFloatingMountainGeometry(seed, detail = 'high') {
-  const rand = mulberry32(seed);
-  const rings = detail === 'high' ? 9 : 6;
-  const segs = detail === 'high' ? 28 : 16;
-  const positions = [];
-  const uvs = [];
-  const heightAttr = [];
-  const indices = [];
-  const surfaceSpots = [];
-
-  const peaks = Array.from({ length: 4 }, (_, i) => ({
-    angle: rand() * Math.PI * 2,
-    dist: i === 0 ? 0.12 : 0.42 + rand() * 0.48,
-    height: i === 0 ? 1.55 + rand() * 0.4 : 0.65 + rand() * 0.55,
-    width: 0.45 + rand() * 0.35
-  }));
-
-  // 预先从种子抽取与网格分辨率无关的地形谐波相位与底部尖峰偏移，确保星海低模预览与登岛高模轮廓完全一致
-  const ph1 = rand() * Math.PI * 2;
-  const ph2 = rand() * Math.PI * 2;
-  const ph3 = rand() * Math.PI * 2;
-  const botTipX = (rand() - 0.5) * 0.14;
-  const botTipY = -2.55 - rand() * 0.25;
-  const botTipZ = (rand() - 0.5) * 0.14;
-
-  function sampleRadialNoise(a, t) {
-    return (
-      Math.sin(a * 3 + ph1 + t * 1.4) * 0.065 +
-      Math.cos(a * 5 + ph2 - t * 1.1) * 0.045 +
-      Math.sin(a * 2 + ph3) * 0.03
-    );
-  }
-
-  function sampleTopHeight(x, z) {
-    let h = 0.25;
-    for (const p of peaks) {
-      const px = Math.cos(p.angle) * p.dist;
-      const pz = Math.sin(p.angle) * p.dist;
-      const d2 = (x - px) ** 2 + (z - pz) ** 2;
-      h += p.height * Math.exp(-d2 / (p.width * p.width));
-    }
-    const ridge = Math.sin(x * 3.8 + seed * 0.01) * Math.cos(z * 3.5) * 0.14;
-    return h + ridge;
-  }
-
-  const topCenterY = sampleTopHeight(0, 0);
-  positions.push(0, topCenterY, 0);
-  uvs.push(0.5, 0.5);
-  heightAttr.push(topCenterY);
-
-  const topRings = detail === 'high' ? 5 : 3;
-  for (let r = 1; r <= topRings; r++) {
-    const t = r / topRings;
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      const jitter = 1.0 + sampleRadialNoise(a, t);
-      const rad = t * 1.65 * jitter;
-      const x = Math.cos(a) * rad;
-      const z = Math.sin(a) * rad;
-      const edgeDrop = t === 1 ? -0.05 : 0;
-      const y = sampleTopHeight(x, z) * (1 - t * 0.42) + edgeDrop + Math.sin(a * 4 + ph2) * 0.04;
-      positions.push(x, y, z);
-      uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
-      heightAttr.push(y);
-      if (detail === 'high' && r >= 2 && r <= 4 && y > 0.2) {
-        surfaceSpots.push({ x, y, z });
-      }
-    }
-  }
-
-  const botRings = rings - topRings;
-  for (let r = 1; r <= botRings; r++) {
-    const t = r / botRings;
-    const taper = Math.pow(1 - t, 0.78);
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2 + t * 0.18;
-      const jitter = 1.0 + sampleRadialNoise(a, t + 1.2) * 1.25;
-      const rad = Math.max(0.14, 1.58 * taper * jitter);
-      const x = Math.cos(a) * rad;
-      const z = Math.sin(a) * rad;
-      const y = -0.18 - t * 2.15 + Math.cos(a * 3 + ph1) * 0.06;
-      positions.push(x, y, z);
-      uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
-      heightAttr.push(y);
-    }
-  }
-
-  const bottomIdx = positions.length / 3;
-  positions.push(botTipX, botTipY, botTipZ);
-  uvs.push(0.5, 0.5);
-  heightAttr.push(-2.6);
-
-  for (let i = 0; i < segs; i++) indices.push(0, 1 + ((i + 1) % segs), 1 + i);
-  for (let r = 0; r < rings - 1; r++) {
-    const base = 1 + r * segs;
-    const next = 1 + (r + 1) * segs;
-    for (let i = 0; i < segs; i++) {
-      const i2 = (i + 1) % segs;
-      indices.push(base + i, base + i2, next + i2);
-      indices.push(base + i, next + i2, next + i);
-    }
-  }
-  const lastBase = 1 + (rings - 1) * segs;
-  for (let i = 0; i < segs; i++) indices.push(lastBase + i, lastBase + ((i + 1) % segs), bottomIdx);
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heightAttr, 1));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return { geo, surfaceSpots, peakY: topCenterY };
-}
-
-// 与登岛着色器完全同源的三段海拔分层顶点色（岩底 → 山腰 → 峰顶 + AO），保证星海预览与实际进入颜色一致
-function applyMountainSeasonColors(geo, season) {
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const cRock = new THREE.Color(season.rockHex);
-  const cMid = new THREE.Color(season.midHex);
-  const cTop = new THREE.Color(season.topHex);
-  const tmp = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const h = pos.getY(i);
-    tmp.copy(cRock).lerp(cMid, smoothstep(-0.6, 0.25, h));
-    tmp.lerp(cTop, smoothstep(0.2, 1.15, h));
-    const ao = smoothstep(-2.7, 0.4, h) * 0.45 + 0.55;
-    colors[i * 3] = tmp.r * ao;
-    colors[i * 3 + 1] = tmp.g * ao;
-    colors[i * 3 + 2] = tmp.b * ao;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-}
 
 // 6 大深空双层星云（大幅拓宽宇宙间距，浮山星云居于原点，半径 115 容纳疏朗星海）
 const NEBULA_DEFS = [
@@ -444,13 +274,7 @@ export class ThreeWebGLRenderer {
   setGalaxyPlanets(planets = [], homeSeed, homePlanetId) {
     while (this.galaxyGroup.children.length > 0) {
       const child = this.galaxyGroup.children[0];
-      child.traverse?.((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-          else obj.material.dispose();
-        }
-      });
+      disposeObject(child);
       this.galaxyGroup.remove(child);
     }
     this.galaxyNodes = [];
@@ -892,10 +716,11 @@ export class ThreeWebGLRenderer {
 
   _buildMountain(seed) {
     if (this.mountainMesh) {
+      disposeObject(this.mountainMesh);
       this.rootGroup.remove(this.mountainMesh);
-      this.mountainMesh.geometry.dispose();
     }
     if (this.floraGroup) {
+      disposeObject(this.floraGroup);
       this.rootGroup.remove(this.floraGroup);
     }
 
@@ -1185,7 +1010,10 @@ export class ThreeWebGLRenderer {
   }
 
   _buildCompanionIslets(seed) {
-    if (this.isletGroup) this.rootGroup.remove(this.isletGroup);
+    if (this.isletGroup) {
+      disposeObject(this.isletGroup);
+      this.rootGroup.remove(this.isletGroup);
+    }
     this.isletGroup = new THREE.Group();
     this.islets = [];
     const rand = mulberry32(seed + 77);
@@ -1371,7 +1199,10 @@ export class ThreeWebGLRenderer {
   }
 
   setRelics(relics = []) {
-    for (const m of this.relicMeshes) this.rootGroup.remove(m);
+    for (const m of this.relicMeshes) {
+      disposeObject(m);
+      this.rootGroup.remove(m);
+    }
     this.relicMeshes = [];
     relics.forEach((relic, idx) => {
       const group = new THREE.Group();
@@ -1395,157 +1226,26 @@ export class ThreeWebGLRenderer {
 
   // 将岁物图鉴中已安放的 12 类遗珍实体化为 3D 浮山山坡/近空微光小物
   setPlacedRelics(relics = []) {
-    for (const item of this.placedRelicItems) this.rootGroup.remove(item.group);
+    for (const item of this.placedRelicItems) {
+      disposeObject(item.group);
+      this.rootGroup.remove(item.group);
+    }
     this.placedRelicItems = [];
     if (!relics || !relics.length) return;
 
-    const kindPalette = {
-      amber_bottle: 0xf6d58e,
-      chrono_watch: 0x7be3f6,
-      wind_chime: 0xaef6ff,
-      snow_seal: 0xe2eefc,
-      stone_lantern: 0xffc978,
-      arch: 0x94a3b8,
-      monolith: 0xc4b5fd,
-      bonsai: 0x6ee7b7,
-      paper_boat: 0xfff8dc,
-      hourglass: 0xfbbf24,
-      crescent: 0xfde68a,
-      bell: 0xf9a8d4
-    };
-    const airborneKinds = new Set(['wind_chime', 'paper_boat', 'hourglass', 'crescent', 'bell']);
-
-    relics.slice(0, 12).forEach((relic, idx) => {
-      const kind = inferRelicKind(relic);
-      const colorHex = kindPalette[kind] || 0xf6d58e;
-      const isAirborne = airborneKinds.has(kind);
-
-      let hash = 0;
-      const keyStr = String(relic.id || relic.name || kind || idx);
-      for (let i = 0; i < keyStr.length; i++) hash = (hash * 31 + keyStr.charCodeAt(i)) | 0;
-      const rand = mulberry32(Math.abs(hash) + 409 + idx * 17);
-
-      const group = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        emissive: colorHex,
-        emissiveIntensity: 0.42,
-        roughness: 0.34,
-        metalness: 0.2,
-        flatShading: true
-      });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0x8fa3b8, roughness: 0.82, flatShading: true });
-
-      if (kind === 'amber_bottle') {
-        const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.19, 7), mat);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, 0.05, 6), trimMat);
-        cap.position.y = 0.12;
-        group.add(bottle, cap);
-      } else if (kind === 'chrono_watch') {
-        const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.016, 8, 24), mat);
-        const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 20), mat);
-        r2.rotation.x = Math.PI / 2;
-        const core = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-        group.add(r1, r2, core);
-      } else if (kind === 'wind_chime') {
-        const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.12, 6), trimMat);
-        topCone.position.y = 0.08;
-        const botCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.058, 0), mat);
-        botCrystal.position.y = -0.06;
-        group.add(topCone, botCrystal);
-      } else if (kind === 'snow_seal') {
-        const c1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), mat);
-        const c2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), mat);
-        c2.position.set(0.06, -0.03, 0.04);
-        c2.rotation.z = 0.5;
-        group.add(c1, c2);
-      } else if (kind === 'stone_lantern') {
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.05, 6), trimMat);
-        base.position.y = -0.07;
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), mat);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.07, 6), trimMat);
-        roof.position.y = 0.075;
-        group.add(base, lamp, roof);
-      } else if (kind === 'arch') {
-        const leftP = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.18, 0.045), trimMat);
-        leftP.position.set(-0.075, 0, 0);
-        const rightP = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.18, 0.045), trimMat);
-        rightP.position.set(0.075, 0, 0);
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 0.05), mat);
-        lintel.position.set(0, 0.09, 0);
-        group.add(leftP, rightP, lintel);
-      } else if (kind === 'monolith') {
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.04), trimMat);
-        slab.rotation.z = -0.14;
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.01, 6, 20), mat);
-        ring.rotation.x = Math.PI / 3;
-        group.add(slab, ring);
-      } else if (kind === 'bonsai') {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.028, 0.18, 5), trimMat);
-        const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.016, 0.11, 5), trimMat);
-        b1.position.set(0.045, 0.04, 0);
-        b1.rotation.z = -0.65;
-        const bud = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), mat);
-        bud.position.set(0.075, 0.09, 0);
-        group.add(stem, b1, bud);
-      } else if (kind === 'paper_boat') {
-        const hull = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.065, 4), mat);
-        hull.rotation.x = Math.PI;
-        hull.scale.set(1.3, 0.7, 0.75);
-        const sail = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06, 0), mat);
-        sail.position.y = 0.045;
-        group.add(hull, sail);
-      } else if (kind === 'hourglass') {
-        const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.11, 8), mat);
-        topCone.rotation.x = Math.PI;
-        topCone.position.y = 0.055;
-        const botCone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.11, 8), mat);
-        botCone.position.y = -0.055;
-        group.add(topCone, botCone);
-      } else if (kind === 'crescent') {
-        const arc = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.022, 8, 24, Math.PI * 1.25), mat);
-        arc.rotation.z = 0.4;
-        group.add(arc);
-      } else {
-        const bellBody = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.16, 10, 1, true), mat);
-        const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), trimMat);
-        clapper.position.y = -0.075;
-        group.add(bellBody, clapper);
-      }
-
-      const aura = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.particleTex,
-          color: colorHex,
-          transparent: true,
-          opacity: 0.55,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      aura.scale.setScalar(0.55);
-      group.add(aura);
-
-      const angle = (idx / Math.max(1, Math.min(12, relics.length))) * Math.PI * 2 + rand() * 0.5;
-      const radius = isAirborne ? (1.15 + (idx % 3) * 0.35) : (0.62 + (idx % 3) * 0.28);
-      const baseY = isAirborne
-        ? (1.15 + (idx % 3) * 0.28 + (rand() - 0.5) * 0.14)
-        : (0.72 + (1 - (radius - 0.62) * 0.45) * 0.85 + (rand() - 0.5) * 0.12);
-      group.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
-      this.rootGroup.add(group);
-      this.placedRelicItems.push({
-        group,
-        aura,
-        baseY,
-        isAirborne,
-        lag: 0.2 + (idx % 5) * 0.18,
-        rotSpeed: 0.01 + rand() * 0.012
-      });
+    const list = relics.slice(0, 12);
+    list.forEach((relic, idx) => {
+      const item = buildPlacedRelicItem(relic, idx, list.length, this.particleTex);
+      this.rootGroup.add(item.group);
+      this.placedRelicItems.push(item);
     });
   }
 
   setVisitorStones(stones = []) {
-    for (const s of this.visitorStones) this.rootGroup.remove(s.mesh);
+    for (const s of this.visitorStones) {
+      disposeObject(s.mesh);
+      this.rootGroup.remove(s.mesh);
+    }
     this.visitorStones = [];
     stones.slice(0, 7).forEach((_, i) => {
       const mesh = new THREE.Mesh(
@@ -1749,12 +1449,16 @@ export class ThreeWebGLRenderer {
   }
 
   start() {
-    const loop = () => {
+    let lastTs = performance.now();
+    const loop = (now) => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
+      lastTs = now;
+      this.callbacks.onFrameTick?.(dt);
       this._renderFrame();
     };
-    loop();
+    this.rafId = requestAnimationFrame(loop);
   }
 
   _renderFrame() {
@@ -1786,10 +1490,12 @@ export class ThreeWebGLRenderer {
     const cosmicWebVis = smoothstep(-5.85, -6.75, sl);
 
     const deepSpaceBlend = smoothstep(-0.75, -2.25, sl);
-    if (deepSpaceBlend > 0.65) {
-      document.body.style.background = `radial-gradient(circle at 50% 42%, #0c162b 0%, #050914 55%, #020308 100%)`;
-    } else {
-      document.body.style.background = `radial-gradient(circle at 50% 35%, ${tod.skyBot} 0%, ${tod.skyMid} 45%, ${tod.skyTop} 100%)`;
+    const nextBg = deepSpaceBlend > 0.65
+      ? `radial-gradient(circle at 50% 42%, #0c162b 0%, #050914 55%, #020308 100%)`
+      : `radial-gradient(circle at 50% 35%, ${tod.skyBot} 0%, ${tod.skyMid} 45%, ${tod.skyTop} 100%)`;
+    if (nextBg !== this._lastBodyBg) {
+      this._lastBodyBg = nextBg;
+      document.body.style.background = nextBg;
     }
 
     const fogBase = effectiveWeather === 'fog' ? 0.052 : (effectiveWeather === 'rain' ? 0.025 : 0.01);
@@ -2044,6 +1750,7 @@ export class ThreeWebGLRenderer {
       l.mesh.position.y += 0.022;
       l.mesh.position.x += Math.sin(s.time * 2 + i) * 0.005;
       if (l.life > 5) {
+        disposeObject(l.mesh);
         this.rootGroup.remove(l.mesh);
         this.floatingLanterns.splice(i, 1);
       }
@@ -2064,6 +1771,7 @@ export class ThreeWebGLRenderer {
       p.needsUpdate = true;
       b.points.material.opacity = Math.max(0, 1 - b.life / b.maxLife);
       if (b.life > b.maxLife) {
+        disposeObject(b.points);
         this.rootGroup.remove(b.points);
         this.dandelionBursts.splice(i, 1);
       }
@@ -2083,6 +1791,7 @@ export class ThreeWebGLRenderer {
         Math.sin(angle) * spiralR
       );
       if (t >= 1) {
+        disposeObject(rs.group);
         this.rootGroup.remove(rs.group);
         this.dandelionReturnSeeds.splice(i, 1);
         this._spawnPeakRipple();
@@ -2099,6 +1808,7 @@ export class ThreeWebGLRenderer {
       rp.mesh.scale.setScalar(1 + t * 5.2);
       rp.mat.opacity = Math.max(0, 0.9 * (1 - t));
       if (t >= 1) {
+        disposeObject(rp.mesh);
         this.rootGroup.remove(rp.mesh);
         this.peakRipples.splice(i, 1);
       }
@@ -2112,6 +1822,7 @@ export class ThreeWebGLRenderer {
       m.line.position.y -= m.speed * 0.5;
       m.line.material.opacity = Math.max(0, 1 - m.life / 1.8);
       if (m.life > 1.8) {
+        disposeObject(m.line);
         this.scene.remove(m.line);
         this.meteors.splice(i, 1);
       }

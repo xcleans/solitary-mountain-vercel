@@ -1,0 +1,441 @@
+import { getLocalizedRelicName, getRelicSpawnConfig, inferRelicKind } from '../engine/relics.js';
+import { getLang, t } from '../i18n/index.js';
+
+export function createGalaxyNav(deps) {
+  const {
+    state,
+    archive,
+    saveArchive,
+    api,
+    audio,
+    clientId,
+    hudBottomEl,
+    escapeHtml,
+    getRenderer,
+    getHomeSeed,
+    getPlanetId,
+    getMomentSnapshot,
+    setLastClaimedRelic,
+    refreshIdentityUI,
+    updateSeasonUI,
+    syncPlacedRelicsToMountain,
+    loadVisitorStonesFor,
+    openModal,
+    closeModal,
+    showToast,
+    wakeHud
+  } = deps;
+
+  let galaxyPlanetsCache = [];
+  let pendingWarpTimer = 0;
+  let lastGalaxySilentSync = 0;
+
+  const planetLockDockEl = document.getElementById('planetLockDock');
+  const galaxyLabelsEl = document.getElementById('galaxyLabels');
+  const viewPresetBarEl = document.getElementById('viewPresetBar');
+  const galaxyLabelPool = new Map();
+
+  let lastLabelTapTs = 0;
+  let lastLabelTapSeed = null;
+  let labelDownInfo = null;
+
+  function cancelPendingWarp() {
+    if (pendingWarpTimer) {
+      clearTimeout(pendingWarpTimer);
+      pendingWarpTimer = 0;
+    }
+  }
+
+  function hidePlanetLockDock() {
+    state.focusedGalaxyPlanet = null;
+    if (planetLockDockEl) planetLockDockEl.style.display = 'none';
+  }
+
+  function showPlanetLockDock(planet) {
+    if (!planet || !planetLockDockEl) return;
+    state.focusedGalaxyPlanet = planet;
+    document.getElementById('lockDockTitle').textContent = planet.isHome
+      ? t('homePlanetTag', { id: planet.planetId })
+      : (planet.exiled ? t('exiledPlanetTag', { id: planet.planetId, count: planet.relicCount }) : t('activePlanetTag', { id: planet.planetId }));
+    document.getElementById('lockDockSub').textContent = planet.isHome
+      ? t('lockSubHome')
+      : (planet.exiled ? t('lockSubExiled', { days: planet.daysAdrift || 95, count: planet.relicCount }) : t('lockSubTraveler'));
+    document.getElementById('lockDockWarpBtn').textContent = planet.isHome ? t('lockHomeBtn') : t('lockWarpBtn');
+    document.getElementById('lockDockHomeBtn').style.display = planet.isHome ? 'none' : 'inline-block';
+    hudBottomEl.style.display = 'none';
+    planetLockDockEl.style.display = 'block';
+    wakeHud();
+  }
+
+  function refreshScaleLabelUI() {
+    if (viewPresetBarEl) {
+      viewPresetBarEl.style.display = state.targetScaleLog < -1.35 ? 'flex' : 'none';
+    }
+  }
+
+  async function refreshGalaxyOverview() {
+    const data = await api.getGalaxyOverview(getRelicSpawnConfig());
+    const incoming = Array.isArray(data?.planets) ? data.planets.slice() : [];
+    const seen = new Set(incoming.map((p) => Number(p.seed || 0)));
+    for (const active of [state.focusedGalaxyPlanet, state.expeditionTarget, state.gazingTarget]) {
+      if (active && !active.isHome && active.seed && !seen.has(Number(active.seed))) {
+        seen.add(Number(active.seed));
+        incoming.push(active);
+      }
+    }
+    const renderer = getRenderer();
+    renderer?.setGalaxyPlanets(incoming, getHomeSeed(), getPlanetId());
+    galaxyPlanetsCache = (renderer?.galaxyNodes || []).map((n) => n.planet);
+    if (state.focusedGalaxyPlanet) {
+      const matched = galaxyPlanetsCache.find((p) => Number(p.seed) === Number(state.focusedGalaxyPlanet.seed));
+      if (matched) state.focusedGalaxyPlanet = matched;
+    }
+  }
+
+  async function onRelicTap(relic) {
+    if (!state.expeditionTarget) return;
+    audio.playChime(660);
+    const res = await api.claimRelic(state.expeditionTarget.planetId, relic.id, getPlanetId(), clientId);
+    const claimed = res.relic || relic;
+    state.expeditionTarget.relics = (state.expeditionTarget.relics || []).filter((r) => r.id !== relic.id);
+    getRenderer()?.setRelics(state.expeditionTarget.relics);
+
+    archive.relics.unshift({
+      id: claimed.id || `rel_${Date.now().toString(36)}`,
+      kind: claimed.kind || inferRelicKind(claimed),
+      name: claimed.name,
+      note: claimed.note,
+      fromPlanetId: state.expeditionTarget.planetId,
+      placed: true,
+      ...getMomentSnapshot(),
+      at: Date.now()
+    });
+    setLastClaimedRelic(claimed);
+    archive.relics = archive.relics.slice(0, 60);
+    saveArchive();
+    refreshGalaxyOverview();
+
+    openModal(`
+      <h3>${t('relicModalTitle')} <button class="btn small glass" id="closeModalBtn">${t('relicSaveBtn')}</button></h3>
+      <div class="card-box">
+        <strong id="relicNameLive" style="color:var(--gold)">${escapeHtml(getLocalizedRelicName(claimed, getLang()))}</strong><br/>
+        <span class="muted">${escapeHtml(t('relicFrom', { id: state.expeditionTarget.planetId }))}</span><br/><br/>
+        「${escapeHtml(claimed.note)}」
+      </div>
+    `);
+    document.getElementById('closeModalBtn').onclick = closeModal;
+  }
+
+  function returnToHomeMountain(withToastKey = 'toastWarpBack') {
+    cancelPendingWarp();
+    const homeSeed = getHomeSeed();
+    state.expeditionTarget = null;
+    state.gazingTarget = null;
+    hidePlanetLockDock();
+    if (hudBottomEl) hudBottomEl.style.display = 'flex';
+    state.currentSeed = homeSeed;
+    state.panX = 0;
+    state.panY = 0;
+    state.panZ = 0;
+    state.targetPanX = 0;
+    state.targetPanY = 0;
+    state.targetPanZ = 0;
+    state.scaleLog = 0.0;
+    state.targetScaleLog = 0.0;
+    state.targetPitch = 0.26;
+    state.velYaw = 0;
+    state.wormholeFlash = 1.0;
+    document.getElementById('expeditionBadge').style.display = 'none';
+    document.getElementById('gazingBadge').style.display = 'none';
+    refreshIdentityUI();
+    updateSeasonUI();
+    refreshScaleLabelUI();
+    const renderer = getRenderer();
+    renderer?.rebuildForSeed(homeSeed, []);
+    renderer?.triggerEntryGlide();
+    syncPlacedRelicsToMountain();
+    loadVisitorStonesFor(homeSeed);
+    if (withToastKey) showToast(t(withToastKey));
+  }
+
+  function landOnPlanet(planet, targetScale = 0.0) {
+    if (!planet) return;
+    const targetSeed = Number(planet.seed || 0);
+    if (!targetSeed) return;
+    const homeSeed = getHomeSeed();
+    state.wormholeFlash = 1.0;
+    hidePlanetLockDock();
+    if (hudBottomEl) hudBottomEl.style.display = 'flex';
+    const clampedScale = Math.max(-0.45, Math.min(1.8, targetScale));
+    state.panX = 0;
+    state.panY = 0;
+    state.panZ = 0;
+    state.targetPanX = 0;
+    state.targetPanY = 0;
+    state.targetPanZ = 0;
+    state.scaleLog = clampedScale;
+    state.targetScaleLog = clampedScale;
+    state.targetPitch = 0.28;
+    state.velYaw = 0;
+    refreshScaleLabelUI();
+
+    const renderer = getRenderer();
+    if (planet.isHome || targetSeed === Number(homeSeed)) {
+      state.expeditionTarget = null;
+      state.gazingTarget = null;
+      state.currentSeed = homeSeed;
+      document.getElementById('expeditionBadge').style.display = 'none';
+      document.getElementById('gazingBadge').style.display = 'none';
+      refreshIdentityUI();
+      updateSeasonUI();
+      renderer?.rebuildForSeed(homeSeed, []);
+      renderer?.triggerEntryGlide();
+      syncPlacedRelicsToMountain();
+      loadVisitorStonesFor(homeSeed);
+      showToast(t('toastReturnedHome'));
+    } else if (planet.exiled) {
+      state.expeditionTarget = planet;
+      state.gazingTarget = null;
+      state.currentSeed = targetSeed;
+      document.getElementById('gazingBadge').style.display = 'none';
+      document.getElementById('targetPlanetLabel').textContent = planet.planetId;
+      document.getElementById('expeditionBadge').style.display = 'block';
+      refreshIdentityUI();
+      updateSeasonUI();
+      const relicsToShow = (planet.relics && planet.relics.length)
+        ? planet.relics
+        : [{ id: `relic_fallback_${targetSeed}`, kind: 'amber_bottle', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。' }];
+      renderer?.rebuildForSeed(targetSeed, relicsToShow);
+      renderer?.triggerEntryGlide();
+      syncPlacedRelicsToMountain();
+      loadVisitorStonesFor(targetSeed);
+      showToast(t('toastWarpExiled', { id: planet.planetId }));
+    } else {
+      state.expeditionTarget = null;
+      state.gazingTarget = planet;
+      state.currentSeed = targetSeed;
+      document.getElementById('expeditionBadge').style.display = 'none';
+      document.getElementById('gazingPlanetLabel').textContent = planet.planetId;
+      document.getElementById('gazingBadge').style.display = 'block';
+      refreshIdentityUI();
+      updateSeasonUI();
+      renderer?.rebuildForSeed(targetSeed, []);
+      renderer?.triggerEntryGlide();
+      syncPlacedRelicsToMountain();
+      loadVisitorStonesFor(targetSeed);
+      showToast(t('toastViewTraveler', { id: planet.planetId }));
+    }
+  }
+
+  function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
+    if (!planet) return;
+    const targetSeed = Number(planet.seed || 0);
+    if (!targetSeed) return;
+    cancelPendingWarp();
+    audio.playWarpWhoosh();
+    hidePlanetLockDock();
+    if (hudBottomEl) hudBottomEl.style.display = 'flex';
+
+    // 保持在星海层（panBlend=1, mountainVis=0）笔直冲向目标星球并开启虫洞，320ms 虫洞峰值处无缝落地
+    if (state.scaleLog < -1.35 && Number.isFinite(planet.x) && Number.isFinite(planet.z)) {
+      state.targetPanX = planet.x;
+      state.targetPanY = planet.y || 0;
+      state.targetPanZ = planet.z;
+      state.targetScaleLog = -1.62;
+      state.wormholeFlash = 0.96;
+      pendingWarpTimer = setTimeout(() => {
+        pendingWarpTimer = 0;
+        landOnPlanet(planet, targetScale);
+      }, 320);
+      return;
+    }
+
+    landOnPlanet(planet, targetScale);
+  }
+
+  function onGalaxyPlanetTap(planet, isDouble) {
+    if (!planet) return;
+    const alreadyFocused = state.focusedGalaxyPlanet && Number(state.focusedGalaxyPlanet.seed) === Number(planet.seed);
+    state.focusedGalaxyPlanet = planet;
+    state.targetPanX = planet.x;
+    state.targetPanY = planet.y || 0;
+    state.targetPanZ = planet.z;
+    audio.playChime(planet.exiled ? 587 : 440);
+
+    if (isDouble || alreadyFocused) {
+      enterPlanetFromGalaxy(planet, 0.0);
+    } else {
+      if (state.targetScaleLog < -2.65) {
+        state.targetScaleLog = -2.1;
+      }
+      refreshScaleLabelUI();
+      showPlanetLockDock(planet);
+    }
+  }
+
+  function findNearestGalaxyPlanet(x, z, maxRadius = 11) {
+    let best = null;
+    let bestDist = maxRadius;
+    for (const p of galaxyPlanetsCache) {
+      const d = Math.hypot((p.x || 0) - x, (p.z || 0) - z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  function setScaleLog(nextSl) {
+    const prevSl = state.targetScaleLog;
+    const clamped = Math.max(-7.6, Math.min(1.8, nextSl));
+    state.targetScaleLog = clamped;
+
+    // 1) 从星海层向前推近（越过 -1.15）：优先进入已锁定星球或准星下最近的星球
+    if (prevSl <= -1.15 && clamped > -1.15 && !pendingWarpTimer) {
+      const candidate = state.focusedGalaxyPlanet || findNearestGalaxyPlanet(state.targetPanX, state.targetPanZ, 24);
+      if (candidate && Number(candidate.seed) !== Number(state.currentSeed)) {
+        landOnPlanet(candidate, Math.max(0.0, clamped));
+        return;
+      }
+    }
+
+    // 2) 正在远征/遥望其他星球时向外拉远回到星海：将星海视角定位于该星球坐标
+    if (prevSl >= -1.45 && clamped < -1.45 && (state.expeditionTarget || state.gazingTarget)) {
+      const curPlanet = state.expeditionTarget || state.gazingTarget;
+      const node = galaxyPlanetsCache.find((p) => Number(p.seed) === Number(curPlanet.seed));
+      if (node) {
+        state.panX = node.x || 0;
+        state.panY = node.y || 0;
+        state.panZ = node.z || 0;
+        state.targetPanX = node.x || 0;
+        state.targetPanY = node.y || 0;
+        state.targetPanZ = node.z || 0;
+      }
+    }
+
+    // 3) 大幅拉远离开星海层（< -3.65）时自动收起单星锁定条
+    if (clamped < -3.65 && state.focusedGalaxyPlanet) {
+      hidePlanetLockDock();
+      if (hudBottomEl) hudBottomEl.style.display = 'flex';
+    }
+
+    if (clamped < -1.35 && Date.now() - lastGalaxySilentSync > 60000) {
+      lastGalaxySilentSync = Date.now();
+      refreshGalaxyOverview().catch(() => {});
+    }
+    refreshScaleLabelUI();
+  }
+
+  function syncGalaxyLabels() {
+    const renderer = getRenderer();
+    if (!renderer) return;
+    const labels = state.scaleLog > -0.75 ? [] : renderer.getProjectedLabels();
+    const activeKeys = new Set();
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i];
+      const key = l.seed ? `s:${l.seed}` : `n:${l.kind}:${l.text}`;
+      activeKeys.add(key);
+      let el = galaxyLabelPool.get(key);
+      if (!el) {
+        el = document.createElement('div');
+        galaxyLabelPool.set(key, el);
+        galaxyLabelsEl.appendChild(el);
+      }
+      const nextCls = `g-label ${l.kind}${l.focused ? ' focused' : ''}`;
+      if (el.className !== nextCls) el.className = nextCls;
+      const seedStr = l.seed ? String(l.seed) : '';
+      if ((el.dataset.seed || '') !== seedStr) {
+        if (seedStr) el.dataset.seed = seedStr;
+        else delete el.dataset.seed;
+      }
+      if (el.textContent !== l.text) el.textContent = l.text;
+      el.style.left = `${Number(l.x).toFixed(1)}px`;
+      el.style.top = `${Number(l.y).toFixed(1)}px`;
+      el.style.opacity = Number(l.alpha).toFixed(2);
+    }
+    for (const [key, el] of galaxyLabelPool.entries()) {
+      if (!activeKeys.has(key)) {
+        el.remove();
+        galaxyLabelPool.delete(key);
+      }
+    }
+  }
+
+  // 星海标签点击监听（在 window pointerup 结算，防止标签漂移丢点击）
+  galaxyLabelsEl.addEventListener('pointerdown', (e) => {
+    const tag = e.target.closest('.g-label[data-seed]');
+    if (!tag || !tag.dataset.seed) return;
+    labelDownInfo = { x: e.clientX, y: e.clientY, seed: Number(tag.dataset.seed) };
+    e.stopPropagation();
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!labelDownInfo) return;
+    const info = labelDownInfo;
+    labelDownInfo = null;
+    const moved = Math.hypot(e.clientX - info.x, e.clientY - info.y);
+    if (moved > 18) return;
+    const planet = galaxyPlanetsCache.find((p) => Number(p.seed) === info.seed);
+    if (!planet) return;
+    const now = Date.now();
+    const isDouble = lastLabelTapSeed === info.seed && (now - lastLabelTapTs < 380);
+    lastLabelTapTs = now;
+    lastLabelTapSeed = info.seed;
+    onGalaxyPlanetTap(planet, isDouble);
+  });
+  window.addEventListener('pointercancel', () => { labelDownInfo = null; });
+
+  // 锁定条 & 返程按钮 & 星海视角预设
+  document.getElementById('lockDockWarpBtn').onclick = () => {
+    const target = state.focusedGalaxyPlanet;
+    hidePlanetLockDock();
+    hudBottomEl.style.display = 'flex';
+    if (target) enterPlanetFromGalaxy(target, 0.0);
+  };
+  document.getElementById('lockDockHomeBtn').onclick = () => {
+    hidePlanetLockDock();
+    hudBottomEl.style.display = 'flex';
+    returnToHomeMountain('toastReturnedHomeSmooth');
+  };
+  document.getElementById('lockDockCloseBtn').onclick = () => {
+    hidePlanetLockDock();
+    hudBottomEl.style.display = 'flex';
+    wakeHud();
+  };
+  document.getElementById('returnHomeBtn').onclick = () => returnToHomeMountain('toastWarpBack');
+  document.getElementById('gazingReturnHomeBtn').onclick = () => returnToHomeMountain('toastWarpBack');
+
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const p = btn.dataset.preset;
+      if (p === 'top') state.targetPitch = 1.42;
+      else if (p === 'edge') state.targetPitch = 0.04;
+      else state.targetPitch = 0.54;
+      audio.playChime(480);
+    };
+  });
+
+  document.getElementById('galaxySpinBtn').onclick = (e) => {
+    state.galaxyAutoSpin = !state.galaxyAutoSpin;
+    e.currentTarget.classList.toggle('active', state.galaxyAutoSpin);
+  };
+
+  refreshScaleLabelUI();
+
+  return {
+    onRelicTap,
+    onGalaxyPlanetTap,
+    cancelPendingWarp,
+    returnToHomeMountain,
+    landOnPlanet,
+    enterPlanetFromGalaxy,
+    hidePlanetLockDock,
+    setScaleLog,
+    refreshScaleLabelUI,
+    refreshGalaxyOverview,
+    syncGalaxyLabels,
+    hasPendingWarp: () => Boolean(pendingWarpTimer)
+  };
+}

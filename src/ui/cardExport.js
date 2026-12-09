@@ -1,0 +1,240 @@
+import { getSeasonProfile } from '../engine/seasons.js';
+import { getLang, getLangMeta, t } from '../i18n/index.js';
+
+const FONT_STACK = '"PingFang SC", "Hiragino Kaku Gothic ProN", "Noto Sans SC", -apple-system, sans-serif';
+
+// 兼容中/日/英的 Canvas 文本自动换行
+export function wrapCanvasText(ctx, text, maxWidth) {
+  const lines = [];
+  const hasSpaces = /\s/.test(text) && !/[\u4e00-\u9fff\u3040-\u30ff]/.test(text);
+  const tokens = hasSpaces ? text.split(' ') : [...text];
+  let current = '';
+  for (const tok of tokens) {
+    const candidate = current ? (hasSpaces ? `${current} ${tok}` : `${current}${tok}`) : tok;
+    if (ctx.measureText(candidate).width > maxWidth && current) {
+      lines.push(current);
+      current = tok;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function downloadCanvas(canvas, filename) {
+  const a = document.createElement('a');
+  a.download = filename;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+
+// 导出 750×1180 竖版「漂流灯笺图」
+export function exportLanternCard({
+  srcCanvas,
+  planetId,
+  fromPlanetId,
+  text,
+  day,
+  weather,
+  fallbackDay,
+  getLocalizedSeasonName,
+  showToast
+}) {
+  const out = document.createElement('canvas');
+  out.width = 750;
+  out.height = 1180;
+  const ctx = out.getContext('2d');
+  const d = Number(day || fallbackDay);
+  const s = getSeasonProfile(d);
+  const seasonName = getLocalizedSeasonName(s);
+  const wLabel = (!weather || weather === 'auto') ? t(`seasonWeather_${s.id}`) : t(`weather_${weather}`);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, 1180);
+  bg.addColorStop(0, s.skyTop);
+  bg.addColorStop(0.5, s.skyMid);
+  bg.addColorStop(1, '#070b14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 750, 1180);
+
+  if (srcCanvas) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    const ratio = Math.max(750 / srcCanvas.width, 620 / srcCanvas.height);
+    const dw = srcCanvas.width * ratio;
+    const dh = srcCanvas.height * ratio;
+    ctx.drawImage(srcCanvas, (750 - dw) / 2, 70 + (620 - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  const fade = ctx.createLinearGradient(0, 480, 0, 1180);
+  fade.addColorStop(0, 'rgba(7,11,20,0)');
+  fade.addColorStop(0.38, 'rgba(7,11,20,0.88)');
+  fade.addColorStop(1, 'rgba(7,11,20,0.98)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 480, 750, 700);
+
+  ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(36, 36, 678, 1108);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 28px ${FONT_STACK}`;
+  ctx.fillText(t('lanternCardTitle'), 64, 98);
+
+  ctx.fillStyle = 'rgba(123, 227, 246, 0.85)';
+  ctx.font = '18px monospace';
+  ctx.fillText(`LANTERN // ${fromPlanetId}`, 64, 132);
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.65)';
+  ctx.font = `22px ${FONT_STACK}`;
+  ctx.fillText(t('lanternCardFrom', { id: fromPlanetId }), 64, 748);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 30px ${FONT_STACK}`;
+  const quote = getLang() === 'en' ? `“${text}”` : `「${text}」`;
+  const lines = wrapCanvasText(ctx, quote, 620);
+  let lineY = 816;
+  for (const line of lines.slice(0, 4)) {
+    ctx.fillText(line, 64, lineY);
+    lineY += 48;
+  }
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.52)';
+  ctx.font = `20px ${FONT_STACK}`;
+  const dateStr = new Date().toLocaleDateString(getLangMeta().htmlLang, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  ctx.fillText(t('oracleCardFoot1', { day: Math.floor(d), season: seasonName, weather: wLabel, date: dateStr }), 64, 1068);
+  ctx.fillText(`Solitary Mountain · ${planetId}`, 64, 1104);
+
+  downloadCanvas(out, `fushan-lantern-${Date.now().toString(36)}.png`);
+  showToast?.(t('toastLanternCardExported'));
+}
+
+// 导出 750×1180 竖版「山灵回响签图」
+export function exportOracleSignCard({
+  srcCanvas,
+  planetId,
+  day,
+  question,
+  answer,
+  seasonName,
+  weatherLabel,
+  source,
+  showToast
+}) {
+  const out = document.createElement('canvas');
+  out.width = 750;
+  out.height = 1180;
+  const ctx = out.getContext('2d');
+  const s = getSeasonProfile(day);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, 1180);
+  bg.addColorStop(0, s.skyTop);
+  bg.addColorStop(0.5, s.skyMid);
+  bg.addColorStop(1, '#070b14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 750, 1180);
+
+  if (srcCanvas) {
+    ctx.save();
+    ctx.globalAlpha = 0.86;
+    const ratio = Math.max(750 / srcCanvas.width, 620 / srcCanvas.height);
+    const dw = srcCanvas.width * ratio;
+    const dh = srcCanvas.height * ratio;
+    ctx.drawImage(srcCanvas, (750 - dw) / 2, 70 + (620 - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  const fade = ctx.createLinearGradient(0, 480, 0, 1180);
+  fade.addColorStop(0, 'rgba(7,11,20,0)');
+  fade.addColorStop(0.38, 'rgba(7,11,20,0.88)');
+  fade.addColorStop(1, 'rgba(7,11,20,0.98)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 480, 750, 700);
+
+  ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(36, 36, 678, 1108);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 28px ${FONT_STACK}`;
+  ctx.fillText(t('oracleCardTitle'), 64, 98);
+
+  ctx.fillStyle = 'rgba(123, 227, 246, 0.85)';
+  ctx.font = '18px monospace';
+  ctx.fillText(`ORACLE // ${planetId}`, 64, 132);
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.65)';
+  ctx.font = `22px ${FONT_STACK}`;
+  const shortQ = question ? `${question.slice(0, 28)}${question.length > 28 ? '…' : ''}` : '';
+  ctx.fillText(question ? t('oracleCardQ', { q: shortQ }) : t('oracleCardSilentQ'), 64, 748);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 30px ${FONT_STACK}`;
+  const quote = getLang() === 'en' ? `“${answer}”` : `「${answer}」`;
+  const lines = wrapCanvasText(ctx, quote, 620);
+  let lineY = 816;
+  for (const line of lines.slice(0, 4)) {
+    ctx.fillText(line, 64, lineY);
+    lineY += 48;
+  }
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.52)';
+  ctx.font = `20px ${FONT_STACK}`;
+  const dateStr = new Date().toLocaleDateString(getLangMeta().htmlLang, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  ctx.fillText(t('oracleCardFoot1', { day: Math.floor(day), season: seasonName, weather: weatherLabel, date: dateStr }), 64, 1068);
+  ctx.fillText(t('oracleCardFoot2', { source: source || 'fallback' }), 64, 1104);
+
+  downloadCanvas(out, `fushan-oracle-${Date.now().toString(36)}.png`);
+  showToast?.(t('toastOracleExported'));
+}
+
+// 导出 750×1334 竖版标本档案卡
+export function exportSpecimenCard({
+  srcCanvas,
+  day,
+  labelId,
+  currentSeed,
+  getLocalizedSeasonName,
+  getLocalizedWeatherLabel,
+  showToast
+}) {
+  if (!srcCanvas) return showToast?.(t('toastCanvasNotReady'));
+  const out = document.createElement('canvas');
+  out.width = 750;
+  out.height = 1334;
+  const ctx = out.getContext('2d');
+  const s = getSeasonProfile(day);
+  const wLabel = getLocalizedWeatherLabel(s);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, 1334);
+  bg.addColorStop(0, s.skyTop);
+  bg.addColorStop(0.55, s.skyMid);
+  bg.addColorStop(1, '#070b14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 750, 1334);
+
+  const ratio = Math.max(750 / srcCanvas.width, 900 / srcCanvas.height);
+  const dw = srcCanvas.width * ratio;
+  const dh = srcCanvas.height * ratio;
+  ctx.drawImage(srcCanvas, (750 - dw) / 2, 120 + (900 - dh) / 2, dw, dh);
+
+  ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(36, 36, 678, 1262);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 32px ${FONT_STACK}`;
+  ctx.fillText(t('cardTitle'), 64, 108);
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.85)';
+  ctx.font = '24px monospace';
+  ctx.fillText(`SPECIMEN // ${labelId}`, 64, 1140);
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.65)';
+  ctx.font = `22px ${FONT_STACK}`;
+  ctx.fillText(t('cardMetaLine', { day: Math.floor(day), season: getLocalizedSeasonName(s), weather: wLabel }), 64, 1190);
+  ctx.fillText(t('cardSubLine', { seed: currentSeed }), 64, 1235);
+
+  downloadCanvas(out, `fushan-${labelId}.png`);
+  showToast?.(t('toastCardExported'));
+}

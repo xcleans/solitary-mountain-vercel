@@ -4,8 +4,12 @@ import { Redis } from '@upstash/redis';
 export const EXILE_DAYS = Number(process.env.EXILE_DAYS || 90);
 export const EXILE_MS = EXILE_DAYS * 24 * 3600 * 1000;
 
-const MASTER_KEY_HEX = process.env.FUSHAN_MASTER_KEY || '0'.repeat(64);
-const SESSION_SECRET = process.env.FUSHAN_SESSION_SECRET || 'dev_session_secret_change_me';
+const IS_PROD = process.env.VERCEL_ENV === 'production';
+const MASTER_KEY_HEX = process.env.FUSHAN_MASTER_KEY || (IS_PROD ? '' : '0'.repeat(64));
+const SESSION_SECRET = process.env.FUSHAN_SESSION_SECRET || (IS_PROD ? '' : 'dev_session_secret_change_me');
+if (IS_PROD && (!MASTER_KEY_HEX || !SESSION_SECRET)) {
+  throw new Error('Missing required FUSHAN_MASTER_KEY or FUSHAN_SESSION_SECRET in production');
+}
 const MASTER_KEY = Buffer.from(MASTER_KEY_HEX.slice(0, 64).padEnd(64, '0'), 'hex');
 
 const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
@@ -220,42 +224,45 @@ export function publicRelic(relic) {
   };
 }
 
-export async function ensureBotWorld() {
-  const marker = await redis.get(KEYS.seeded);
-  if (marker === 'world-v2') return;
-}
+export async function ensureBotWorld() {}
 
-export async function ensureSeeded() {
-  await ensureBotWorld();
-}
+export async function ensureSeeded() {}
 
 export async function runExileSweep() {
   const ids = (await redis.smembers(KEYS.activeIndex)) || [];
+  if (!ids.length) return 0;
   const now = Date.now();
   let exiledCount = 0;
 
-  for (const id of ids) {
-    const p = await redis.get(KEYS.planet(id));
-    if (!p || p.exiled) continue;
-    if (now - (p.lastSeenAt || 0) >= EXILE_MS) {
-      p.exiled = true;
-      p.exiledAt = now;
-      if (!Array.isArray(p.relics) || p.relics.length === 0) {
-        p.relics = [
-          {
-            id: `relic_${crypto.randomBytes(4).toString('hex')}`,
-            name: '凝结岁物结晶',
-            noteEnc: encryptAtRest('这座浮山曾静静陪伴过某段远去的时光。'),
-            claimed: false
-          }
-        ];
+  const CHUNK_SIZE = 100;
+  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + CHUNK_SIZE);
+    const planets = (await redis.mget(...chunk.map((id) => KEYS.planet(id)))) || [];
+    for (let j = 0; j < chunk.length; j++) {
+      const id = chunk[j];
+      const p = planets[j];
+      if (!p || p.exiled) continue;
+      if (now - (p.lastSeenAt || 0) >= EXILE_MS) {
+        p.exiled = true;
+        p.exiledAt = now;
+        if (!Array.isArray(p.relics) || p.relics.length === 0) {
+          p.relics = [
+            {
+              id: `relic_${crypto.randomBytes(4).toString('hex')}`,
+              kind: 'amber_bottle',
+              name: '凝结岁物结晶',
+              noteEnc: encryptAtRest('这座浮山曾静静陪伴过某段远去的时光。'),
+              claimed: false
+            }
+          ];
+        }
+        await Promise.all([
+          redis.set(KEYS.planet(id), p),
+          redis.sadd(KEYS.exiledIndex, id),
+          redis.srem(KEYS.activeIndex, id)
+        ]);
+        exiledCount += 1;
       }
-      await Promise.all([
-        redis.set(KEYS.planet(id), p),
-        redis.sadd(KEYS.exiledIndex, id),
-        redis.srem(KEYS.activeIndex, id)
-      ]);
-      exiledCount += 1;
     }
   }
   return exiledCount;

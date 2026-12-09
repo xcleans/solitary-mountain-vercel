@@ -17,21 +17,28 @@ export default async function handler(req, res) {
     if (!(await checkRateLimit(req, 30, 'claim'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     const fromPlanetId = cleanId(req.body?.fromPlanetId);
+    const lockKey = `fushan:lock:relic:${targetPlanetId}:${relicId}`;
+    const acquired = await redis.set(lockKey, '1', { nx: true, ex: 5 });
+    if (!acquired) return res.status(409).json({ ok: false, error: 'Relic already claimed' });
 
-    const planet = await redis.get(KEYS.planet(targetPlanetId));
-    if (!planet || !planet.exiled) return res.status(404).json({ ok: false, error: 'Exiled planet not found' });
+    try {
+      const planet = await redis.get(KEYS.planet(targetPlanetId));
+      if (!planet || !planet.exiled) return res.status(404).json({ ok: false, error: 'Exiled planet not found' });
 
-    const relic = (planet.relics || []).find((r) => r.id === relicId && !r.claimed);
-    if (!relic) return res.status(409).json({ ok: false, error: 'Relic already claimed' });
+      const relic = (planet.relics || []).find((r) => r.id === relicId && !r.claimed);
+      if (!relic) return res.status(409).json({ ok: false, error: 'Relic already claimed' });
 
-    relic.claimed = true;
-    relic.claimedAt = Date.now();
-    await redis.set(KEYS.planet(targetPlanetId), planet);
-    if (fromPlanetId && planet.seed) await recordVisit(planet.seed, fromPlanetId);
+      relic.claimed = true;
+      relic.claimedAt = Date.now();
+      await redis.set(KEYS.planet(targetPlanetId), planet);
+      if (fromPlanetId && planet.seed) await recordVisit(planet.seed, fromPlanetId);
 
-    return res.status(200).json({
-      ok: true,
-      relic: { id: relic.id, kind: relic.kind || 'amber_bottle', name: relic.name, note: decryptAtRest(relic.noteEnc), fromPlanetId: planet.planetId }
-    });
+      return res.status(200).json({
+        ok: true,
+        relic: { id: relic.id, kind: relic.kind || 'amber_bottle', name: relic.name, note: decryptAtRest(relic.noteEnc), fromPlanetId: planet.planetId }
+      });
+    } finally {
+      await redis.del(lockKey).catch(() => {});
+    }
   });
 }

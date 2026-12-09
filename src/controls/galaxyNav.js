@@ -20,8 +20,7 @@ export function createGalaxyNav(deps) {
     updateSeasonUI,
     syncPlacedRelicsToMountain,
     loadVisitorStonesFor,
-    openModal,
-    closeModal,
+    openArchiveDrawer,
     showToast,
     wakeHud
   } = deps;
@@ -32,6 +31,7 @@ export function createGalaxyNav(deps) {
 
   const galaxyLabelsEl = document.getElementById('galaxyLabels');
   const viewPresetBarEl = document.getElementById('viewPresetBar');
+  const relicSlipCardEl = document.getElementById('relicSlipCard');
   const lockTitleEl = document.getElementById('lockDockTitle');
   const lockSubEl = document.getElementById('lockDockSub');
   const lockWarpLabelEl = document.getElementById('lockDockWarpLabel');
@@ -82,6 +82,7 @@ export function createGalaxyNav(deps) {
       if (lockTitleEl) lockTitleEl.textContent = '';
       if (lockSubEl) lockSubEl.textContent = '';
     }
+    refreshScaleLabelUI();
   }
 
   function hidePlanetLockDock() {
@@ -97,11 +98,18 @@ export function createGalaxyNav(deps) {
     wakeHud();
   }
 
+  function dismissRelicSlip(restoreDock = true) {
+    if (relicSlipCardEl) relicSlipCardEl.style.display = 'none';
+    if (restoreDock && hudBottomEl) hudBottomEl.style.display = 'flex';
+  }
+
   function refreshScaleLabelUI() {
     const inGalaxy = state.targetScaleLog < -1.35;
     document.body.classList.toggle('in-galaxy', inGalaxy);
     if (viewPresetBarEl) {
-      viewPresetBarEl.style.display = inGalaxy ? 'flex' : 'none';
+      // 严格互斥：仅在星海自由漫游（未锁星、未在他星）时显示底部星海视角条
+      const showPresets = inGalaxy && !state.focusedGalaxyPlanet && !state.expeditionTarget && !state.gazingTarget;
+      viewPresetBarEl.style.display = showPresets ? 'flex' : 'none';
     }
   }
 
@@ -148,19 +156,19 @@ export function createGalaxyNav(deps) {
     syncDockMode();
     refreshGalaxyOverview();
 
-    openModal(`
-      <h3>${t('relicModalTitle')} <button class="btn small glass" id="closeModalBtn">${t('relicSaveBtn')}</button></h3>
-      <div class="card-box">
-        <strong id="relicNameLive" style="color:var(--gold)">${escapeHtml(getLocalizedRelicName(claimed, getLang()))}</strong><br/>
-        <span class="muted">${escapeHtml(t('relicFrom', { id: state.expeditionTarget.planetId }))}</span><br/><br/>
-        「${escapeHtml(claimed.note)}」
-      </div>
-    `);
-    document.getElementById('closeModalBtn').onclick = closeModal;
+    if (relicSlipCardEl) {
+      document.getElementById('relicNameLive').textContent = getLocalizedRelicName(claimed, getLang());
+      document.getElementById('relicSlipFrom').textContent = t('relicFrom', { id: state.expeditionTarget.planetId });
+      document.getElementById('relicSlipNote').textContent = getLang() === 'en' ? `“${claimed.note}”` : `「${claimed.note}」`;
+      if (hudBottomEl) hudBottomEl.style.display = 'none';
+      relicSlipCardEl.style.display = 'block';
+      wakeHud();
+    }
   }
 
   function returnToHomeMountain(withToastKey = 'toastWarpBack') {
     cancelPendingWarp();
+    dismissRelicSlip(false);
     const homeSeed = getHomeSeed();
     state.expeditionTarget = null;
     state.gazingTarget = null;
@@ -194,6 +202,7 @@ export function createGalaxyNav(deps) {
     if (!planet) return;
     const targetSeed = Number(planet.seed || 0);
     if (!targetSeed) return;
+    dismissRelicSlip(false);
     const homeSeed = getHomeSeed();
     state.wormholeFlash = 1.0;
     hidePlanetLockDock();
@@ -415,6 +424,7 @@ export function createGalaxyNav(deps) {
 
   function returnToGalaxyFromRemote() {
     cancelPendingWarp();
+    dismissRelicSlip(false);
     const curPlanet = state.expeditionTarget || state.gazingTarget;
     const node = curPlanet
       ? galaxyPlanetsCache.find((p) => Number(p.seed) === Number(curPlanet.seed))
@@ -460,6 +470,16 @@ export function createGalaxyNav(deps) {
   const returnGalaxyBtn = document.getElementById('returnGalaxyBtn');
   if (returnGalaxyBtn) returnGalaxyBtn.onclick = returnToGalaxyFromRemote;
 
+  const relicSlipCloseBtn = document.getElementById('relicSlipCloseBtn');
+  if (relicSlipCloseBtn) relicSlipCloseBtn.onclick = () => { dismissRelicSlip(true); wakeHud(); };
+  const relicSlipArchiveBtn = document.getElementById('relicSlipArchiveBtn');
+  if (relicSlipArchiveBtn) {
+    relicSlipArchiveBtn.onclick = () => {
+      dismissRelicSlip(true);
+      openArchiveDrawer?.();
+    };
+  }
+
   document.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.onclick = () => {
       document.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
@@ -490,6 +510,7 @@ export function createGalaxyNav(deps) {
     setScaleLog,
     refreshScaleLabelUI,
     syncDockMode,
+    dismissRelicSlip,
     refreshGalaxyOverview,
     syncGalaxyLabels,
     hasPendingWarp: () => Boolean(pendingWarpTimer)

@@ -102,13 +102,47 @@
     </div>
   </div>
 
-  <!-- 4/8~8/8 星系多视角切换胶囊（进入星海尺度柔和浮现） -->
-  <div id="viewPresetBar" class="view-preset-bar glass hud-auto-fade" style="display:none">
-    <button class="btn small glass active" data-preset="oblique" type="button" data-i18n="presetOblique">🔭 斜俯全景</button>
-    <button class="btn small glass" data-preset="top" type="button" data-i18n="presetTop">🛸 俯瞰星盘</button>
-    <button class="btn small glass" data-preset="edge" type="button" data-i18n="presetEdge">🌌 侧视银心</button>
-    <button class="btn small glass active" id="galaxySpinBtn" type="button" data-i18n="presetSpin">🔄 缓旋</button>
-  </div>
+  <!-- 4/8~8/8 星海多视角纯光星轨条（仅星海自由漫游时位于底部居中显示，与锁星/他星严格互斥零重合） -->
+  <nav id="viewPresetBar" class="view-preset-bar hud-auto-fade" style="display:none" aria-label="星海视角">
+    <div class="preset-hairline" aria-hidden="true"></div>
+    <button class="preset-node active" data-preset="oblique" type="button" aria-label="斜俯全景">
+      <span class="beacon-text" data-i18n="presetOblique">斜俯全景</span>
+      <span class="beacon-orb">
+        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-18 12 12)" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+      </span>
+    </button>
+    <button class="preset-node" data-preset="top" type="button" aria-label="俯瞰星盘">
+      <span class="beacon-text" data-i18n="presetTop">俯瞰星盘</span>
+      <span class="beacon-orb">
+        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="4" />
+          <circle cx="12" cy="12" r="1.2" />
+        </svg>
+      </span>
+    </button>
+    <button class="preset-node" data-preset="edge" type="button" aria-label="侧视银心">
+      <span class="beacon-text" data-i18n="presetEdge">侧视银心</span>
+      <span class="beacon-orb">
+        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 12h18" />
+          <ellipse cx="12" cy="12" rx="8" ry="1.8" />
+        </svg>
+      </span>
+    </button>
+    <button class="preset-node active" id="galaxySpinBtn" type="button" aria-label="缓旋">
+      <span class="beacon-text" data-i18n="presetSpin">缓旋</span>
+      <span class="beacon-orb">
+        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+          <path d="M20 4v4h-4" />
+        </svg>
+      </span>
+    </button>
+  </nav>
 
   <!-- 底部无外壳星轨三态合一：母星（放灯/问风/双生）· 星海锁星（返回母星/跃迁登山/取消）· 他星（重回星海/返回母星） -->
   <nav class="starlight-dock hud-auto-fade" id="starlightDock" data-mode="home" aria-label="山灵互动">
@@ -294,6 +328,27 @@
   </div>
 
   
+  <!-- 荒星拾得遗珍：无遮罩浮空「星尘拾遗签」（与底部星轨互斥，不挡 3D 浮山） -->
+  <div id="relicSlipCard" class="dandelion-reply-card relic-slip-card glass" style="display:none">
+    <div class="relic-slip-head">
+      <div class="relic-slip-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ley-stroke)" stroke-width="1.6" aria-hidden="true">
+          <polygon points="12,3 19,12 12,21 5,12" />
+        </svg>
+        <strong id="relicNameLive"></strong>
+      </div>
+      <span class="oracle-sign-meta" id="relicSlipFrom"></span>
+    </div>
+    <div class="oracle-sign-quote" id="relicSlipNote"></div>
+    <div class="dandelion-reply-foot">
+      <span class="oracle-sign-meta" data-i18n="lanternSavedHint">已自动收录至岁物图鉴</span>
+      <div class="dandelion-reply-actions">
+        <button class="btn small glass" id="relicSlipCloseBtn" type="button" data-i18n="dismissBtn">收起</button>
+        <button class="btn small glass active" id="relicSlipArchiveBtn" type="button" data-i18n="drawerTabArchive">图鉴</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 右侧半透星幕抽屉（无全屏黑罩，边调天象边看 3D 浮山；移动端转为底部半屏抽屉） -->
   <aside class="star-drawer" id="starDrawer" aria-hidden="true">
     <div class="star-drawer-head">

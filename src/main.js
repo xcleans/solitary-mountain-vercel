@@ -309,7 +309,7 @@ function isAnyOverlayOpen() {
   const drawerOpen = Boolean(settingsUI?.isDrawerOpen());
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
   const lockOpen = hudBottomEl?.dataset.mode === 'lock';
-  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner']
+  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner', 'relicSlipCard']
     .some((id) => document.getElementById(id)?.style.display !== 'none');
   return modalOpen || drawerOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
 }
@@ -391,8 +391,7 @@ const galaxyNav = createGalaxyNav({
   updateSeasonUI,
   syncPlacedRelicsToMountain,
   loadVisitorStonesFor,
-  openModal,
-  closeModal,
+  openArchiveDrawer: () => settingsUI?.openSettingsModal('archive', 'relics'),
   showToast,
   wakeHud
 });

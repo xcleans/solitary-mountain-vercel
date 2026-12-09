@@ -455,9 +455,9 @@ export class ThreeWebGLRenderer {
     }
     this.galaxyNodes = [];
 
-    // 银道平面 3D 参考同心轨道环（在斜俯/俯瞰/侧视多视角下清晰展现星系立体层次）
+    // 银道平面 3D 参考同心轨道环（拓宽间距，让星海舒朗开阔）
     this.galaxyPlaneRings = [];
-    for (const r of [32, 68, 108]) {
+    for (const r of [54, 118, 186]) {
       const pts = [];
       for (let k = 0; k <= 72; k++) {
         const a = (k / 72) * Math.PI * 2;
@@ -465,13 +465,13 @@ export class ThreeWebGLRenderer {
       }
       const rGeo = new THREE.BufferGeometry().setFromPoints(pts);
       const rMat = new THREE.LineBasicMaterial({
-        color: r === 68 ? 0xf6d58e : 0x7be3f6,
+        color: r === 118 ? 0xf6d58e : 0x7be3f6,
         transparent: true,
         opacity: 0
       });
       const loop = new THREE.Line(rGeo, rMat);
       this.galaxyGroup.add(loop);
-      this.galaxyPlaneRings.push({ mat: rMat, baseOp: r === 68 ? 0.16 : 0.1 });
+      this.galaxyPlaneRings.push({ mat: rMat, baseOp: r === 118 ? 0.16 : 0.1 });
     }
 
     const list = [];
@@ -492,13 +492,13 @@ export class ThreeWebGLRenderer {
       z: 0
     });
 
-    function placeWithSpacing(rand, minR, maxR, minSep = 18.5) {
+    function placeWithSpacing(rand, minR, maxR, minSep = 28) {
       for (let attempt = 0; attempt < 48; attempt++) {
         const angle = rand() * Math.PI * 2;
         const dist = minR + Math.pow(rand(), 0.78) * (maxR - minR);
         const x = Math.cos(angle) * dist;
         const z = Math.sin(angle) * dist;
-        const y = (rand() - 0.5) * 26;
+        const y = (rand() - 0.5) * 44;
         let ok = true;
         for (const existing of list) {
           const d = Math.hypot(x - existing.x, (y - existing.y) * 1.4, z - existing.z);
@@ -511,16 +511,16 @@ export class ThreeWebGLRenderer {
       }
       const fallbackA = rand() * Math.PI * 2;
       const fallbackR = maxR * 0.92;
-      return { x: Math.cos(fallbackA) * fallbackR, y: (rand() - 0.5) * 20, z: Math.sin(fallbackA) * fallbackR };
+      return { x: Math.cos(fallbackA) * fallbackR, y: (rand() - 0.5) * 32, z: Math.sin(fallbackA) * fallbackR };
     }
 
-    // 2. 后端 / Mock 荒芜流放星（中环 28 ~ 78，互相保持 ≥20 间距）
+    // 2. 后端 / Mock 荒芜流放星（中环 44 ~ 142，互相保持 ≥30 间距）
     for (const p of planets) {
       const s = Number(p.seed || 0);
       if (!s || seenSeeds.has(s)) continue;
       seenSeeds.add(s);
       const rand = mulberry32(s + 911);
-      const pt = placeWithSpacing(rand, 28, p.exiled ? 78 : 96, 20);
+      const pt = placeWithSpacing(rand, 44, p.exiled ? 136 : 162, 30);
       list.push({
         planetId: p.planetId,
         seed: s,
@@ -533,14 +533,14 @@ export class ThreeWebGLRenderer {
       });
     }
 
-    // 3. 26 颗静默陪跑活跃浮山（宽广分布于 30 ~ 112 之间，最小间距 18）
+    // 3. 26 颗静默陪跑活跃浮山（宽广分布于 52 ~ 188 之间，最小间距 28）
     const ambientRand = mulberry32(20261208);
     const suffixes = ['MIST', 'VALE', 'SOL', 'ECHO', 'DRIFT', 'NOVA', 'ZEN'];
     for (let i = 0; i < 26; i++) {
       const s = 120000 + Math.floor(ambientRand() * 820000);
       if (seenSeeds.has(s)) continue;
       seenSeeds.add(s);
-      const pt = placeWithSpacing(ambientRand, 30, 112, 18);
+      const pt = placeWithSpacing(ambientRand, 52, 188, 28);
       const hex = s.toString(16).toUpperCase().slice(0, 4);
       list.push({
         planetId: `FS-26·${hex}·${suffixes[i % suffixes.length]}`,
@@ -1643,8 +1643,8 @@ export class ThreeWebGLRenderer {
     const tr = this.callbacks.t || ((k) => k);
 
     // 第 8 层级：宇宙丝网原点标识
-    if (s.scaleLog < -4.75) {
-      const alpha = smoothstep(-4.75, -5.2, s.scaleLog);
+    if (s.scaleLog < -6.15) {
+      const alpha = smoothstep(-6.15, -6.75, s.scaleLog);
       this._projVec.set(0, 180, 0).project(this.camera);
       if (this._projVec.z < 1) {
         labels.push({
@@ -1658,8 +1658,8 @@ export class ThreeWebGLRenderer {
     }
 
     // 第 7 层级：超星系团名称投影
-    if (s.scaleLog < -3.65 && s.scaleLog > -5.25) {
-      const alpha = smoothstep(-3.65, -4.15, s.scaleLog) * (1 - smoothstep(-4.85, -5.25, s.scaleLog));
+    if (s.scaleLog < -4.95 && s.scaleLog > -6.85) {
+      const alpha = smoothstep(-4.95, -5.55, s.scaleLog) * (1 - smoothstep(-6.35, -6.85, s.scaleLog));
       for (const sc of this.superClusters) {
         this._projVec.set(sc.x, sc.y + sc.baseScale * 0.45, sc.z).project(this.camera);
         if (this._projVec.z < 1) {
@@ -1673,8 +1673,8 @@ export class ThreeWebGLRenderer {
     }
 
     // 第 6 层级：6 大星云诗意名称
-    if (s.scaleLog < -2.35 && s.scaleLog > -4.25) {
-      const alpha = smoothstep(-2.35, -2.9, s.scaleLog) * (1 - smoothstep(-3.8, -4.25, s.scaleLog));
+    if (s.scaleLog < -3.25 && s.scaleLog > -5.55) {
+      const alpha = smoothstep(-3.25, -3.95, s.scaleLog) * (1 - smoothstep(-4.95, -5.55, s.scaleLog));
       this.nebulaClouds.forEach((nc, idx) => {
         this._projVec.set(nc.def.cx, nc.def.cy + 28, nc.def.cz).project(this.camera);
         if (this._projVec.z < 1) {
@@ -1693,33 +1693,44 @@ export class ThreeWebGLRenderer {
       });
     }
 
-    if (s.scaleLog < -0.45 && s.scaleLog > -2.75) {
-      const alpha = smoothstep(-0.45, -0.85, s.scaleLog) * (1 - smoothstep(-2.35, -2.75, s.scaleLog));
+    // 第 4~5 层级：星海星球标签（按优先级 + 屏幕防重叠稀疏化，彻底消除拥挤堆叠）
+    if (s.scaleLog < -0.75 && s.scaleLog > -3.65) {
+      const alpha = smoothstep(-0.75, -1.25, s.scaleLog) * (1 - smoothstep(-3.05, -3.65, s.scaleLog));
+      const candidates = [];
+      const cx = w * 0.5;
+      const cy = h * 0.5;
       for (let i = 0; i < this.galaxyNodes.length; i++) {
         const n = this.galaxyNodes[i];
         const p = n.planet;
-        const isFocused = s.focusedGalaxyPlanet && Number(s.focusedGalaxyPlanet.seed) === Number(p.seed);
-        const distToPan = Math.hypot(p.x - s.panX, p.z - s.panZ);
-        const showActive = !p.exiled && !p.isHome && (isFocused || (s.scaleLog > -1.75 && distToPan < 46 && i % 2 === 0));
-        if (!p.exiled && !p.isHome && !showActive) continue;
+        const isFocused = Boolean(s.focusedGalaxyPlanet && Number(s.focusedGalaxyPlanet.seed) === Number(p.seed));
         this._projVec.set(p.x, n.group.position.y + 2.6, p.z).project(this.camera);
-        if (this._projVec.z < 1) {
-          const sx = (this._projVec.x * 0.5 + 0.5) * w;
-          const sy = (-this._projVec.y * 0.5 + 0.5) * h;
-          if (sx > 32 && sx < w - 32 && sy > 36 && sy < h - 48) {
-            labels.push({
-              seed: p.seed,
-              focused: isFocused,
-              text: p.isHome
-                ? tr('homePlanetTag', { id: p.planetId })
-                : (p.exiled ? tr('exiledPlanetTag', { id: p.planetId, count: p.relicCount }) : tr('activePlanetTag', { id: p.planetId })),
-              x: sx,
-              y: sy,
-              kind: p.exiled ? 'exiled' : (p.isHome ? 'home' : 'active'),
-              alpha: alpha * (isFocused ? 1.0 : (p.exiled || p.isHome ? 0.9 : 0.72))
-            });
-          }
-        }
+        if (this._projVec.z >= 1 || this._projVec.z < -1) continue;
+        const sx = (this._projVec.x * 0.5 + 0.5) * w;
+        const sy = (-this._projVec.y * 0.5 + 0.5) * h;
+        if (sx <= 36 || sx >= w - 36 || sy <= 48 || sy >= h - 64) continue;
+        const priority = isFocused ? 0 : (p.isHome ? 1 : (p.exiled ? 2 : 3));
+        const centerDist = Math.hypot(sx - cx, sy - cy);
+        candidates.push({ p, sx, sy, isFocused, priority, centerDist });
+      }
+      candidates.sort((a, b) => (a.priority - b.priority) || (a.centerDist - b.centerDist));
+      const placed = [];
+      const maxLabels = w < 640 ? 8 : 12;
+      for (const c of candidates) {
+        if (placed.length >= maxLabels && !c.isFocused) break;
+        const overlaps = !c.isFocused && placed.some((o) => Math.abs(o.sx - c.sx) < 118 && Math.abs(o.sy - c.sy) < 30);
+        if (overlaps) continue;
+        placed.push(c);
+        labels.push({
+          seed: c.p.seed,
+          focused: c.isFocused,
+          text: c.p.isHome
+            ? tr('homePlanetTag', { id: c.p.planetId })
+            : (c.p.exiled ? tr('exiledPlanetTag', { id: c.p.planetId, count: c.p.relicCount }) : tr('activePlanetTag', { id: c.p.planetId })),
+          x: c.sx,
+          y: c.sy,
+          kind: c.p.exiled ? 'exiled' : (c.p.isHome ? 'home' : 'active'),
+          alpha: alpha * (c.isFocused ? 1.0 : (c.p.exiled || c.p.isHome ? 0.9 : 0.74))
+        });
       }
     }
 
@@ -1762,19 +1773,19 @@ export class ThreeWebGLRenderer {
     const breathDebris = sampleBreath(s.time, 0.45);
     this.callbacks.onBreathTick?.(breathMain);
 
-    // 8 级连续对数语义缩放权重：
-    // ① 峰顶微境 (+0.72..+1.45)  ② 孤山全貌 (-0.45..+0.72)  ③ 伴星近域 (-1.15..-0.45)  ④ 群山聚合 (-1.95..-1.15)
-    // ⑤ 浮山星海 (-2.85..-1.95)  ⑥ 多星云域 (-3.85..-2.85)  ⑦ 超星系团 (-4.85..-3.85)  ⑧ 宇宙丝网 (-5.85..-4.85)
+    // 8 级疏朗连续对数语义缩放权重（拉宽跨度 -7.6 .. +1.8，每层留足纵深不拥挤）：
+    // ① 峰顶微境 (+0.85..+1.80)  ② 孤山全貌 (-0.55..+0.85)  ③ 伴星近域 (-1.45..-0.55)  ④ 群山星域 (-2.80..-1.45)
+    // ⑤ 浮山星海 (-4.20..-2.80)  ⑥ 多星云域 (-5.50..-4.20)  ⑦ 超星系团 (-6.65..-5.50)  ⑧ 宇宙丝网 (-7.60..-6.65)
     const sl = s.scaleLog;
-    const microVis = smoothstep(0.35, 1.05, sl);
-    const mountainVis = 1 - smoothstep(-1.05, -1.75, sl);
-    const clusterVis = smoothstep(-0.65, -1.25, sl) * (1 - smoothstep(-2.15, -2.75, sl));
-    const starPointVis = smoothstep(-0.85, -1.55, sl) * (1 - smoothstep(-3.65, -4.35, sl));
-    const nebulaVis = smoothstep(-1.45, -2.55, sl) * (1 - smoothstep(-4.35, -5.05, sl));
-    const superClusterVis = smoothstep(-3.25, -4.15, sl) * (1 - smoothstep(-5.15, -5.75, sl));
-    const cosmicWebVis = smoothstep(-4.35, -5.15, sl);
+    const microVis = smoothstep(0.55, 1.35, sl);
+    const mountainVis = 1 - smoothstep(-1.15, -2.05, sl);
+    const clusterVis = smoothstep(-0.85, -1.55, sl) * (1 - smoothstep(-2.85, -3.55, sl));
+    const starPointVis = smoothstep(-1.35, -2.15, sl) * (1 - smoothstep(-4.45, -5.25, sl));
+    const nebulaVis = smoothstep(-2.65, -3.65, sl) * (1 - smoothstep(-5.45, -6.25, sl));
+    const superClusterVis = smoothstep(-4.55, -5.55, sl) * (1 - smoothstep(-6.55, -7.25, sl));
+    const cosmicWebVis = smoothstep(-5.85, -6.75, sl);
 
-    const deepSpaceBlend = smoothstep(-0.45, -1.85, sl);
+    const deepSpaceBlend = smoothstep(-0.75, -2.25, sl);
     if (deepSpaceBlend > 0.65) {
       document.body.style.background = `radial-gradient(circle at 50% 42%, #0c162b 0%, #050914 55%, #020308 100%)`;
     } else {
@@ -1841,10 +1852,10 @@ export class ThreeWebGLRenderer {
     const entryDistBoost = (1 - easeOut) * 3.8;
     const entryPitchBoost = (1 - easeOut) * 0.22;
 
-    const rawDist = 7.4 * Math.exp(-sl * 1.15) + entryDistBoost;
-    const dist = Math.max(1.35, rawDist);
+    const rawDist = 7.4 * Math.exp(-sl * 0.96) + entryDistBoost;
+    const dist = Math.max(1.2, rawDist);
     const pitchClamped = Math.max(-0.52, Math.min(1.46, s.pitch + entryPitchBoost));
-    const panBlend = smoothstep(-0.65, -1.35, sl);
+    const panBlend = smoothstep(-0.85, -1.55, sl);
     const lookX = s.panX * panBlend;
     const lookZ = s.panZ * panBlend;
     // 推入「峰顶微境」时视线柔和抬升至峰顶，星海锁定目标时精准对准目标星球高度 panY

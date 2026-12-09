@@ -326,7 +326,7 @@ function landOnPlanet(planet, targetScale = 0.0) {
   state.wormholeFlash = 1.0;
   hidePlanetLockDock();
   if (hudBottomEl) hudBottomEl.style.display = 'flex';
-  const clampedScale = Math.max(-0.35, Math.min(1.45, targetScale));
+  const clampedScale = Math.max(-0.45, Math.min(1.8, targetScale));
   state.panX = 0;
   state.panY = 0;
   state.panZ = 0;
@@ -396,11 +396,11 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
   if (hudBottomEl) hudBottomEl.style.display = 'flex';
 
   // 若正处于星海视图且目标星球有 3D 坐标，先沿星轨飞向该星球并开启虫洞，再穿越落地到对应浮山
-  if (state.scaleLog < -0.75 && Number.isFinite(planet.x) && Number.isFinite(planet.z)) {
+  if (state.scaleLog < -0.95 && Number.isFinite(planet.x) && Number.isFinite(planet.z)) {
     state.targetPanX = planet.x;
     state.targetPanY = planet.y || 0;
     state.targetPanZ = planet.z;
-    state.targetScaleLog = -0.45;
+    state.targetScaleLog = -0.65;
     state.wormholeFlash = 0.92;
     pendingWarpTimer = setTimeout(() => {
       pendingWarpTimer = 0;
@@ -464,8 +464,8 @@ function onGalaxyPlanetTap(planet, isDouble) {
   if (isDouble || alreadyFocused) {
     enterPlanetFromGalaxy(planet, 0.0);
   } else {
-    if (state.targetScaleLog < -1.85) {
-      state.targetScaleLog = -1.55;
+    if (state.targetScaleLog < -2.65) {
+      state.targetScaleLog = -2.1;
     }
     refreshScaleLabelUI();
     showPlanetLockDock(planet);
@@ -740,7 +740,7 @@ const viewPresetBarEl = document.getElementById('viewPresetBar');
 
 function refreshScaleLabelUI() {
   if (viewPresetBarEl) {
-    viewPresetBarEl.style.display = state.targetScaleLog < -1.15 ? 'flex' : 'none';
+    viewPresetBarEl.style.display = state.targetScaleLog < -1.35 ? 'flex' : 'none';
   }
 }
 
@@ -780,12 +780,12 @@ function findNearestGalaxyPlanet(x, z, maxRadius = 11) {
 
 function setScaleLog(nextSl) {
   const prevSl = state.targetScaleLog;
-  const clamped = Math.max(-5.85, Math.min(1.45, nextSl));
+  const clamped = Math.max(-7.6, Math.min(1.8, nextSl));
   state.targetScaleLog = clamped;
 
-  // 1) 从星海层向前推近（越过 -0.95）：优先进入已锁定星球或准星下最近的星球
-  if (prevSl <= -0.95 && clamped > -0.95 && !pendingWarpTimer) {
-    const candidate = state.focusedGalaxyPlanet || findNearestGalaxyPlanet(state.targetPanX, state.targetPanZ, 16);
+  // 1) 从星海层向前推近（越过 -1.15）：优先进入已锁定星球或准星下最近的星球
+  if (prevSl <= -1.15 && clamped > -1.15 && !pendingWarpTimer) {
+    const candidate = state.focusedGalaxyPlanet || findNearestGalaxyPlanet(state.targetPanX, state.targetPanZ, 24);
     if (candidate && Number(candidate.seed) !== Number(state.currentSeed)) {
       landOnPlanet(candidate, Math.max(0.0, clamped));
       return;
@@ -793,7 +793,7 @@ function setScaleLog(nextSl) {
   }
 
   // 2) 正在远征/遥望其他星球时向外拉远回到星海：将星海视角定位于该星球坐标
-  if (prevSl >= -1.25 && clamped < -1.25 && (state.expeditionTarget || state.gazingTarget)) {
+  if (prevSl >= -1.45 && clamped < -1.45 && (state.expeditionTarget || state.gazingTarget)) {
     const curPlanet = state.expeditionTarget || state.gazingTarget;
     const node = galaxyPlanetsCache.find((p) => Number(p.seed) === Number(curPlanet.seed));
     if (node) {
@@ -806,13 +806,13 @@ function setScaleLog(nextSl) {
     }
   }
 
-  // 3) 仅在大幅拉远离开星海层（< -2.75，进入深空星云/超星系团）时自动收起单星锁定条
-  if (clamped < -2.75 && state.focusedGalaxyPlanet) {
+  // 3) 仅在大幅拉远离开星海层（< -3.65，进入深空星云/超星系团）时自动收起单星锁定条
+  if (clamped < -3.65 && state.focusedGalaxyPlanet) {
     hidePlanetLockDock();
     if (hudBottomEl) hudBottomEl.style.display = 'flex';
   }
 
-  if (clamped < -1.15 && Date.now() - lastGalaxySilentSync > 60000) {
+  if (clamped < -1.35 && Date.now() - lastGalaxySilentSync > 60000) {
     lastGalaxySilentSync = Date.now();
     refreshGalaxyOverview().catch(() => {});
   }
@@ -894,10 +894,10 @@ setInterval(() => {
   }
 
   if (keysDown.size > 0 && !isTypingInField() && !document.getElementById('modalMask').classList.contains('open') && genesisOverlay.classList.contains('hidden')) {
-    if (keysDown.has('e') || keysDown.has('=')) setScaleLog(state.targetScaleLog + 0.04);
-    if (keysDown.has('q') || keysDown.has('-')) setScaleLog(state.targetScaleLog - 0.04);
-    if (state.scaleLog < -1.15) {
-      const panSpeed = 0.24 * Math.exp(-Math.min(0, state.scaleLog) * 1.05);
+    if (keysDown.has('e') || keysDown.has('=')) setScaleLog(state.targetScaleLog + 0.028);
+    if (keysDown.has('q') || keysDown.has('-')) setScaleLog(state.targetScaleLog - 0.028);
+    if (state.scaleLog < -1.35) {
+      const panSpeed = 0.24 * Math.exp(-Math.min(0, state.scaleLog) * 0.94);
       const cy = Math.cos(state.yaw);
       const sy = Math.sin(state.yaw);
       let forward = 0;
@@ -934,7 +934,7 @@ setInterval(() => {
   if (state.wormholeFlash > 0) state.wormholeFlash = Math.max(0, state.wormholeFlash - 0.025);
 
   if (++labelFrame % 2 === 0 && renderer) {
-    const labels = state.scaleLog > -0.45 ? [] : renderer.getProjectedLabels();
+    const labels = state.scaleLog > -0.75 ? [] : renderer.getProjectedLabels();
     const activeKeys = new Set();
     for (let i = 0; i < labels.length; i++) {
       const l = labels[i];
@@ -986,7 +986,7 @@ function applyScreenAlignedPan(dx, dy) {
   // 相机位于 (lookX + sin(yaw)*cos(pitch)*dist, ..., lookZ + cos(yaw)*cos(pitch)*dist) 朝向 lookAt(lookX, lookY, lookZ)
   // 屏幕向右 (+dx) 对应相机焦点沿右向量 (cos yaw, 0, -sin yaw) 移动；
   // 屏幕向下 (+dy) 在俯视星盘时对应相机焦点沿前下向量 (-sin yaw, 0, -cos yaw) 移动（随 pitch 平滑过渡）
-  const panFactor = 0.018 * Math.exp(-state.scaleLog * 1.08);
+  const panFactor = 0.018 * Math.exp(-state.scaleLog * 0.94);
   const cy = Math.cos(state.yaw);
   const sy = Math.sin(state.yaw);
   const tiltFactor = Math.max(0.45, Math.min(1.35, Math.sin(Math.max(0.35, state.pitch)) * 1.15));
@@ -1045,7 +1045,7 @@ container.addEventListener('pointermove', (e) => {
     const center = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
     if (lastPinchDist > 0) {
       const ratio = dist / lastPinchDist;
-      setScaleLog(state.targetScaleLog + Math.log(ratio) * 1.15);
+      setScaleLog(state.targetScaleLog + Math.log(ratio) * 0.85);
     }
     if (lastPinchCenter && state.scaleLog < -1.15) {
       applyScreenAlignedPan(center.x - lastPinchCenter.x, center.y - lastPinchCenter.y);
@@ -1080,7 +1080,7 @@ container.addEventListener('pointercancel', endPointer);
 window.addEventListener('wheel', (e) => {
   if (document.getElementById('modalMask').classList.contains('open') || !genesisOverlay.classList.contains('hidden')) return;
   e.preventDefault();
-  const delta = e.ctrlKey ? -e.deltaY * 0.014 : -Math.sign(e.deltaY) * 0.18;
+  const delta = e.ctrlKey ? -e.deltaY * 0.009 : -Math.sign(e.deltaY) * 0.11;
   setScaleLog(state.targetScaleLog + delta);
 }, { passive: false });
 
@@ -1095,8 +1095,8 @@ window.addEventListener('keydown', (e) => {
   if (isTypingInField() || document.getElementById('modalMask').classList.contains('open') || !genesisOverlay.classList.contains('hidden')) return;
   const k = e.key.toLowerCase();
   keysDown.add(k);
-  if (e.key === '+' || e.key === '=') setScaleLog(state.targetScaleLog + 0.35);
-  else if (e.key === '-') setScaleLog(state.targetScaleLog - 0.35);
+  if (e.key === '+' || e.key === '=') setScaleLog(state.targetScaleLog + 0.22);
+  else if (e.key === '-') setScaleLog(state.targetScaleLog - 0.22);
   else if (e.key === 'Enter' && state.focusedGalaxyPlanet) {
     const target = state.focusedGalaxyPlanet;
     hidePlanetLockDock();

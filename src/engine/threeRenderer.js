@@ -49,8 +49,8 @@ function createNebulaCloudTexture() {
 
 function buildFloatingMountainGeometry(seed, detail = 'high') {
   const rand = mulberry32(seed);
-  const rings = detail === 'high' ? 9 : 5;
-  const segs = detail === 'high' ? 28 : 12;
+  const rings = detail === 'high' ? 9 : 6;
+  const segs = detail === 'high' ? 28 : 16;
   const positions = [];
   const uvs = [];
   const heightAttr = [];
@@ -63,6 +63,22 @@ function buildFloatingMountainGeometry(seed, detail = 'high') {
     height: i === 0 ? 1.55 + rand() * 0.4 : 0.65 + rand() * 0.55,
     width: 0.45 + rand() * 0.35
   }));
+
+  // 预先从种子抽取与网格分辨率无关的地形谐波相位与底部尖峰偏移，确保星海低模预览与登岛高模轮廓完全一致
+  const ph1 = rand() * Math.PI * 2;
+  const ph2 = rand() * Math.PI * 2;
+  const ph3 = rand() * Math.PI * 2;
+  const botTipX = (rand() - 0.5) * 0.14;
+  const botTipY = -2.55 - rand() * 0.25;
+  const botTipZ = (rand() - 0.5) * 0.14;
+
+  function sampleRadialNoise(a, t) {
+    return (
+      Math.sin(a * 3 + ph1 + t * 1.4) * 0.065 +
+      Math.cos(a * 5 + ph2 - t * 1.1) * 0.045 +
+      Math.sin(a * 2 + ph3) * 0.03
+    );
+  }
 
   function sampleTopHeight(x, z) {
     let h = 0.25;
@@ -86,12 +102,12 @@ function buildFloatingMountainGeometry(seed, detail = 'high') {
     const t = r / topRings;
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      const jitter = 0.88 + rand() * 0.26;
+      const jitter = 1.0 + sampleRadialNoise(a, t);
       const rad = t * 1.65 * jitter;
       const x = Math.cos(a) * rad;
       const z = Math.sin(a) * rad;
       const edgeDrop = t === 1 ? -0.05 : 0;
-      const y = sampleTopHeight(x, z) * (1 - t * 0.42) + edgeDrop + (rand() - 0.5) * 0.12;
+      const y = sampleTopHeight(x, z) * (1 - t * 0.42) + edgeDrop + Math.sin(a * 4 + ph2) * 0.04;
       positions.push(x, y, z);
       uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
       heightAttr.push(y);
@@ -107,11 +123,11 @@ function buildFloatingMountainGeometry(seed, detail = 'high') {
     const taper = Math.pow(1 - t, 0.78);
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2 + t * 0.18;
-      const jitter = 0.82 + rand() * 0.34;
+      const jitter = 1.0 + sampleRadialNoise(a, t + 1.2) * 1.25;
       const rad = Math.max(0.14, 1.58 * taper * jitter);
       const x = Math.cos(a) * rad;
       const z = Math.sin(a) * rad;
-      const y = -0.18 - t * 2.15 + (rand() - 0.5) * 0.18;
+      const y = -0.18 - t * 2.15 + Math.cos(a * 3 + ph1) * 0.06;
       positions.push(x, y, z);
       uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
       heightAttr.push(y);
@@ -119,7 +135,7 @@ function buildFloatingMountainGeometry(seed, detail = 'high') {
   }
 
   const bottomIdx = positions.length / 3;
-  positions.push((rand() - 0.5) * 0.12, -2.55 - rand() * 0.25, (rand() - 0.5) * 0.12);
+  positions.push(botTipX, botTipY, botTipZ);
   uvs.push(0.5, 0.5);
   heightAttr.push(-2.6);
 
@@ -143,6 +159,26 @@ function buildFloatingMountainGeometry(seed, detail = 'high') {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return { geo, surfaceSpots, peakY: topCenterY };
+}
+
+// 与登岛着色器完全同源的三段海拔分层顶点色（岩底 → 山腰 → 峰顶 + AO），保证星海预览与实际进入颜色一致
+function applyMountainSeasonColors(geo, season) {
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const cRock = new THREE.Color(season.rockHex);
+  const cMid = new THREE.Color(season.midHex);
+  const cTop = new THREE.Color(season.topHex);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i);
+    tmp.copy(cRock).lerp(cMid, smoothstep(-0.6, 0.25, h));
+    tmp.lerp(cTop, smoothstep(0.2, 1.15, h));
+    const ao = smoothstep(-2.7, 0.4, h) * 0.45 + 0.55;
+    colors[i * 3] = tmp.r * ao;
+    colors[i * 3 + 1] = tmp.g * ao;
+    colors[i * 3 + 2] = tmp.b * ao;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
 // 6 大深空双层星云（大幅拓宽宇宙间距，浮山星云居于原点，半径 115 容纳疏朗星海）
@@ -518,34 +554,38 @@ export class ThreeWebGLRenderer {
       });
     }
 
-    const starColors = [0x7bc994, 0x3da87e, 0xd98a4e, 0xe2eefc];
-
-    list.forEach((p, idx) => {
+    list.forEach((p) => {
       const nodeGroup = new THREE.Group();
       nodeGroup.position.set(p.x, p.y, p.z);
 
-      const baseColor = p.isHome ? 0xf6d58e : (p.exiled ? 0xfbbf24 : starColors[idx % starColors.length]);
+      const planetDay = p.isHome
+        ? this.state.day
+        : ((Math.abs(Number(p.seed) || 1) % 28) + 1);
+      const planetSeason = getSeasonProfile(planetDay);
+      const spriteColor = p.isHome ? 0xf6d58e : planetSeason.topHex;
 
       let miniMesh = null;
       if (!p.isHome) {
         const { geo } = buildFloatingMountainGeometry(p.seed, 'low');
+        applyMountainSeasonColors(geo, planetSeason);
         const mMat = new THREE.MeshStandardMaterial({
-          color: baseColor,
-          roughness: 0.76,
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.78,
           metalness: 0.08,
           flatShading: true,
           transparent: true,
           opacity: 0
         });
         miniMesh = new THREE.Mesh(geo, mMat);
-        miniMesh.scale.setScalar(0.68);
+        miniMesh.scale.setScalar(0.72);
         miniMesh.userData = { galaxyPlanet: p };
         nodeGroup.add(miniMesh);
       }
 
       const spriteMat = new THREE.SpriteMaterial({
         map: this.particleTex,
-        color: baseColor,
+        color: spriteColor,
         transparent: true,
         opacity: 0.0,
         depthWrite: false,

@@ -89,8 +89,10 @@ const state = {
   scaleLog: 0.0,
   targetScaleLog: 0.0,
   panX: 0,
+  panY: 0,
   panZ: 0,
   targetPanX: 0,
+  targetPanY: 0,
   targetPanZ: 0,
   focusedGalaxyPlanet: null,
   time: 0
@@ -154,8 +156,11 @@ function closeModal() { document.getElementById('modalMask').classList.remove('o
 document.getElementById('modalMask').addEventListener('click', (e) => { if (e.target.id === 'modalMask') closeModal(); });
 
 function updateSeasonUI() {
-  const s = getSeasonProfile(state.day);
-  const d = Math.floor(state.day);
+  const effectiveDay = (state.expeditionTarget || state.gazingTarget)
+    ? ((Math.abs(Number(state.currentSeed) || 1) % 28) + 1)
+    : state.day;
+  const s = getSeasonProfile(effectiveDay);
+  const d = Math.floor(effectiveDay);
   const wLabel = getLocalizedWeatherLabel(s);
   const tLabel = state.timeOfDayOverride === 'auto' ? '' : ` · ${t(`daytime_${state.timeOfDayOverride}`)}`;
   document.getElementById('seasonLabel').textContent = t('seasonHud', {
@@ -275,15 +280,27 @@ async function onRelicTap(relic) {
   document.getElementById('closeModalBtn').onclick = closeModal;
 }
 
+let pendingWarpTimer = 0;
+
+function cancelPendingWarp() {
+  if (pendingWarpTimer) {
+    clearTimeout(pendingWarpTimer);
+    pendingWarpTimer = 0;
+  }
+}
+
 function returnToHomeMountain(withToastKey = 'toastWarpBack') {
+  cancelPendingWarp();
   state.expeditionTarget = null;
   state.gazingTarget = null;
   hidePlanetLockDock();
   if (hudBottomEl) hudBottomEl.style.display = 'flex';
   state.currentSeed = homeSeed;
   state.panX = 0;
+  state.panY = 0;
   state.panZ = 0;
   state.targetPanX = 0;
+  state.targetPanY = 0;
   state.targetPanZ = 0;
   state.scaleLog = 0.0;
   state.targetScaleLog = 0.0;
@@ -293,6 +310,7 @@ function returnToHomeMountain(withToastKey = 'toastWarpBack') {
   document.getElementById('expeditionBadge').style.display = 'none';
   document.getElementById('gazingBadge').style.display = 'none';
   refreshIdentityUI();
+  updateSeasonUI();
   refreshScaleLabelUI();
   renderer?.rebuildForSeed(homeSeed, []);
   renderer?.triggerEntryGlide();
@@ -301,18 +319,19 @@ function returnToHomeMountain(withToastKey = 'toastWarpBack') {
   if (withToastKey) showToast(t(withToastKey));
 }
 
-function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
+function landOnPlanet(planet, targetScale = 0.0) {
   if (!planet) return;
   const targetSeed = Number(planet.seed || 0);
   if (!targetSeed) return;
-  audio.playWarpWhoosh();
   state.wormholeFlash = 1.0;
   hidePlanetLockDock();
   if (hudBottomEl) hudBottomEl.style.display = 'flex';
   const clampedScale = Math.max(-0.35, Math.min(1.45, targetScale));
   state.panX = 0;
+  state.panY = 0;
   state.panZ = 0;
   state.targetPanX = 0;
+  state.targetPanY = 0;
   state.targetPanZ = 0;
   state.scaleLog = clampedScale;
   state.targetScaleLog = clampedScale;
@@ -327,6 +346,7 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
     document.getElementById('expeditionBadge').style.display = 'none';
     document.getElementById('gazingBadge').style.display = 'none';
     refreshIdentityUI();
+    updateSeasonUI();
     renderer?.rebuildForSeed(homeSeed, []);
     renderer?.triggerEntryGlide();
     syncPlacedRelicsToMountain();
@@ -340,6 +360,7 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
     document.getElementById('targetPlanetLabel').textContent = planet.planetId;
     document.getElementById('expeditionBadge').style.display = 'block';
     refreshIdentityUI();
+    updateSeasonUI();
     const relicsToShow = (planet.relics && planet.relics.length)
       ? planet.relics
       : [{ id: `relic_fallback_${targetSeed}`, kind: 'amber_bottle', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。' }];
@@ -356,12 +377,39 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
     document.getElementById('gazingPlanetLabel').textContent = planet.planetId;
     document.getElementById('gazingBadge').style.display = 'block';
     refreshIdentityUI();
+    updateSeasonUI();
     renderer?.rebuildForSeed(targetSeed, []);
     renderer?.triggerEntryGlide();
     syncPlacedRelicsToMountain();
     loadVisitorStonesFor(targetSeed);
     showToast(t('toastViewTraveler', { id: planet.planetId }));
   }
+}
+
+function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
+  if (!planet) return;
+  const targetSeed = Number(planet.seed || 0);
+  if (!targetSeed) return;
+  cancelPendingWarp();
+  audio.playWarpWhoosh();
+  hidePlanetLockDock();
+  if (hudBottomEl) hudBottomEl.style.display = 'flex';
+
+  // 若正处于星海视图且目标星球有 3D 坐标，先沿星轨飞向该星球并开启虫洞，再穿越落地到对应浮山
+  if (state.scaleLog < -0.75 && Number.isFinite(planet.x) && Number.isFinite(planet.z)) {
+    state.targetPanX = planet.x;
+    state.targetPanY = planet.y || 0;
+    state.targetPanZ = planet.z;
+    state.targetScaleLog = -0.45;
+    state.wormholeFlash = 0.92;
+    pendingWarpTimer = setTimeout(() => {
+      pendingWarpTimer = 0;
+      landOnPlanet(planet, targetScale);
+    }, 420);
+    return;
+  }
+
+  landOnPlanet(planet, targetScale);
 }
 
 const planetLockDockEl = document.getElementById('planetLockDock');
@@ -409,6 +457,7 @@ function onGalaxyPlanetTap(planet, isDouble) {
   const alreadyFocused = state.focusedGalaxyPlanet && Number(state.focusedGalaxyPlanet.seed) === Number(planet.seed);
   state.focusedGalaxyPlanet = planet;
   state.targetPanX = planet.x;
+  state.targetPanY = planet.y || 0;
   state.targetPanZ = planet.z;
   audio.playChime(planet.exiled ? 587 : 440);
 
@@ -734,10 +783,13 @@ function setScaleLog(nextSl) {
   const clamped = Math.max(-5.85, Math.min(1.45, nextSl));
   state.targetScaleLog = clamped;
 
-  // 1) 锁定了某颗星球后向前推近（越过 -0.95）：直接跃迁进入该锁定星球
-  if (prevSl <= -0.95 && clamped > -0.95 && state.focusedGalaxyPlanet) {
-    enterPlanetFromGalaxy(state.focusedGalaxyPlanet, Math.max(0.0, clamped));
-    return;
+  // 1) 从星海层向前推近（越过 -0.95）：优先进入已锁定星球或准星下最近的星球
+  if (prevSl <= -0.95 && clamped > -0.95 && !pendingWarpTimer) {
+    const candidate = state.focusedGalaxyPlanet || findNearestGalaxyPlanet(state.targetPanX, state.targetPanZ, 16);
+    if (candidate && Number(candidate.seed) !== Number(state.currentSeed)) {
+      landOnPlanet(candidate, Math.max(0.0, clamped));
+      return;
+    }
   }
 
   // 2) 正在远征/遥望其他星球时向外拉远回到星海：将星海视角定位于该星球坐标
@@ -746,8 +798,10 @@ function setScaleLog(nextSl) {
     const node = galaxyPlanetsCache.find((p) => Number(p.seed) === Number(curPlanet.seed));
     if (node) {
       state.panX = node.x || 0;
+      state.panY = node.y || 0;
       state.panZ = node.z || 0;
       state.targetPanX = node.x || 0;
+      state.targetPanY = node.y || 0;
       state.targetPanZ = node.z || 0;
     }
   }
@@ -820,12 +874,15 @@ setInterval(() => {
     if (state.day < 1) state.day += 28;
     if (labelFrame % 16 === 0) updateSeasonUI();
   }
-  if (state.scaleLog >= -1.05 && !state.focusedGalaxyPlanet) {
+  if (state.scaleLog >= -1.05 && !state.focusedGalaxyPlanet && !pendingWarpTimer) {
     state.targetPanX *= 0.88;
+    state.targetPanY *= 0.88;
     state.targetPanZ *= 0.88;
   }
-  state.panX += (state.targetPanX - state.panX) * 0.12;
-  state.panZ += (state.targetPanZ - state.panZ) * 0.12;
+  const panLerp = pendingWarpTimer ? 0.24 : 0.14;
+  state.panX += (state.targetPanX - state.panX) * panLerp;
+  state.panY += (state.targetPanY - state.panY) * panLerp;
+  state.panZ += (state.targetPanZ - state.panZ) * panLerp;
 
   if (state.targetYaw !== null) {
     state.yaw += (state.targetYaw - state.yaw) * 0.1;

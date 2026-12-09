@@ -175,6 +175,9 @@ export class ThreeWebGLRenderer {
 
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    }, false);
 
     this.particleTex = createSoftParticleTexture();
     this.cloudTex = createNebulaCloudTexture();
@@ -404,7 +407,15 @@ export class ThreeWebGLRenderer {
   // 构建疏朗、零重叠的「浮山星海总图」（最小星间距 18，母星周围 26 单位静谧留白）
   setGalaxyPlanets(planets = [], homeSeed, homePlanetId) {
     while (this.galaxyGroup.children.length > 0) {
-      this.galaxyGroup.remove(this.galaxyGroup.children[0]);
+      const child = this.galaxyGroup.children[0];
+      child.traverse?.((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      this.galaxyGroup.remove(child);
     }
     this.galaxyNodes = [];
 
@@ -517,7 +528,7 @@ export class ThreeWebGLRenderer {
 
       let miniMesh = null;
       if (!p.isHome) {
-        const { geo } = buildFloatingMountainGeometry(p.seed, 'high');
+        const { geo } = buildFloatingMountainGeometry(p.seed, 'low');
         const mMat = new THREE.MeshStandardMaterial({
           color: baseColor,
           roughness: 0.76,
@@ -527,7 +538,7 @@ export class ThreeWebGLRenderer {
           opacity: 0
         });
         miniMesh = new THREE.Mesh(geo, mMat);
-        miniMesh.scale.setScalar(0.72);
+        miniMesh.scale.setScalar(0.68);
         miniMesh.userData = { galaxyPlanet: p };
         nodeGroup.add(miniMesh);
       }
@@ -1698,8 +1709,11 @@ export class ThreeWebGLRenderer {
   _renderFrame() {
     const s = this.state;
     const dir = s.reverseEntropy ? -1 : 1;
-    const seasonA = getSeasonProfile(s.day);
-    const seasonB = getOppositeSeasonProfile(s.day);
+    const effectiveDay = (s.expeditionTarget || s.gazingTarget)
+      ? ((Math.abs(Number(s.currentSeed) || 1) % 28) + 1)
+      : s.day;
+    const seasonA = getSeasonProfile(effectiveDay);
+    const seasonB = getOppositeSeasonProfile(effectiveDay);
     const effectiveWeather = s.weatherOverride === 'auto' ? seasonA.defaultWeather : s.weatherOverride;
     const tod = getTimeOfDayPalette(s.timeOfDayOverride, seasonA);
 
@@ -1793,8 +1807,8 @@ export class ThreeWebGLRenderer {
     const panBlend = smoothstep(-0.65, -1.35, sl);
     const lookX = s.panX * panBlend;
     const lookZ = s.panZ * panBlend;
-    // 推入「峰顶微境」时视线柔和抬升至峰顶，观松柏与蒲公英而不穿模
-    const lookY = (-0.25 * (1 - microVis) + this.peakY * 0.62 * microVis) * mountainVis;
+    // 推入「峰顶微境」时视线柔和抬升至峰顶，星海锁定目标时精准对准目标星球高度 panY
+    const lookY = (s.panY || 0) * panBlend + (-0.25 * (1 - microVis) + this.peakY * 0.62 * microVis) * mountainVis;
 
     this.camera.position.set(
       lookX + Math.sin(s.yaw) * Math.cos(pitchClamped) * dist,

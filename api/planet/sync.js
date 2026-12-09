@@ -16,7 +16,7 @@ export default async function handler(req, res) {
 
     planet.lastSeenAt = Date.now();
     planet.exiled = false;
-    const snapshot = cleanText(req.body?.encryptedSnapshot, 8000);
+    const snapshot = cleanText(req.body?.encryptedSnapshot, 64000);
     if (snapshot) planet.encryptedSnapshot = snapshot;
 
     await Promise.all([

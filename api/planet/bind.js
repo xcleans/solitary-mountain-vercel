@@ -7,7 +7,7 @@ export default async function handler(req, res) {
 
     const ownerHash = cleanText(req.body?.ownerHash, 128).toLowerCase();
     if (!/^[a-f0-9]{32,128}$/.test(ownerHash)) return res.status(400).json({ ok: false, error: 'Invalid ownerHash' });
-    const snapshot = cleanText(req.body?.encryptedSnapshot, 8000);
+    const snapshot = cleanText(req.body?.encryptedSnapshot, 64000);
 
     const now = Date.now();
     const existingId = await redis.get(KEYS.owner(ownerHash));

@@ -50,6 +50,7 @@ export const KEYS = {
   owner: (hash) => `fushan:owner:${hash}`,
   planetsIndex: 'fushan:planets:index',
   exiledIndex: 'fushan:exiled:index',
+  emptyExiledIndex: 'fushan:exiled:empty',
   activeIndex: 'fushan:active:index',
   robotIndex: 'fushan:robots:index',
   lanterns: 'fushan:lanterns',
@@ -138,10 +139,14 @@ export async function recordVisit(seed, fromPlanetId, clientId = '') {
   const from = cleanId(fromPlanetId);
   if (!seedKey || !from) return [];
   const at = Date.now();
-  await redis.lpush(KEYS.visitors(seedKey), { fromPlanetId: from, at });
-  await redis.ltrim(KEYS.visitors(seedKey), 0, 6);
+  const key = KEYS.visitors(seedKey);
+  const existing = (await redis.lrange(key, 0, 14)) || [];
+  const deduped = existing.filter((item) => item && item.fromPlanetId && item.fromPlanetId !== from);
+  const next = [{ fromPlanetId: from, at }, ...deduped].slice(0, 7);
+  await redis.del(key);
+  if (next.length) await redis.rpush(key, ...next);
   await publishLive({ type: 'visit', fromPlanetId: from, seed: seedKey, clientId: cleanId(clientId, 24) });
-  return (await redis.lrange(KEYS.visitors(seedKey), 0, 6)) || [];
+  return next;
 }
 
 export async function pushPulse(seed, pulse) {

@@ -30,7 +30,13 @@ export default async function handler(req, res) {
 
       relic.claimed = true;
       relic.claimedAt = Date.now();
-      await redis.set(KEYS.planet(targetPlanetId), planet);
+      const remaining = (planet.relics || []).filter((r) => !r.claimed).length;
+      const updates = [redis.set(KEYS.planet(targetPlanetId), planet)];
+      if (remaining === 0) {
+        updates.push(redis.srem(KEYS.exiledIndex, targetPlanetId));
+        updates.push(redis.sadd(KEYS.emptyExiledIndex, targetPlanetId));
+      }
+      await Promise.all(updates);
       if (fromPlanetId && planet.seed) await recordVisit(planet.seed, fromPlanetId);
 
       return res.status(200).json({

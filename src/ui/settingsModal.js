@@ -1,11 +1,12 @@
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, setLang, SUPPORTED_LANGS, t } from '../i18n/index.js';
-import { encodeSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
+import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
 
 export function createSettingsUI(deps) {
   const {
     state,
+    archive,
     api,
     audio,
     escapeHtml,
@@ -63,11 +64,12 @@ export function createSettingsUI(deps) {
     document.getElementById('bindCloudBtn').onclick = async () => {
       try {
         const ownerHash = await sha256Hex(recoveryKey);
+        const encryptedSnapshot = await buildEncryptedSnapshot(state, archive, recoveryKey);
         const res = await api.bindPlanet({
           ownerHash,
           planetId,
           seed: homeSeed,
-          encryptedSnapshot: encodeSnapshot({ day: state.day })
+          encryptedSnapshot
         });
         showToast(res.mock ? t('toastKeyBoundMock') : t('toastKeyBoundLive'));
         closeModal();

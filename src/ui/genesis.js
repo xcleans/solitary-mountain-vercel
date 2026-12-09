@@ -20,11 +20,93 @@ export function makePlanetId(seed) {
   return `FS-26·${hex}·${SUFFIXES[seed % SUFFIXES.length]}`;
 }
 
-export function encodeSnapshot(data) {
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function bytesToBase64(bytes) {
   let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function encodeSnapshot(data) {
+  return bytesToBase64(new TextEncoder().encode(JSON.stringify(data)));
+}
+
+async function deriveAesKey(recoveryKey, salt) {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(recoveryKey || '')),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+export async function encryptSnapshot(data, recoveryKey) {
+  const plainBytes = new TextEncoder().encode(JSON.stringify(data));
+  if (!crypto?.subtle || !recoveryKey) return encodeSnapshot(data);
+  const salt = crypto.getRandomValues(new Uint8Array(12));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aesKey = await deriveAesKey(recoveryKey, salt);
+  const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plainBytes);
+  return `v2:${bytesToHex(salt)}.${bytesToHex(iv)}.${bytesToBase64(new Uint8Array(cipherBuf))}`;
+}
+
+export async function decryptSnapshot(payload, recoveryKey) {
+  if (!payload || typeof payload !== 'string') return null;
+  try {
+    if (payload.startsWith('v2:')) {
+      const [saltHex, ivHex, cipherB64] = payload.slice(3).split('.');
+      if (!saltHex || !ivHex || !cipherB64 || !crypto?.subtle || !recoveryKey) return null;
+      const aesKey = await deriveAesKey(recoveryKey, hexToBytes(saltHex));
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: hexToBytes(ivHex) },
+        aesKey,
+        base64ToBytes(cipherB64)
+      );
+      return JSON.parse(new TextDecoder().decode(plainBuf));
+    }
+    return JSON.parse(new TextDecoder().decode(base64ToBytes(payload)));
+  } catch {
+    return null;
+  }
+}
+
+export async function buildEncryptedSnapshot(state, archive, recoveryKey) {
+  const payload = {
+    v: 2,
+    day: Number(Number(state.day || 4).toFixed(2)),
+    weatherOverride: state.weatherOverride || 'auto',
+    timeOfDayOverride: state.timeOfDayOverride || 'auto',
+    archive: {
+      relics: Array.isArray(archive?.relics) ? archive.relics.slice(0, 60) : [],
+      lanterns: Array.isArray(archive?.lanterns) ? archive.lanterns.slice(0, 60) : [],
+      oracles: Array.isArray(archive?.oracles) ? archive.oracles.slice(0, 60) : []
+    }
+  };
+  return encryptSnapshot(payload, recoveryKey);
 }
 
 export function getOrCreateRecoveryKey() {
@@ -42,6 +124,8 @@ export function getOrCreateRecoveryKey() {
 export function initGenesisUI(deps) {
   const {
     state,
+    archive,
+    saveArchive,
     api,
     audio,
     clientId,
@@ -51,6 +135,7 @@ export function initGenesisUI(deps) {
     getIsOnboarded,
     saveIdentity,
     refreshIdentityUI,
+    updateSeasonUI,
     syncPlacedRelicsToMountain,
     loadVisitorStonesFor,
     refreshGalaxyOverview,
@@ -116,11 +201,12 @@ export function initGenesisUI(deps) {
     try {
       const key = getOrCreateRecoveryKey();
       const ownerHash = await sha256Hex(key);
+      const encryptedSnapshot = await buildEncryptedSnapshot(state, archive, key);
       await api.bindPlanet({
         ownerHash,
         planetId: getPlanetId(),
         seed: getHomeSeed(),
-        encryptedSnapshot: encodeSnapshot({ day: state.day })
+        encryptedSnapshot
       });
     } catch {
       // 离线或未配置后端时静默跳过，保留本地星匙
@@ -159,6 +245,29 @@ export function initGenesisUI(deps) {
         const seed = Number(res.seed || getHomeSeed());
         localStorage.setItem('fushan_recovery_key', inputKey);
         saveIdentity(seed, res.planetId);
+
+        const snap = await decryptSnapshot(res.encryptedSnapshot, inputKey);
+        if (snap && typeof snap === 'object') {
+          if (Number.isFinite(Number(snap.day))) {
+            state.day = Math.max(1, Math.min(28, Number(snap.day)));
+            localStorage.setItem('fushan_day', String(state.day));
+          }
+          if (typeof snap.weatherOverride === 'string') {
+            state.weatherOverride = snap.weatherOverride;
+            localStorage.setItem('fushan_weather', state.weatherOverride);
+          }
+          if (typeof snap.timeOfDayOverride === 'string') {
+            state.timeOfDayOverride = snap.timeOfDayOverride;
+            localStorage.setItem('fushan_daytime', state.timeOfDayOverride);
+          }
+          if (snap.archive && archive) {
+            if (Array.isArray(snap.archive.relics)) archive.relics = snap.archive.relics.slice(0, 60);
+            if (Array.isArray(snap.archive.lanterns)) archive.lanterns = snap.archive.lanterns.slice(0, 60);
+            if (Array.isArray(snap.archive.oracles)) archive.oracles = snap.archive.oracles.slice(0, 60);
+            saveArchive?.(false);
+          }
+        }
+
         state.currentSeed = seed;
         state.expeditionTarget = null;
         state.gazingTarget = null;
@@ -168,6 +277,7 @@ export function initGenesisUI(deps) {
         document.getElementById('gazingBadge').style.display = 'none';
         document.getElementById('visitorBadge').style.display = 'none';
         refreshIdentityUI();
+        updateSeasonUI?.();
         genesisOverlay.classList.add('hidden');
         getRenderer()?.rebuildForSeed(seed, []);
         syncPlacedRelicsToMountain();

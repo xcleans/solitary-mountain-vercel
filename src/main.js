@@ -13,7 +13,7 @@ import {
   exportOracleSignCard as exportOracleSignCardImg,
   exportSpecimenCard as exportSpecimenCardImg
 } from './ui/cardExport.js';
-import { encodeSnapshot, initGenesisUI } from './ui/genesis.js';
+import { buildEncryptedSnapshot, getOrCreateRecoveryKey, initGenesisUI } from './ui/genesis.js';
 import { createRitualsUI } from './ui/rituals.js';
 import { createSettingsUI } from './ui/settingsModal.js';
 
@@ -87,8 +87,23 @@ const state = {
   time: 0
 };
 
-function saveArchive() {
+let cloudSyncTimer = 0;
+function scheduleCloudSync() {
+  if (!api.sessionToken || state.memoryRewindTarget !== null) return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(async () => {
+    try {
+      const snap = await buildEncryptedSnapshot(state, archive, getOrCreateRecoveryKey());
+      await api.syncPlanet(snap);
+    } catch {
+      // 离线静默跳过
+    }
+  }, 2500);
+}
+
+function saveArchive(syncCloud = true) {
   localStorage.setItem('fushan_archive', JSON.stringify(archive));
+  if (syncCloud) scheduleCloudSync();
 }
 
 function getMomentSnapshot() {
@@ -209,6 +224,9 @@ function updateSeasonUI() {
   });
   localStorage.setItem('fushan_day', String(state.day));
   audio.updateWeather(state.weatherOverride === 'auto' ? s.defaultWeather : state.weatherOverride);
+  if (!state.expeditionTarget && !state.gazingTarget && state.memoryRewindTarget === null) {
+    scheduleCloudSync();
+  }
 }
 updateSeasonUI();
 
@@ -365,6 +383,8 @@ const galaxyNav = createGalaxyNav({
 
 genesisUI = initGenesisUI({
   state,
+  archive,
+  saveArchive,
   api,
   audio,
   clientId,
@@ -374,6 +394,7 @@ genesisUI = initGenesisUI({
   getIsOnboarded: () => isOnboarded,
   saveIdentity,
   refreshIdentityUI,
+  updateSeasonUI,
   syncPlacedRelicsToMountain,
   loadVisitorStonesFor,
   refreshGalaxyOverview: galaxyNav.refreshGalaxyOverview,
@@ -460,6 +481,7 @@ const archiveUI = createArchiveUI({
 
 const settingsUI = createSettingsUI({
   state,
+  archive,
   api,
   audio,
   escapeHtml,
@@ -540,7 +562,9 @@ refreshLangButtons();
   const health = await refreshHealthStatus();
   if (health.live) {
     if (api.sessionToken) {
-      api.syncPlanet(encodeSnapshot({ day: state.day })).catch(() => {});
+      buildEncryptedSnapshot(state, archive, getOrCreateRecoveryKey())
+        .then((snap) => api.syncPlanet(snap))
+        .catch(() => {});
     } else if (isOnboarded) {
       genesisUI.autoEnsureCloudBind();
     }

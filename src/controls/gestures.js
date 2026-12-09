@@ -220,7 +220,7 @@ export function createGestureController(deps) {
   container.addEventListener('pointercancel', endPointer);
 
   window.addEventListener('wheel', (e) => {
-    if (document.getElementById('modalMask').classList.contains('open') || isGenesisOpen()) return;
+    if (document.getElementById('modalMask').classList.contains('open') || isGenesisOpen() || e.target?.closest?.('#starDrawer')) return;
     e.preventDefault();
     const delta = e.ctrlKey ? -e.deltaY * 0.009 : -Math.sign(e.deltaY) * 0.11;
     setScaleLog(state.targetScaleLog + delta);

@@ -271,11 +271,15 @@ const unlockAudioOnce = () => {
 };
 window.addEventListener('pointerdown', unlockAudioOnce);
 
+const SOUND_ON_SVG = `<svg class="sat-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h4l5-4.5v14l-5-4.5H5z"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/><path d="M19.8 6a8.5 8.5 0 0 1 0 12"/></svg>`;
+const SOUND_OFF_SVG = `<svg class="sat-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h4l5-4.5v14l-5-4.5H5z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>`;
+
 function refreshMuteBtn() {
   const btn = document.getElementById('muteBtn');
-  btn.textContent = audio.muted ? '🔇' : '🔊';
+  btn.innerHTML = audio.muted ? SOUND_OFF_SVG : SOUND_ON_SVG;
   btn.title = audio.muted ? t('soundMuted') : t('soundOn');
   btn.classList.toggle('active', !audio.muted);
+  btn.classList.toggle('muted', audio.muted);
 }
 refreshMuteBtn();
 document.getElementById('muteBtn').onclick = () => {
@@ -298,14 +302,16 @@ function toggleReverseEntropy() {
 // 沉浸自动弱化：静止 3.2s 后柔和隐退入口，任意交互瞬间唤醒
 let hudIdleTimer = 0;
 let genesisUI = null;
+let settingsUI = null;
 
 function isAnyOverlayOpen() {
   const modalOpen = document.getElementById('modalMask').classList.contains('open');
+  const drawerOpen = Boolean(settingsUI?.isDrawerOpen());
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
   const lockOpen = hudBottomEl?.dataset.mode === 'lock';
   const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner']
     .some((id) => document.getElementById(id)?.style.display !== 'none');
-  return modalOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
+  return modalOpen || drawerOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
 }
 
 function wakeHud() {
@@ -409,7 +415,10 @@ genesisUI = initGenesisUI({
   loadVisitorStonesFor,
   refreshGalaxyOverview: galaxyNav.refreshGalaxyOverview,
   syncDockMode: galaxyNav.syncDockMode,
-  closeModal,
+  closeModal: () => {
+    closeModal();
+    settingsUI?.closeDrawer();
+  },
   showToast
 });
 
@@ -482,7 +491,7 @@ const archiveUI = createArchiveUI({
   syncPlacedRelicsToMountain,
   setScaleLog: galaxyNav.setScaleLog,
   closeModal,
-  openModal,
+  closeDrawer: () => settingsUI?.closeDrawer(),
   closeAllInlineDocks: () => ritualsUI?.closeAllInlineDocks(),
   exportLanternCard,
   exportOracleSignCard,
@@ -490,7 +499,7 @@ const archiveUI = createArchiveUI({
   wakeHud
 });
 
-const settingsUI = createSettingsUI({
+settingsUI = createSettingsUI({
   state,
   archive,
   api,
@@ -505,10 +514,8 @@ const settingsUI = createSettingsUI({
   refreshMuteBtn,
   refreshGalaxyOverview: galaxyNav.refreshGalaxyOverview,
   refreshHealthStatus,
-  openModal,
-  closeModal,
   showToast,
-  openArchiveModal: archiveUI.openArchiveModal,
+  renderArchiveInto: archiveUI.renderArchiveInto,
   toggleFoldRift,
   toggleReverseEntropy,
   exportSpecimenCard,
@@ -554,15 +561,7 @@ onLangChange(() => {
   ritualsUI.updateInlineHoldLabel();
   const relicNameEl = document.getElementById('relicNameLive');
   if (relicNameEl && lastClaimedRelic) relicNameEl.textContent = getLocalizedRelicName(lastClaimedRelic, getLang());
-  if (document.getElementById('modalMask').classList.contains('open')) {
-    if (document.querySelector('[data-tab]')) {
-      const activeBtn = document.querySelector('[data-tab].active');
-      archiveUI.openArchiveModal(activeBtn ? activeBtn.dataset.tab : 'relics');
-    } else if (document.querySelector('[data-subtab]')) {
-      const activeSub = document.querySelector('[data-subtab].active');
-      settingsUI.openSettingsModal(activeSub ? activeSub.dataset.subtab : 'atmosphere');
-    }
-  }
+  settingsUI.refreshDrawerIfOpen();
 });
 refreshLangButtons();
 

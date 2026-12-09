@@ -151,31 +151,40 @@ html, body {
 }
 .star-plaque {
   pointer-events: auto;
-  border-radius: 999px;
-  padding: 6px 12px;
-  background: rgba(8, 13, 24, 0.24);
-  border-color: rgba(255, 255, 255, 0.07);
+  position: relative;
+  padding: 2px 6px 2px 12px;
+  background: transparent;
+  border: none;
+  border-left: 1.5px solid var(--ley-glow);
   font-size: 12px;
-  line-height: 1.42;
+  line-height: 1.48;
   max-width: calc(100vw - 84px);
   min-width: 0;
+  cursor: pointer;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.78);
+  transition: border-color 0.4s ease, opacity 0.3s ease;
+}
+.star-plaque:hover {
+  border-left-color: var(--ley-stroke);
 }
 .star-plaque .row {
   display: flex; align-items: center; gap: 7px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .portal-link {
-  color: var(--muted);
+  color: rgba(238, 243, 251, 0.36);
   text-decoration: none;
-  font-size: 11px;
+  font-size: 10.5px;
+  letter-spacing: 0.4px;
+  margin-left: 2px;
   flex-shrink: 0;
-  transition: color 0.2s ease;
+  transition: color 0.25s ease;
 }
 .portal-link:hover {
-  color: var(--gold);
+  color: var(--ley-stroke);
 }
 .star-dot {
-  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
   background: var(--ley-stroke);
   box-shadow: 0 0 8px var(--ley-stroke);
   transition: background 0.5s ease, box-shadow 0.5s ease;
@@ -185,52 +194,54 @@ body.on-exiled .star-dot {
   box-shadow: 0 0 10px rgba(251, 191, 36, 0.78);
 }
 .star-plaque strong {
-  color: var(--gold); font-weight: 600; letter-spacing: 0.4px;
+  color: var(--ley-stroke); font-weight: 600; letter-spacing: 0.5px;
   overflow: hidden; text-overflow: ellipsis;
+  transition: color 0.5s ease;
 }
 .star-plaque .sub {
-  color: var(--muted); font-size: 11px; margin-top: 2px;
+  color: rgba(238, 243, 251, 0.62); font-size: 11px; margin-top: 1px;
+  letter-spacing: 0.3px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* 右上角星环罗盘（平时 42px 微光星轨球，轻触沿弧线扇形展开 3 颗卫星入口） */
+/* 右上角星环罗盘（与底部纯光星轨同源：无重框，线性微光 SVG + 地脉色联动） */
 .orbit-compass {
   position: relative;
-  width: 42px; height: 42px;
+  width: 40px; height: 40px;
   flex-shrink: 0;
   pointer-events: auto;
 }
 .orbit-core {
   position: relative;
-  width: 42px; height: 42px;
+  width: 40px; height: 40px;
   border-radius: 50%;
   padding: 0;
   display: flex; align-items: center; justify-content: center;
-  color: var(--gold);
+  color: var(--ley-stroke);
   cursor: pointer;
   z-index: 3;
-  background: rgba(8, 13, 24, 0.24);
-  border-color: rgba(246, 213, 142, 0.22);
-  box-shadow: 0 0 14px rgba(246, 213, 142, 0.08);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s, box-shadow 0.25s;
+  background: radial-gradient(circle, var(--ley-core) 0%, rgba(8, 13, 24, 0.22) 72%);
+  border: 1px solid var(--ley-glow);
+  box-shadow: 0 0 16px var(--ley-glow);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s, box-shadow 0.3s, color 0.5s;
 }
 .orbit-core:hover {
-  border-color: rgba(246, 213, 142, 0.65);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5), 0 0 18px rgba(246, 213, 142, 0.3);
+  border-color: var(--ley-stroke);
+  box-shadow: 0 0 22px var(--ley-glow);
 }
 .orbit-ring {
   position: absolute; inset: 4px;
   border-radius: 50%;
-  border: 1px dashed rgba(123, 227, 246, 0.42);
+  border: 1px dashed var(--ley-glow);
   animation: orbitSpin 18s linear infinite;
   pointer-events: none;
 }
 .orbit-glyph {
-  font-size: 15px; line-height: 1;
+  font-size: 14px; line-height: 1;
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .orbit-compass.open .orbit-core {
-  border-color: var(--gold);
+  border-color: var(--ley-stroke);
   transform: scale(0.94);
 }
 .orbit-compass.open .orbit-glyph {
@@ -244,22 +255,39 @@ body.on-exiled .star-dot {
 .orbit-sat {
   position: absolute;
   top: 2px; left: 2px;
-  width: 38px; height: 38px;
+  width: 36px; height: 36px;
   border-radius: 50%;
   padding: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--ley-stroke);
+  background: rgba(8, 13, 24, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--ley-glow);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
   transform: translate(0, 0) scale(0.45);
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, border-color 0.2s;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, border-color 0.2s, box-shadow 0.2s;
   z-index: 2;
 }
 .orbit-sat:hover {
-  border-color: rgba(246, 213, 142, 0.72);
+  border-color: var(--ley-stroke);
+  box-shadow: 0 0 14px var(--ley-glow);
+}
+.sat-svg {
+  width: 15px;
+  height: 15px;
+  stroke: var(--ley-stroke);
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.orbit-sat.muted .sat-svg {
+  opacity: 0.48;
 }
 .orbit-compass.open .orbit-sat {
   opacity: 1;
@@ -542,6 +570,178 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
   width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 16px;
 }
 .zoom-pill button:hover { background: rgba(255,255,255,0.1); }
+
+/* 右侧半透星幕抽屉（无全屏黑罩，边调天象边实时观山） */
+.star-drawer {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: max(14px, env(safe-area-inset-right, 14px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: min(344px, calc(100vw - 28px));
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(11, 17, 30, 0.74) 0%, rgba(7, 11, 22, 0.86) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--ley-glow);
+  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  z-index: 28;
+  transform: translateX(calc(100% + 28px));
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, border-color 0.4s ease;
+}
+.star-drawer.open {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.star-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.star-drawer-tabs {
+  display: flex;
+  gap: 4px;
+}
+.drawer-tab {
+  background: none;
+  border: 1px solid transparent;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-family: inherit;
+  color: rgba(238, 243, 251, 0.56);
+  cursor: pointer;
+  letter-spacing: 0.4px;
+  transition: color 0.2s, background 0.2s, border-color 0.2s;
+}
+.drawer-tab:hover {
+  color: rgba(238, 243, 251, 0.9);
+}
+.drawer-tab.active {
+  color: var(--ley-stroke);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--ley-glow);
+  font-weight: 600;
+}
+.drawer-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: none;
+  color: rgba(238, 243, 251, 0.55);
+  cursor: pointer;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s, background 0.2s;
+}
+.drawer-close-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.star-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  font-size: 12px;
+  color: var(--text);
+  scrollbar-width: thin;
+}
+.star-drawer-body .section-title {
+  font-size: 11px;
+  color: rgba(238, 243, 251, 0.52);
+  font-weight: 500;
+  margin: 14px 0 6px;
+  letter-spacing: 0.6px;
+}
+.star-drawer-body .section-title:first-child {
+  margin-top: 0;
+}
+.star-drawer-body .card-box {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 6px 0 10px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.star-drawer-body .pill-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.star-drawer-body .tab-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.star-drawer-body .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.star-drawer-body input[type="range"] {
+  width: 100%;
+  accent-color: var(--ley-stroke);
+  cursor: pointer;
+  margin: 6px 0;
+}
+.star-drawer-body input[type="text"],
+.star-drawer-body input[type="number"] {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 8px 11px;
+  font-size: 12px;
+  outline: none;
+  margin: 6px 0;
+  font-family: inherit;
+}
+.star-drawer-body input[type="text"]:focus,
+.star-drawer-body input[type="number"]:focus {
+  border-color: var(--ley-stroke);
+}
+.star-drawer-body .btn.active {
+  border-color: var(--ley-stroke);
+  color: var(--ley-stroke);
+  box-shadow: 0 0 14px var(--ley-glow);
+}
+.star-drawer-body .muted {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+@media (max-width: 640px) {
+  .star-drawer {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: 56vh;
+    transform: translateY(calc(100% + 24px));
+  }
+  .star-drawer.open {
+    transform: translateY(0);
+  }
+}
 
 .modal-mask {
   position: fixed; inset: 0; background: rgba(4, 7, 14, 0.68);

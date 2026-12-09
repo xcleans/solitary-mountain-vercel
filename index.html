@@ -62,26 +62,31 @@
     </div>
   </div>
 
-  <!-- 顶部星环罗盘 HUD（防截断自适应 + 辐射展开卫星菜单） -->
+  <!-- 顶部极简星图铭文 + 右上角星环罗盘 -->
   <div class="hud-top hud-auto-fade">
-    <div class="star-plaque glass" id="starPlaque">
+    <div class="star-plaque" id="starPlaque">
       <div class="row">
-        <a class="portal-link" href="https://flowupx.io/" title="Flowupx">← Flowupx</a>
         <span class="star-dot"></span>
         <strong id="planetIdLabel">FS-26·8A4F·AURORA</strong>
         <span id="modeBadge" class="chip subtle" data-i18n="modeChecking" style="display:none">检测联机…</span>
+        <a class="portal-link" href="https://flowupx.io/" title="Flowupx">Flowupx ↗</a>
       </div>
       <div id="seasonLabel" class="sub">第 4 天 · 春 · 苏醒 · 落樱微风</div>
     </div>
 
     <div class="orbit-compass" id="orbitCompass">
-      <button class="orbit-core glass" id="orbitCoreBtn" type="button" aria-label="Menu" title="星环菜单">
+      <button class="orbit-core" id="orbitCoreBtn" type="button" aria-label="Menu" title="星环菜单">
         <span class="orbit-ring"></span>
         <span class="orbit-glyph">✦</span>
       </button>
-      <button class="orbit-sat glass" id="langBtn" data-slot="0" data-i18n-title="langTitle" title="切换界面与山灵语言">中</button>
-      <button class="orbit-sat glass" id="muteBtn" data-slot="1" data-i18n-title="muteTitle" title="开关山风环境声与音效">🔊</button>
-      <button class="orbit-sat glass" id="settingsBtn" data-slot="2" data-i18n-title="settingsTitle" title="星历、天气昼夜与系统设置">⚙️</button>
+      <button class="orbit-sat" id="langBtn" data-slot="0" data-i18n-title="langTitle" title="切换界面与山灵语言">中</button>
+      <button class="orbit-sat" id="muteBtn" data-slot="1" data-i18n-title="muteTitle" title="开关山风环境声与音效" aria-label="声音"></button>
+      <button class="orbit-sat" id="settingsBtn" data-slot="2" data-i18n-title="settingsTitle" title="天象、图鉴与灵魂星匙" aria-label="星幕抽屉">
+        <svg class="sat-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+        </svg>
+      </button>
     </div>
   </div>
 
@@ -289,6 +294,19 @@
   </div>
 
   
+  <!-- 右侧半透星幕抽屉（无全屏黑罩，边调天象边看 3D 浮山；移动端转为底部半屏抽屉） -->
+  <aside class="star-drawer" id="starDrawer" aria-hidden="true">
+    <div class="star-drawer-head">
+      <div class="star-drawer-tabs" id="drawerTabs">
+        <button class="drawer-tab active" data-drawer-tab="sky" type="button" data-i18n="drawerTabSky">天象</button>
+        <button class="drawer-tab" data-drawer-tab="archive" type="button" data-i18n="drawerTabArchive">图鉴</button>
+        <button class="drawer-tab" data-drawer-tab="key" type="button" data-i18n="drawerTabKey">星匙</button>
+      </div>
+      <button class="drawer-close-btn" id="drawerCloseBtn" type="button" aria-label="关闭">✕</button>
+    </div>
+    <div class="star-drawer-body" id="drawerBody"></div>
+  </aside>
+
   <div class="toast" id="toast"></div>
   <div class="modal-mask" id="modalMask"><div class="modal" id="modalBody"></div></div>
 

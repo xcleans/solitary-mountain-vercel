@@ -22,7 +22,7 @@ export function createArchiveUI(deps) {
     syncPlacedRelicsToMountain,
     setScaleLog,
     closeModal,
-    openModal,
+    closeDrawer,
     closeAllInlineDocks,
     exportLanternCard,
     exportOracleSignCard,
@@ -35,6 +35,7 @@ export function createArchiveUI(deps) {
 
   function startMemoryRewind({ day, weather, daytime, quoteText, metaTitle }) {
     closeModal();
+    closeDrawer?.();
     closeAllInlineDocks();
     if (state.targetScaleLog < -0.35) {
       state.targetPanX = 0;
@@ -90,7 +91,8 @@ export function createArchiveUI(deps) {
 
   document.getElementById('exitMemoryRewindBtn').onclick = exitMemoryRewind;
 
-  function openArchiveModal(activeTab = 'relics') {
+  function renderArchiveInto(containerEl, activeTab = 'relics', onTabChange) {
+    if (!containerEl) return;
     const locale = getLangMeta().htmlLang;
     const fmtTime = (ts) => new Date(ts).toLocaleDateString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     let listHtml = '';
@@ -103,7 +105,7 @@ export function createArchiveUI(deps) {
             return `
             <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
-                <strong style="color:var(--gold)">✨ ${escapeHtml(getLocalizedRelicName(r, getLang()))}</strong>
+                <strong style="color:var(--ley-stroke)">${escapeHtml(getLocalizedRelicName(r, getLang()))}</strong>
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
               <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(t('archiveRelicFrom', { id: r.fromPlanetId }))} · ${escapeHtml(fmtTime(r.at))}</div>
@@ -122,7 +124,7 @@ export function createArchiveUI(deps) {
             return `
             <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
-                <strong style="color:var(--gold)">${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
+                <strong style="color:var(--ley-stroke)">${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
               <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(l.at))}</div>
@@ -146,7 +148,7 @@ export function createArchiveUI(deps) {
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
               <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(o.at))}</div>
-              <strong style="color:var(--gold)">「${escapeHtml(o.answer)}」</strong>
+              <strong style="color:var(--ley-stroke)">「${escapeHtml(o.answer)}」</strong>
               <div class="capsule-actions">
                 <button class="btn small glass oracle-rewind-btn" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
                 <button class="btn small glass active oracle-reexport-btn" data-idx="${idx}">${t('capsuleReexportOracleBtn')}</button>
@@ -156,22 +158,23 @@ export function createArchiveUI(deps) {
         : `<p class="muted">${t('archiveOraclesEmpty')}</p>`;
     }
 
-    openModal(`
-      <h3>${t('archiveTitle')} <button class="btn small glass" id="closeModalBtn">${t('closeBtn')}</button></h3>
+    containerEl.innerHTML = `
       <div class="tab-bar">
         <button class="btn small glass ${activeTab === 'relics' ? 'active' : ''}" data-tab="relics">${t('tabRelics', { n: archive.relics.length })}</button>
         <button class="btn small glass ${activeTab === 'lanterns' ? 'active' : ''}" data-tab="lanterns">${t('tabLanterns', { n: archive.lanterns.length })}</button>
         <button class="btn small glass ${activeTab === 'oracles' ? 'active' : ''}" data-tab="oracles">${t('tabOracles', { n: archive.oracles.length })}</button>
       </div>
       <div>${listHtml}</div>
-    `);
+    `;
 
-    document.getElementById('closeModalBtn').onclick = closeModal;
-    document.querySelectorAll('[data-tab]').forEach((btn) => {
-      btn.onclick = () => openArchiveModal(btn.dataset.tab);
+    containerEl.querySelectorAll('[data-tab]').forEach((btn) => {
+      btn.onclick = () => {
+        onTabChange?.(btn.dataset.tab);
+        renderArchiveInto(containerEl, btn.dataset.tab, onTabChange);
+      };
     });
 
-    document.querySelectorAll('.relic-place-btn').forEach((btn) => {
+    containerEl.querySelectorAll('.relic-place-btn').forEach((btn) => {
       btn.onclick = () => {
         const r = archive.relics[Number(btn.dataset.idx)];
         if (!r) return;
@@ -182,18 +185,18 @@ export function createArchiveUI(deps) {
         showToast(r.placed
           ? t('relicPlacedToast', { name: getLocalizedRelicName(r, getLang()) })
           : t('relicRemovedToast', { name: getLocalizedRelicName(r, getLang()) }));
-        openArchiveModal('relics');
+        renderArchiveInto(containerEl, 'relics', onTabChange);
       };
     });
 
-    document.querySelectorAll('.lantern-rewind-btn').forEach((btn) => {
+    containerEl.querySelectorAll('.lantern-rewind-btn').forEach((btn) => {
       btn.onclick = () => {
         const l = archive.lanterns[Number(btn.dataset.idx)];
         if (!l) return;
         startMemoryRewind({ day: l.day, weather: l.weather, daytime: l.daytime, quoteText: l.text });
       };
     });
-    document.querySelectorAll('.lantern-export-btn').forEach((btn) => {
+    containerEl.querySelectorAll('.lantern-export-btn').forEach((btn) => {
       btn.onclick = () => {
         const l = archive.lanterns[Number(btn.dataset.idx)];
         if (!l) return;
@@ -201,14 +204,14 @@ export function createArchiveUI(deps) {
       };
     });
 
-    document.querySelectorAll('.oracle-rewind-btn').forEach((btn) => {
+    containerEl.querySelectorAll('.oracle-rewind-btn').forEach((btn) => {
       btn.onclick = () => {
         const o = archive.oracles[Number(btn.dataset.idx)];
         if (!o) return;
         startMemoryRewind({ day: o.day, weather: o.weather, daytime: o.daytime, quoteText: o.answer });
       };
     });
-    document.querySelectorAll('.oracle-reexport-btn').forEach((btn) => {
+    containerEl.querySelectorAll('.oracle-reexport-btn').forEach((btn) => {
       btn.onclick = () => {
         const o = archive.oracles[Number(btn.dataset.idx)];
         if (!o) return;
@@ -226,5 +229,5 @@ export function createArchiveUI(deps) {
     });
   }
 
-  return { openArchiveModal, startMemoryRewind, exitMemoryRewind };
+  return { renderArchiveInto, startMemoryRewind, exitMemoryRewind };
 }

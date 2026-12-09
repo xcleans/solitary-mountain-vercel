@@ -177,10 +177,14 @@ export function getRelicSpawnConfig(override = {}) {
   const chance = override.irregularChance ?? process.env.FUSHAN_RELIC_IRREGULAR_CHANCE;
   const interval = override.minIntervalMs ?? process.env.FUSHAN_RELIC_SPAWN_INTERVAL_MS;
   const maxActive = override.maxActiveRelics ?? process.env.FUSHAN_RELIC_MAX_PER_PLANET;
+  const num = (v, fallback) => {
+    const n = Number(v);
+    return v === undefined || v === null || v === '' || !Number.isFinite(n) ? fallback : n;
+  };
   return {
-    irregularChance: Math.min(1, Math.max(0, Number(chance ?? 0.24))),
-    minIntervalMs: Math.max(5000, Number(interval ?? 60000)),
-    maxActiveRelics: Math.max(1, Number(maxActive ?? 4))
+    irregularChance: Math.min(1, Math.max(0, num(chance, 0.24))),
+    minIntervalMs: Math.max(5000, num(interval, 60000)),
+    maxActiveRelics: Math.min(8, Math.max(1, num(maxActive, 4)))
   };
 }
 

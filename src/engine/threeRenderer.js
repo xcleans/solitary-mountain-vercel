@@ -378,7 +378,7 @@ export class ThreeWebGLRenderer {
       });
     }
 
-    list.forEach((p) => {
+    list.forEach((p, idx) => {
       const nodeGroup = new THREE.Group();
       nodeGroup.position.set(p.x, p.y, p.z);
 

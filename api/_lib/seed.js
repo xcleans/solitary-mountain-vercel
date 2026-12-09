@@ -77,9 +77,16 @@ export async function persistLiveRobot() {
   return { fromPlanetId: planet.planetId, text: planet.need, createdAt: now, live: true };
 }
 
+// 建世完成后在当前函数实例内记住结果，热实例后续请求连一次 Redis GET 都不再发生
+let worldSeededInInstance = false;
+
 export async function seedWorldBatch(size = 25) {
   if (!redisConfigured()) return { done: false, skipped: true };
-  if ((await redis.get(KEYS.seeded)) === 'world-v2') return { done: true };
+  if (worldSeededInInstance) return { done: true };
+  if ((await redis.get(KEYS.seeded)) === 'world-v2') {
+    worldSeededInInstance = true;
+    return { done: true };
+  }
   let cursor = Number(await redis.get(CURSOR)) || 0;
   if (cursor >= TOTAL) {
     const first = await redis.set('fushan:init:lanterns', '1', { nx: true });
@@ -99,6 +106,7 @@ export async function seedWorldBatch(size = 25) {
       await pipe.exec();
     }
     await redis.set(KEYS.seeded, 'world-v2');
+    worldSeededInInstance = true;
     return { done: true, cursor };
   }
 

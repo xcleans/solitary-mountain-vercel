@@ -558,7 +558,7 @@ refreshLangButtons();
 (async () => {
   syncPlacedRelicsToMountain();
   loadVisitorStonesFor(state.currentSeed).catch(() => {});
-  galaxyNav.refreshGalaxyOverview().catch(() => {});
+  galaxyNav.refreshGalaxyOverview().catch((err) => console.warn('[galaxy] overview failed', err));
   const health = await refreshHealthStatus();
   if (health.live) {
     if (api.sessionToken) {

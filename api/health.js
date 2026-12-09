@@ -1,4 +1,3 @@
-import { seedWorldBatch } from './_lib/seed.js';
 import { applyCors, EXILE_DAYS, KEYS, redis, redisConfigured } from './_lib/vault.js';
 
 export default async function handler(req, res) {
@@ -8,9 +7,14 @@ export default async function handler(req, res) {
   let seed = { done: false };
   if (redisConfigured()) {
     try {
-      seed = await seedWorldBatch();
-      wilderness = Number(await redis.scard(KEYS.exiledIndex)) || 0;
-      robots = Number(await redis.scard(KEYS.robotIndex)) || 0;
+      const [marker, wCount, rCount] = await Promise.all([
+        redis.get(KEYS.seeded),
+        redis.scard(KEYS.exiledIndex),
+        redis.scard(KEYS.robotIndex)
+      ]);
+      seed = { done: marker === 'world-v2' };
+      wilderness = Number(wCount) || 0;
+      robots = Number(rCount) || 0;
     } catch {
       wilderness = 0;
       robots = 0;

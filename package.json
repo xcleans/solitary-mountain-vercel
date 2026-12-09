@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build",
-    "preview": "vite preview --port 4173"
+    "preview": "vite preview --port 4173",
+    "seed:world": "node scripts/seed-world.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.34.0",

@@ -395,17 +395,17 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
   hidePlanetLockDock();
   if (hudBottomEl) hudBottomEl.style.display = 'flex';
 
-  // 若正处于星海视图且目标星球有 3D 坐标，先沿星轨飞向该星球并开启虫洞，再穿越落地到对应浮山
-  if (state.scaleLog < -0.95 && Number.isFinite(planet.x) && Number.isFinite(planet.z)) {
+  // 若正处于星海视图且目标星球有 3D 坐标：保持在星海层（panBlend=1, mountainVis=0）笔直冲向目标星球并开启虫洞，绝不回拉原点，320ms 虫洞峰值处无缝落地到对应浮山
+  if (state.scaleLog < -1.35 && Number.isFinite(planet.x) && Number.isFinite(planet.z)) {
     state.targetPanX = planet.x;
     state.targetPanY = planet.y || 0;
     state.targetPanZ = planet.z;
-    state.targetScaleLog = -0.65;
-    state.wormholeFlash = 0.92;
+    state.targetScaleLog = -1.62;
+    state.wormholeFlash = 0.96;
     pendingWarpTimer = setTimeout(() => {
       pendingWarpTimer = 0;
       landOnPlanet(planet, targetScale);
-    }, 420);
+    }, 320);
     return;
   }
 
@@ -720,13 +720,12 @@ galaxyLabelsEl.addEventListener('pointerdown', (e) => {
   labelDownInfo = { x: e.clientX, y: e.clientY, seed: Number(tag.dataset.seed) };
   e.stopPropagation();
 });
-galaxyLabelsEl.addEventListener('pointerup', (e) => {
+window.addEventListener('pointerup', (e) => {
   if (!labelDownInfo) return;
   const info = labelDownInfo;
   labelDownInfo = null;
   const moved = Math.hypot(e.clientX - info.x, e.clientY - info.y);
-  if (moved > 14) return;
-  e.stopPropagation();
+  if (moved > 18) return;
   const planet = galaxyPlanetsCache.find((p) => Number(p.seed) === info.seed);
   if (!planet) return;
   const now = Date.now();
@@ -735,7 +734,7 @@ galaxyLabelsEl.addEventListener('pointerup', (e) => {
   lastLabelTapSeed = info.seed;
   onGalaxyPlanetTap(planet, isDouble);
 });
-galaxyLabelsEl.addEventListener('pointercancel', () => { labelDownInfo = null; });
+window.addEventListener('pointercancel', () => { labelDownInfo = null; });
 const viewPresetBarEl = document.getElementById('viewPresetBar');
 
 function refreshScaleLabelUI() {

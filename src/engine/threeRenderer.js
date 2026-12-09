@@ -1547,23 +1547,12 @@ export class ThreeWebGLRenderer {
     }
 
     if (this.state.scaleLog <= -0.25 && this.galaxyNodes.length) {
-      const hitTargets = [];
-      for (const n of this.galaxyNodes) {
-        hitTargets.push(n.sprite);
-        if (n.miniMesh) hitTargets.push(n.miniMesh);
-      }
-      const hits = this.raycaster.intersectObjects(hitTargets, false);
-      if (hits.length > 0 && hits[0].object.userData?.galaxyPlanet) {
-        this.callbacks.onGalaxyPlanetTap?.(hits[0].object.userData.galaxyPlanet, isDouble);
-        return true;
-      }
-
-      // 44px 屏幕空间容错拾取（确保手机小屏与远景星点一触即中）
+      // 优先使用精确屏幕空间中心距离拾取（38px 容错，避免隐藏 miniMesh 或大尺寸 Sprite 抢占命中）
       let bestPlanet = null;
-      let bestPx = 44;
+      let bestPx = 38;
       for (const n of this.galaxyNodes) {
         this._projVec.set(n.planet.x, n.group.position.y, n.planet.z).project(this.camera);
-        if (this._projVec.z >= 1) continue;
+        if (this._projVec.z >= 1 || this._projVec.z < -1) continue;
         const sx = (this._projVec.x * 0.5 + 0.5) * rect.width + rect.left;
         const sy = (-this._projVec.y * 0.5 + 0.5) * rect.height + rect.top;
         const dPx = Math.hypot(sx - clientX, sy - clientY);
@@ -1575,6 +1564,19 @@ export class ThreeWebGLRenderer {
       if (bestPlanet) {
         this.callbacks.onGalaxyPlanetTap?.(bestPlanet, isDouble);
         return true;
+      }
+
+      // 兜底：对当前可见的 3D 迷你浮山做精确射线拾取
+      const hitTargets = [];
+      for (const n of this.galaxyNodes) {
+        if (n.miniMesh && n.miniMesh.visible) hitTargets.push(n.miniMesh);
+      }
+      if (hitTargets.length) {
+        const hits = this.raycaster.intersectObjects(hitTargets, false);
+        if (hits.length > 0 && hits[0].object.userData?.galaxyPlanet) {
+          this.callbacks.onGalaxyPlanetTap?.(hits[0].object.userData.galaxyPlanet, isDouble);
+          return true;
+        }
       }
     }
 

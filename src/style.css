@@ -12,9 +12,67 @@ html, body {
   background: #060a14; color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
 }
+/* 首屏零延迟星尘开场幕 */
+.cosmic-boot-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: radial-gradient(circle at 50% 42%, #10203a 0%, #060a14 70%);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease;
+}
+.cosmic-boot-veil.dissolved {
+  opacity: 0;
+  visibility: hidden;
+}
+.boot-orb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.boot-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 213, 142, 0.35);
+  border-top-color: rgba(123, 227, 246, 0.8);
+  animation: orbitSpin 3.6s linear infinite;
+}
+.boot-core {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 22px rgba(246, 213, 142, 0.9), 0 0 44px rgba(123, 227, 246, 0.45);
+  animation: bootPulse 2.4s ease-in-out infinite;
+}
+.boot-caption {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: rgba(238, 243, 251, 0.62);
+}
+@keyframes bootPulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.72; }
+  50% { transform: scale(1.22); opacity: 1; }
+}
+
 #stage-container {
   position: fixed; inset: 0; width: 100%; height: 100%;
   touch-action: none; cursor: grab;
+  opacity: 0;
+  transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#stage-container.ready {
+  opacity: 1;
 }
 #stage-container:active { cursor: grabbing; }
 #stage-container canvas { display: block; width: 100%; height: 100%; }
@@ -25,21 +83,21 @@ html, body {
 }
 
 .glass {
-  background: var(--glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border);
+  background: rgba(8, 13, 24, 0.36);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 /* 初始创世生成界面 */
 .genesis-overlay {
   position: fixed; inset: 0; z-index: 50;
   display: flex; align-items: center; justify-content: center; padding: 18px;
-  background: radial-gradient(circle at 50% 40%, rgba(16, 30, 52, 0.72), rgba(5, 8, 16, 0.92));
+  background: radial-gradient(circle at 50% 40%, rgba(14, 26, 46, 0.46), rgba(5, 8, 16, 0.76));
   backdrop-filter: blur(10px);
-  transition: opacity 0.65s ease, visibility 0.65s ease;
+  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1), transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
 }
-.genesis-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.genesis-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; transform: scale(1.02); }
 .genesis-card {
   width: min(460px, 94vw); border-radius: 22px; padding: 24px 22px;
   text-align: center; box-shadow: 0 28px 80px rgba(0,0,0,0.65);
@@ -81,16 +139,138 @@ html, body {
 .restore-inline input { margin-bottom: 0 !important; flex: 1; }
 
 .hud-top {
-  position: fixed; top: 14px; left: 14px; right: 14px;
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: max(12px, env(safe-area-inset-left, 12px));
+  right: max(12px, env(safe-area-inset-right, 12px));
   display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
-  pointer-events: none; z-index: 10;
+  pointer-events: none; z-index: 14;
 }
-.top-right {
-  display: flex; align-items: flex-start; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end;
+.star-plaque {
+  pointer-events: auto;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: rgba(8, 13, 24, 0.24);
+  border-color: rgba(255, 255, 255, 0.07);
+  font-size: 12px;
+  line-height: 1.42;
+  max-width: calc(100vw - 84px);
+  min-width: 0;
+}
+.star-plaque .row {
+  display: flex; align-items: center; gap: 7px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.star-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
+.star-plaque strong {
+  color: var(--gold); font-weight: 600; letter-spacing: 0.4px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.star-plaque .sub {
+  color: var(--muted); font-size: 11px; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 右上角星环罗盘（平时 42px 微光星轨球，轻触沿弧线扇形展开 3 颗卫星入口） */
+.orbit-compass {
+  position: relative;
+  width: 42px; height: 42px;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+.orbit-core {
+  position: relative;
+  width: 42px; height: 42px;
+  border-radius: 50%;
+  padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--gold);
+  cursor: pointer;
+  z-index: 3;
+  background: rgba(8, 13, 24, 0.24);
+  border-color: rgba(246, 213, 142, 0.22);
+  box-shadow: 0 0 14px rgba(246, 213, 142, 0.08);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s, box-shadow 0.25s;
+}
+.orbit-core:hover {
+  border-color: rgba(246, 213, 142, 0.65);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5), 0 0 18px rgba(246, 213, 142, 0.3);
+}
+.orbit-ring {
+  position: absolute; inset: 4px;
+  border-radius: 50%;
+  border: 1px dashed rgba(123, 227, 246, 0.42);
+  animation: orbitSpin 18s linear infinite;
+  pointer-events: none;
+}
+.orbit-glyph {
+  font-size: 15px; line-height: 1;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.orbit-compass.open .orbit-core {
+  border-color: var(--gold);
+  transform: scale(0.94);
+}
+.orbit-compass.open .orbit-glyph {
+  transform: rotate(135deg);
+}
+@keyframes orbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.orbit-sat {
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 38px; height: 38px;
+  border-radius: 50%;
+  padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(0, 0) scale(0.45);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, border-color 0.2s;
+  z-index: 2;
+}
+.orbit-sat:hover {
+  border-color: rgba(246, 213, 142, 0.72);
+}
+.orbit-compass.open .orbit-sat {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 三颗卫星按钮沿左下象限弧线优雅展开，绝不超出屏幕右/上边界 */
+.orbit-compass.open .orbit-sat[data-slot="0"] {
+  transform: translate(-56px, 4px) scale(1);
+  transition-delay: 0.02s;
+}
+.orbit-compass.open .orbit-sat[data-slot="1"] {
+  transform: translate(-42px, 44px) scale(1);
+  transition-delay: 0.06s;
+}
+.orbit-compass.open .orbit-sat[data-slot="2"] {
+  transform: translate(-2px, 58px) scale(1);
+  transition-delay: 0.1s;
+}
+
+.context-banners {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top, 12px)) + 58px);
+  left: max(12px, env(safe-area-inset-left, 12px));
+  display: flex; flex-direction: column; gap: 8px;
+  pointer-events: none; z-index: 11;
 }
 .badge {
   pointer-events: auto; border-radius: 15px; padding: 9px 14px;
-  font-size: 12px; line-height: 1.5; max-width: 72vw;
+  font-size: 12px; line-height: 1.5; max-width: min(320px, calc(100vw - 88px));
 }
 .badge .row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .badge strong { color: var(--gold); font-weight: 600; letter-spacing: 0.4px; }
@@ -106,8 +286,109 @@ html, body {
   border-color: rgba(255,255,255,0.14);
   color: var(--muted);
 }
+/* 底部星光灯座：融于天幕的极轻星尘轨线，零重框、零视觉干扰 */
+.starlight-dock {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 5px 12px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(246, 213, 142, 0.04) 0%, rgba(8, 13, 24, 0.22) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(246, 213, 142, 0.12);
+  box-shadow: none;
+  z-index: 12;
+  max-width: calc(100vw - 24px);
+  transition: opacity 0.65s ease, border-color 0.35s ease, background 0.35s ease;
+}
+.starlight-dock:hover {
+  background: rgba(10, 16, 28, 0.44);
+  border-color: rgba(246, 213, 142, 0.26);
+}
+.starlight-arc {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 2px;
+  height: 4px;
+  border-bottom: 1px solid rgba(246, 213, 142, 0.22);
+  border-radius: 0 0 50% 50%;
+  pointer-events: none;
+}
+.beacon-node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(238, 243, 251, 0.82);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s, background 0.25s, color 0.25s;
+}
+.beacon-node:nth-child(3) {
+  transform: translateY(-2px);
+}
+.beacon-node:nth-child(3):hover {
+  transform: translateY(-5px);
+}
+.beacon-node:hover {
+  transform: translateY(-2px);
+  color: var(--text);
+  border-color: rgba(246, 213, 142, 0.34);
+  background: rgba(246, 213, 142, 0.06);
+}
+.beacon-node.active {
+  border-color: rgba(246, 213, 142, 0.55);
+  color: var(--gold);
+  background: rgba(246, 213, 142, 0.08);
+}
+.beacon-halo {
+  display: none;
+}
+.beacon-icon {
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.92;
+}
+.beacon-label {
+  font-weight: 400;
+  letter-spacing: 0.3px;
+}
+.hud-auto-fade {
+  transition: opacity 0.65s ease;
+}
+body.hud-idle .hud-auto-fade {
+  opacity: 0.07;
+}
+body.hud-idle .hud-auto-fade:hover {
+  opacity: 0.92;
+}
+@media (max-width: 480px) {
+  .starlight-dock {
+    gap: 4px;
+    padding: 4px 8px 6px;
+  }
+  .beacon-node {
+    padding: 5px 8px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+}
+
 .hud-bottom {
-  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: max(16px, env(safe-area-inset-bottom, 16px)); left: 50%; transform: translateX(-50%);
   display: flex; gap: 7px; flex-wrap: wrap; justify-content: center;
   max-width: 96vw; z-index: 10;
 }
@@ -481,4 +762,61 @@ body.hud-idle .view-preset-bar.hud-auto-fade {
     bottom: calc(112px + env(safe-area-inset-bottom, 0px));
     right: 10px;
   }
+}
+
+/* 设置二级页：分段胶囊轨 + 快捷动作网格 + 隐藏开发者调试区 */
+.settings-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 14px;
+}
+.settings-seg-btn {
+  border-radius: 10px !important;
+  padding: 7px 8px !important;
+  font-size: 12px !important;
+  text-align: center;
+  white-space: nowrap;
+}
+.settings-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.settings-quick-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  border-radius: 13px !important;
+  padding: 10px 12px !important;
+}
+.settings-quick-card .q-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.settings-quick-card .q-desc {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.settings-footer-note {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  cursor: pointer;
+}
+.settings-footer-note:hover {
+  border-color: rgba(246, 213, 142, 0.45);
+  color: var(--gold);
 }

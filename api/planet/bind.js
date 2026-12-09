@@ -3,7 +3,7 @@ import { checkRateLimit, cleanId, cleanText, KEYS, redis, signSessionToken, with
 export default async function handler(req, res) {
   await withStore(req, res, async () => {
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    if (!(await checkRateLimit(req, 20))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 20, 'bind'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     const ownerHash = cleanText(req.body?.ownerHash, 128).toLowerCase();
     if (!/^[a-f0-9]{32,128}$/.test(ownerHash)) return res.status(400).json({ ok: false, error: 'Invalid ownerHash' });
@@ -34,7 +34,11 @@ export default async function handler(req, res) {
     }
 
     const planetId = cleanId(req.body?.planetId);
-    if (!planetId) return res.status(400).json({ ok: false, error: 'Missing planetId' });
+    if (!planetId) return res.status(404).json({ ok: false, error: '未在云端找到该灵魂星匙对应的浮山' });
+    const occupied = await redis.get(KEYS.planet(planetId));
+    if (occupied && occupied.ownerHash && occupied.ownerHash !== ownerHash) {
+      return res.status(409).json({ ok: false, error: 'Planet ID already bound' });
+    }
     const planet = {
       planetId,
       seed: Number(req.body?.seed) || 0,

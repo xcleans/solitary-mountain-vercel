@@ -9,7 +9,7 @@ export default async function handler(req, res) {
     const twinSeed = cleanId(req.query.twinSeed, 32);
     if (!twinSeed) return res.status(400).json({ ok: false, error: 'Missing twinSeed' });
     if (!redisConfigured()) return res.status(200).json({ ok: true, source: 'bot', pulse: botPulse() });
-    if (!(await checkRateLimit(req, 30))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 30, 'twin-poll'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
     try {
       const pulses = (await redis.lrange(KEYS.twinPulse(twinSeed), 0, 0)) || [];
       return res.status(200).json({ ok: true, source: 'store', pulse: pulses[0] || null });
@@ -32,7 +32,7 @@ export default async function handler(req, res) {
   }
   await withStore(req, res, async () => {
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    if (!(await checkRateLimit(req, 30))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 30, 'twin-send'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     const pulses = await pushPulse(twinSeed, pulse);
     return res.status(200).json({ ok: true, echoed: true, pulse, pulses });

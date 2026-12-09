@@ -5,7 +5,7 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
   const now = Date.now();
   if (!redisConfigured()) return res.status(200).json({ ok: true, source: 'bot', now, events: [] });
-  if (!(await checkRateLimit(req, 40))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+  if (!(await checkRateLimit(req, 45, 'live'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
   const since = Number(req.query.since);
   const cursor = Number.isFinite(since) ? since : now - 8000;

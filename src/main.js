@@ -171,7 +171,11 @@ updateSeasonUI();
 
 function refreshLangButtons() {
   const meta = getLangMeta();
-  document.getElementById('langBtn').textContent = `🌐 ${meta.label}`;
+  const langBtn = document.getElementById('langBtn');
+  if (langBtn) {
+    langBtn.textContent = meta.code === 'zh' ? '中' : (meta.code === 'ja' ? '日' : 'EN');
+    langBtn.title = `${t('langTitle')} (${meta.full})`;
+  }
   document.querySelectorAll('.genesis-lang-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.lang === meta.code);
   });
@@ -200,7 +204,8 @@ window.addEventListener('pointerdown', unlockAudioOnce);
 
 function refreshMuteBtn() {
   const btn = document.getElementById('muteBtn');
-  btn.textContent = audio.muted ? t('soundMuted') : t('soundOn');
+  btn.textContent = audio.muted ? '🔇' : '🔊';
+  btn.title = audio.muted ? t('soundMuted') : t('soundOn');
   btn.classList.toggle('active', !audio.muted);
 }
 refreshMuteBtn();
@@ -262,26 +267,12 @@ async function onRelicTap(relic) {
   openModal(`
     <h3>${t('relicModalTitle')} <button class="btn small glass" id="closeModalBtn">${t('relicSaveBtn')}</button></h3>
     <div class="card-box">
-      <strong id="relicNameLive" style="color:var(--gold)">${getLocalizedRelicName(claimed, getLang())}</strong><br/>
-      <span class="muted">${t('relicFrom', { id: state.expeditionTarget.planetId })}</span><br/><br/>
+      <strong id="relicNameLive" style="color:var(--gold)">${escapeHtml(getLocalizedRelicName(claimed, getLang()))}</strong><br/>
+      <span class="muted">${escapeHtml(t('relicFrom', { id: state.expeditionTarget.planetId }))}</span><br/><br/>
       「${escapeHtml(claimed.note)}」
     </div>
   `);
   document.getElementById('closeModalBtn').onclick = closeModal;
-  document.getElementById('setArchiveBtn').onclick = () => openArchiveModal('relics');
-  document.getElementById('setFoldBtn').onclick = () => {
-    toggleFoldRift();
-    openSettingsModal();
-  };
-  document.getElementById('setReverseBtn').onclick = () => {
-    toggleReverseEntropy();
-    openSettingsModal();
-  };
-  document.getElementById('setKeyBtn').onclick = () => openSoulKeyModal();
-  document.getElementById('setCardBtn').onclick = () => {
-    closeModal();
-    exportSpecimenCard();
-  };
 }
 
 function returnToHomeMountain(withToastKey = 'toastWarpBack') {
@@ -294,7 +285,7 @@ function returnToHomeMountain(withToastKey = 'toastWarpBack') {
   state.targetPanX = 0;
   state.targetPanZ = 0;
   state.targetScaleLog = 0.0;
-  state.wormholeFlash = 0.85;
+  state.wormholeFlash = 1.0;
   document.getElementById('expeditionBadge').style.display = 'none';
   document.getElementById('gazingBadge').style.display = 'none';
   refreshIdentityUI();
@@ -310,11 +301,14 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
   audio.playWarpWhoosh();
   state.wormholeFlash = 1.0;
   hidePlanetLockDock();
+  if (hudBottomEl) hudBottomEl.style.display = 'flex';
+  const clampedScale = Math.max(-0.35, Math.min(1.45, targetScale));
   state.panX = 0;
   state.panZ = 0;
   state.targetPanX = 0;
   state.targetPanZ = 0;
-  state.targetScaleLog = Math.max(-0.35, Math.min(1.45, targetScale));
+  state.scaleLog = clampedScale;
+  state.targetScaleLog = clampedScale;
   refreshScaleLabelUI();
 
   if (planet.isHome) {
@@ -336,7 +330,10 @@ function enterPlanetFromGalaxy(planet, targetScale = 0.0) {
     document.getElementById('targetPlanetLabel').textContent = planet.planetId;
     document.getElementById('expeditionBadge').style.display = 'block';
     refreshIdentityUI();
-    renderer?.rebuildForSeed(planet.seed, planet.relics || []);
+    const relicsToShow = (planet.relics && planet.relics.length)
+      ? planet.relics
+      : [{ id: `relic_fallback_${planet.seed}`, kind: 'amber_bottle', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。' }];
+    renderer?.rebuildForSeed(planet.seed, relicsToShow);
     syncPlacedRelicsToMountain();
     showToast(t('toastWarpExiled', { id: planet.planetId }));
   } else {
@@ -394,28 +391,40 @@ document.getElementById('lockDockCloseBtn').onclick = () => {
 };
 
 function onGalaxyPlanetTap(planet, isDouble) {
+  if (!planet) return;
   const alreadyFocused = state.focusedGalaxyPlanet && Number(state.focusedGalaxyPlanet.seed) === Number(planet.seed);
   state.focusedGalaxyPlanet = planet;
   state.targetPanX = planet.x;
   state.targetPanZ = planet.z;
   audio.playChime(planet.exiled ? 587 : 440);
 
-  if (isDouble || alreadyFocused || state.targetScaleLog > -1.05) {
-    hidePlanetLockDock();
-    hudBottomEl.style.display = 'flex';
+  if (isDouble || alreadyFocused) {
     enterPlanetFromGalaxy(planet, 0.0);
   } else {
-    state.targetScaleLog = Math.max(state.targetScaleLog, -1.35);
     refreshScaleLabelUI();
     showPlanetLockDock(planet);
   }
 }
 
 try {
+  let bootVeilDissolved = false;
+  const dissolveBootVeil = () => {
+    if (bootVeilDissolved) return;
+    bootVeilDissolved = true;
+    container.classList.add('ready');
+    const veil = document.getElementById('cosmicBootVeil');
+    if (veil) {
+      veil.classList.add('dissolved');
+      setTimeout(() => veil.remove(), 950);
+    }
+  };
+  setTimeout(dissolveBootVeil, 1200);
+
   renderer = new ThreeWebGLRenderer(container, state, {
     t,
     onRelicTap,
     onGalaxyPlanetTap,
+    onFirstFrame: () => requestAnimationFrame(dissolveBootVeil),
     onBreathTick: (b) => {
       const depthAtt = state.scaleLog < -0.5 ? 0.55 : 1.0;
       audio.syncBreath(b, depthAtt);
@@ -495,17 +504,21 @@ function completeGenesis(seed) {
   saveIdentity(seed, id);
   state.currentSeed = seed;
   state.expeditionTarget = null;
+  state.gazingTarget = null;
   state.visitingTarget = null;
   state.wormholeFlash = 0.85;
   document.getElementById('expeditionBadge').style.display = 'none';
+  document.getElementById('gazingBadge').style.display = 'none';
   document.getElementById('visitorBadge').style.display = 'none';
   renderer?.rebuildForSeed(seed, []);
+  renderer?.triggerEntryGlide();
   syncPlacedRelicsToMountain();
   genesisOverlay.classList.add('hidden');
   audio.playGuqinChord();
   showToast(t('toastGenesisDone', { id }));
   loadVisitorStonesFor(seed);
   refreshGalaxyOverview();
+  autoEnsureCloudBind();
 }
 
 document.getElementById('genesisCreateBtn').onclick = () => {
@@ -524,8 +537,39 @@ document.getElementById('genesisRestoreToggle').onclick = () => {
   box.style.display = box.style.display === 'none' ? 'flex' : 'none';
 };
 
+function encodeSnapshot(data) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function getOrCreateRecoveryKey() {
+  let recoveryKey = localStorage.getItem('fushan_recovery_key');
+  if (!recoveryKey) {
+    recoveryKey = 'FSK-' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    localStorage.setItem('fushan_recovery_key', recoveryKey);
+  }
+  return recoveryKey;
+}
+
+async function autoEnsureCloudBind() {
+  try {
+    const key = getOrCreateRecoveryKey();
+    const ownerHash = await sha256Hex(key);
+    await api.bindPlanet({
+      ownerHash,
+      planetId,
+      seed: homeSeed,
+      encryptedSnapshot: encodeSnapshot({ day: state.day })
+    });
+  } catch {
+    // 离线或未配置后端时静默跳过，保留本地星匙
+  }
+}
+
 async function restoreByRecoveryKey(inputKey) {
-  if (inputKey.length < 8) return showToast(t('toastInvalidKey'));
+  if (!inputKey || inputKey.length < 8) return showToast(t('toastInvalidKey'));
   try {
     const ownerHash = await sha256Hex(inputKey);
     const res = await api.bindPlanet({ ownerHash });
@@ -535,12 +579,16 @@ async function restoreByRecoveryKey(inputKey) {
       saveIdentity(seed, res.planetId);
       state.currentSeed = seed;
       state.expeditionTarget = null;
+      state.gazingTarget = null;
       state.visitingTarget = null;
       state.wormholeFlash = 0.7;
       document.getElementById('expeditionBadge').style.display = 'none';
+      document.getElementById('gazingBadge').style.display = 'none';
       document.getElementById('visitorBadge').style.display = 'none';
+      refreshIdentityUI();
       genesisOverlay.classList.add('hidden');
       renderer?.rebuildForSeed(seed, []);
+      syncPlacedRelicsToMountain();
       closeModal();
       audio.playGuqinChord();
       showToast(t('toastRestored', { id: res.planetId }));
@@ -597,9 +645,19 @@ const pointers = new Map();
 const keysDown = new Set();
 const galaxyLabelsEl = document.getElementById('galaxyLabels');
 let lastLabelTapTs = 0;
+let labelDownPos = null;
 galaxyLabelsEl.addEventListener('pointerdown', (e) => {
   const tag = e.target.closest('.g-label[data-seed]');
   if (!tag || !tag.dataset.seed) return;
+  labelDownPos = { x: e.clientX, y: e.clientY };
+  e.stopPropagation();
+});
+galaxyLabelsEl.addEventListener('pointerup', (e) => {
+  const tag = e.target.closest('.g-label[data-seed]');
+  if (!tag || !tag.dataset.seed || !labelDownPos) return;
+  const moved = Math.hypot(e.clientX - labelDownPos.x, e.clientY - labelDownPos.y);
+  labelDownPos = null;
+  if (moved > 10) return;
   e.stopPropagation();
   const seedNum = Number(tag.dataset.seed);
   const planet = galaxyPlanetsCache.find((p) => Number(p.seed) === seedNum);
@@ -652,35 +710,13 @@ function findNearestGalaxyPlanet(x, z, maxRadius = 11) {
 }
 
 function setScaleLog(nextSl) {
-  const prevSl = state.targetScaleLog;
   const clamped = Math.max(-5.85, Math.min(1.45, nextSl));
   state.targetScaleLog = clamped;
 
-  // 1) 从星海/群山层向前推近（越过 -0.95）：自动锁定焦点星球或准星下的星球并无缝登岛，同时继续支持放大到 1/8
-  if (prevSl <= -0.95 && clamped > -0.95) {
-    const candidate = state.focusedGalaxyPlanet || findNearestGalaxyPlanet(state.targetPanX, state.targetPanZ, 12);
-    if (candidate && Number(candidate.seed) !== Number(state.currentSeed)) {
-      enterPlanetFromGalaxy(candidate, Math.max(0.0, clamped));
-      return;
-    } else if (candidate) {
-      state.focusedGalaxyPlanet = null;
-      state.panX = 0;
-      state.panZ = 0;
-      state.targetPanX = 0;
-      state.targetPanZ = 0;
-    }
-  }
-
-  // 2) 当正在查看其他星球并向外拉远（越过 -1.35）回到星海时，自动把星海视角定位到该星球所在星域
-  if (prevSl >= -1.35 && clamped < -1.35 && (state.expeditionTarget || state.gazingTarget)) {
-    const curPlanet = state.expeditionTarget || state.gazingTarget;
-    const node = galaxyPlanetsCache.find((p) => Number(p.seed) === Number(curPlanet.seed));
-    if (node) {
-      state.panX = node.x || 0;
-      state.panZ = node.z || 0;
-      state.targetPanX = node.x || 0;
-      state.targetPanZ = node.z || 0;
-    }
+  // 拉远进入星海（< -1.15）时，隐藏单星锁定条（星海标签与星点仍可随时点击/双击/点跃迁进入）
+  if (clamped < -1.15 && state.focusedGalaxyPlanet) {
+    hidePlanetLockDock();
+    if (hudBottomEl) hudBottomEl.style.display = 'flex';
   }
 
   if (clamped < -1.15 && Date.now() - lastGalaxySilentSync > 60000) {
@@ -692,9 +728,10 @@ function setScaleLog(nextSl) {
 
 refreshScaleLabelUI();
 
-// 沉浸自动弱化：静止 4.5s 后柔和隐退入口，任意触碰/移动/滚动瞬间唤醒
+// 沉浸自动弱化：静止 3.2s 后柔和隐退入口，任意触碰/移动/滚动瞬间唤醒
 let hudIdleTimer = 0;
 let lastGalaxySilentSync = 0;
+const orbitCompassEl = document.getElementById('orbitCompass');
 
 function isAnyOverlayOpen() {
   const modalOpen = document.getElementById('modalMask').classList.contains('open');
@@ -710,8 +747,9 @@ function wakeHud() {
   hudIdleTimer = setTimeout(() => {
     if (!isAnyOverlayOpen()) {
       document.body.classList.add('hud-idle');
+      orbitCompassEl?.classList.remove('open');
     }
-  }, 4500);
+  }, 3200);
 }
 
 ['pointerdown', 'pointermove', 'wheel', 'keydown'].forEach((ev) => {
@@ -800,7 +838,7 @@ setInterval(() => {
   if (state.wormholeFlash > 0) state.wormholeFlash = Math.max(0, state.wormholeFlash - 0.025);
 
   if (++labelFrame % 3 === 0 && renderer) {
-    const labels = renderer.getProjectedLabels();
+    const labels = state.scaleLog > -0.45 ? [] : renderer.getProjectedLabels();
     if (!labels.length) {
       if (galaxyLabelsEl.childElementCount) galaxyLabelsEl.innerHTML = '';
     } else {
@@ -827,15 +865,18 @@ document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive:
 container.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function applyScreenAlignedPan(dx, dy) {
-  // 严格按当前偏航角 yaw 的屏幕右向量 (cos yaw, -sin yaw) 与屏幕前向量 (-sin yaw, -cos yaw) 逆变换平移，
-  // 保证任意旋转角下星体均严格跟随手指/光标同向移动
-  const panFactor = 0.017 * Math.exp(-state.scaleLog * 1.08);
+  // 相机位于 (lookX + sin(yaw)*cos(pitch)*dist, ..., lookZ + cos(yaw)*cos(pitch)*dist) 朝向 lookAt(lookX, lookY, lookZ)
+  // 屏幕向右 (+dx) 对应相机焦点沿右向量 (cos yaw, 0, -sin yaw) 移动；
+  // 屏幕向下 (+dy) 在俯视星盘时对应相机焦点沿前下向量 (-sin yaw, 0, -cos yaw) 移动（随 pitch 平滑过渡）
+  const panFactor = 0.018 * Math.exp(-state.scaleLog * 1.08);
   const cy = Math.cos(state.yaw);
   const sy = Math.sin(state.yaw);
-  const pitchComp = Math.max(0.45, Math.sin(Math.max(0.28, state.pitch)));
-  const fwd = dy / pitchComp;
-  state.targetPanX -= (dx * cy + fwd * sy) * panFactor;
-  state.targetPanZ -= (-dx * sy + fwd * cy) * panFactor;
+  const tiltFactor = Math.max(0.45, Math.min(1.35, Math.sin(Math.max(0.35, state.pitch)) * 1.15));
+  // 相机焦点向 (-right * dx + forward * dy) 方向移动时，画面中的星体与山体随手指/光标同向跟手移动
+  const moveRight = -dx;
+  const moveFwd = -dy * tiltFactor;
+  state.targetPanX += (moveRight * cy - moveFwd * sy) * panFactor;
+  state.targetPanZ += (-moveRight * sy - moveFwd * cy) * panFactor;
   if (state.focusedGalaxyPlanet) {
     const dFocus = Math.hypot(state.targetPanX - state.focusedGalaxyPlanet.x, state.targetPanZ - state.focusedGalaxyPlanet.z);
     if (dFocus > 10) hidePlanetLockDock();
@@ -985,201 +1026,275 @@ async function loadVisitorStonesFor(seed) {
 // ==========================================
 // ⚙️ 统一设置面板（多语言 + 星历 + 天气/昼夜 + 声景 + 联机 + 访客分享 + 重塑）
 // ==========================================
-function openSettingsModal() {
+function openSettingsModal(activeSubTab = 'atmosphere') {
   const s = getSeasonProfile(state.day);
   const customUrl = localStorage.getItem('fushan_custom_api_url') || '';
   const forceMock = localStorage.getItem('fushan_force_mock') === '1';
   const curLang = getLang();
 
+  const segHtml = `
+    <div class="settings-seg-bar">
+      <button class="btn small glass settings-seg-btn ${activeSubTab === 'atmosphere' ? 'active' : ''}" data-subtab="atmosphere">${t('subTabAtmosphere')}</button>
+      <button class="btn small glass settings-seg-btn ${activeSubTab === 'archive' ? 'active' : ''}" data-subtab="archive">${t('subTabArchive')}</button>
+      <button class="btn small glass settings-seg-btn ${activeSubTab === 'system' ? 'active' : ''}" data-subtab="system">${t('subTabSystem')}</button>
+    </div>
+  `;
+
+  let bodyHtml = '';
+
+  if (activeSubTab === 'atmosphere') {
+    bodyHtml = `
+      <div class="section-title">${t('secCalendar')}</div>
+      <div class="card-box">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+          <span id="modalSeasonText">${t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(s) })}</span>
+          <span style="color:var(--gold)" id="modalDayCode">D${String(Math.floor(state.day)).padStart(2, '0')} / 28</span>
+        </div>
+        <input id="modalDaySlider" type="range" min="1" max="28" step="0.1" value="${state.day}" />
+        <div class="pill-row">
+          <button class="btn small glass season-jump" data-day="4">🌸 ${t('season_spring')}</button>
+          <button class="btn small glass season-jump" data-day="11">🌿 ${t('season_summer')}</button>
+          <button class="btn small glass season-jump" data-day="18">🍁 ${t('season_autumn')}</button>
+          <button class="btn small glass season-jump" data-day="25">❄️ ${t('season_winter')}</button>
+        </div>
+      </div>
+
+      <div class="section-title">${t('secWeather')}</div>
+      <div class="card-box">
+        <div class="muted" style="margin-bottom:4px">${t('weatherOverrideLabel')}</div>
+        <div class="pill-row">
+          ${Object.keys(WEATHER_LABELS).map((k) =>
+            `<button class="btn small glass weather-btn ${state.weatherOverride === k ? 'active' : ''}" data-w="${k}">${t(`weather_${k}`)}</button>`
+          ).join('')}
+        </div>
+        <div class="muted" style="margin:8px 0 4px">${t('daytimeOverrideLabel')}</div>
+        <div class="pill-row">
+          ${Object.keys(DAYTIME_LABELS).map((k) =>
+            `<button class="btn small glass daytime-btn ${state.timeOfDayOverride === k ? 'active' : ''}" data-t="${k}">${t(`daytime_${k}`)}</button>`
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="section-title">${t('secAudio')}</div>
+      <div class="card-box">
+        <div class="pill-row">
+          <button class="btn small glass ${state.autoOrbit ? 'active' : ''}" id="autoOrbitBtn">${state.autoOrbit ? t('autoOrbitOn') : t('autoOrbitOff')}</button>
+          <button class="btn small glass ${!audio.muted ? 'active' : ''}" id="modalMuteBtn">${audio.muted ? t('modalSoundOff') : t('modalSoundOn')}</button>
+        </div>
+      </div>
+    `;
+  } else if (activeSubTab === 'archive') {
+    bodyHtml = `
+      <div class="section-title">${t('secQuickHub')}</div>
+      <div class="settings-quick-grid">
+        <button class="btn glass settings-quick-card active" id="setArchiveBtn">
+          <span class="q-title">${t('archiveBtn')}</span>
+          <span class="q-desc">${t('qDescArchive')}</span>
+        </button>
+        <button class="btn glass settings-quick-card ${state.foldActive ? 'active' : ''}" id="setFoldBtn">
+          <span class="q-title">${t('foldBtn')}</span>
+          <span class="q-desc">${t('qDescFold')}</span>
+        </button>
+        <button class="btn glass settings-quick-card ${state.reverseEntropy ? 'active' : ''}" id="setReverseBtn">
+          <span class="q-title">${t('reverseBtn')}</span>
+          <span class="q-desc">${t('qDescReverse')}</span>
+        </button>
+        <button class="btn glass settings-quick-card" id="setKeyBtn">
+          <span class="q-title">${t('keyBtn')}</span>
+          <span class="q-desc">${t('qDescKey')}</span>
+        </button>
+        <button class="btn glass settings-quick-card" id="setCardBtn" style="grid-column:span 2">
+          <span class="q-title">${t('cardBtn')}</span>
+          <span class="q-desc">${t('qDescCard')}</span>
+        </button>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="section-title">${t('secLang')}</div>
+      <div class="card-box">
+        <div class="pill-row">
+          ${SUPPORTED_LANGS.map((l) =>
+            `<button class="btn small glass lang-opt-btn ${curLang === l.code ? 'active' : ''}" data-lang="${l.code}">${l.full}</button>`
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="section-title">${t('secShare')}</div>
+      <div class="card-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="muted">${t('seedLabel', { seed: homeSeed })}</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn small glass active" id="shareVisitBtn">${t('shareVisitBtn')}</button>
+          <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
+        </div>
+      </div>
+
+      ${testEntryUnlocked ? `
+      <div class="section-title">${t('secBackend')}</div>
+      <div class="card-box">
+        <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" id="forceMockChk" ${forceMock ? 'checked' : ''} /> ${t('forceMockLabel')}
+        </label>
+        <input id="customApiInput" type="text" value="${escapeHtml(customUrl)}" placeholder="${escapeHtml(t('customApiPh'))}" />
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+          <span class="muted">遗珍随机增生率：</span>
+          <input id="relicChanceInput" type="number" min="0" max="1" step="0.05" value="${getRelicSpawnConfig().irregularChance}" style="width:76px" />
+          <span class="muted">冷却(秒)：</span>
+          <input id="relicIntervalInput" type="number" min="5" max="3600" step="5" value="${Math.round(getRelicSpawnConfig().minIntervalMs / 1000)}" style="width:82px" />
+        </div>
+        <div class="actions" style="margin-top:6px">
+          <button class="btn small glass" id="lockTestBtn">${t('lockTestBtn')}</button>
+          <button class="btn small glass" id="testApiBtn">${t('testApiBtn')}</button>
+          <button class="btn small glass active" id="saveApiBtn">${t('saveApiBtn')}</button>
+        </div>
+      </div>` : `<div class="settings-footer-note" id="openCipherFromSettings">${t('devHintBar')}</div>`}
+    `;
+  }
+
   openModal(`
     <h3>${t('settingsModalTitle')} <button class="btn small glass" id="closeModalBtn">${t('doneBtn')}</button></h3>
-
-    <div class="section-title">${t('secLang')}</div>
-    <div class="card-box">
-      <div class="pill-row">
-        ${SUPPORTED_LANGS.map((l) =>
-          `<button class="btn small glass lang-opt-btn ${curLang === l.code ? 'active' : ''}" data-lang="${l.code}">${l.full}</button>`
-        ).join('')}
-      </div>
-    </div>
-
-    <div class="section-title">${t('secQuickHub')}</div>
-    <div class="card-box">
-      <div class="pill-row">
-        <button class="btn small glass active" id="setArchiveBtn">${t('archiveBtn')}</button>
-        <button class="btn small glass ${state.foldActive ? 'active' : ''}" id="setFoldBtn">${t('foldBtn')}</button>
-        <button class="btn small glass ${state.reverseEntropy ? 'active' : ''}" id="setReverseBtn">${t('reverseBtn')}</button>
-        <button class="btn small glass" id="setKeyBtn">${t('keyBtn')}</button>
-        <button class="btn small glass" id="setCardBtn">${t('cardBtn')}</button>
-      </div>
-    </div>
-
-    <div class="section-title">${t('secCalendar')}</div>
-    <div class="card-box">
-      <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-        <span id="modalSeasonText">${t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(s) })}</span>
-        <span style="color:var(--gold)" id="modalDayCode">D${String(Math.floor(state.day)).padStart(2, '0')} / 28</span>
-      </div>
-      <input id="modalDaySlider" type="range" min="1" max="28" step="0.1" value="${state.day}" />
-      <div class="pill-row">
-        <button class="btn small glass season-jump" data-day="4">🌸 ${t('season_spring')}</button>
-        <button class="btn small glass season-jump" data-day="11">🌿 ${t('season_summer')}</button>
-        <button class="btn small glass season-jump" data-day="18">🍁 ${t('season_autumn')}</button>
-        <button class="btn small glass season-jump" data-day="25">❄️ ${t('season_winter')}</button>
-      </div>
-    </div>
-
-    <div class="section-title">${t('secWeather')}</div>
-    <div class="card-box">
-      <div class="muted" style="margin-bottom:4px">${t('weatherOverrideLabel')}</div>
-      <div class="pill-row">
-        ${Object.keys(WEATHER_LABELS).map((k) =>
-          `<button class="btn small glass weather-btn ${state.weatherOverride === k ? 'active' : ''}" data-w="${k}">${t(`weather_${k}`)}</button>`
-        ).join('')}
-      </div>
-      <div class="muted" style="margin:8px 0 4px">${t('daytimeOverrideLabel')}</div>
-      <div class="pill-row">
-        ${Object.keys(DAYTIME_LABELS).map((k) =>
-          `<button class="btn small glass daytime-btn ${state.timeOfDayOverride === k ? 'active' : ''}" data-t="${k}">${t(`daytime_${k}`)}</button>`
-        ).join('')}
-      </div>
-    </div>
-
-    <div class="section-title">${t('secAudio')}</div>
-    <div class="card-box">
-      <div class="pill-row">
-        <button class="btn small glass ${state.autoOrbit ? 'active' : ''}" id="autoOrbitBtn">${state.autoOrbit ? t('autoOrbitOn') : t('autoOrbitOff')}</button>
-        <button class="btn small glass ${!audio.muted ? 'active' : ''}" id="modalMuteBtn">${audio.muted ? t('modalSoundOff') : t('modalSoundOn')}</button>
-      </div>
-    </div>
-
-    ${testEntryUnlocked ? `
-    <div class="section-title">${t('secBackend')}</div>
-    <div class="card-box">
-      <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="forceMockChk" ${forceMock ? 'checked' : ''} /> ${t('forceMockLabel')}
-      </label>
-      <input id="customApiInput" type="text" value="${customUrl}" placeholder="${t('customApiPh')}" />
-      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
-        <span class="muted">遗珍随机增生率：</span>
-        <input id="relicChanceInput" type="number" min="0" max="1" step="0.05" value="${getRelicSpawnConfig().irregularChance}" style="width:76px" />
-        <span class="muted">冷却(秒)：</span>
-        <input id="relicIntervalInput" type="number" min="5" max="3600" step="5" value="${Math.round(getRelicSpawnConfig().minIntervalMs / 1000)}" style="width:82px" />
-      </div>
-      <div class="actions" style="margin-top:6px">
-        <button class="btn small glass" id="lockTestBtn">${t('lockTestBtn')}</button>
-        <button class="btn small glass" id="testApiBtn">${t('testApiBtn')}</button>
-        <button class="btn small glass active" id="saveApiBtn">${t('saveApiBtn')}</button>
-      </div>
-    </div>` : ''}
-
-    <div class="section-title">${t('secShare')}</div>
-    <div class="card-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <span class="muted">${t('seedLabel', { seed: homeSeed })}</span>
-      <div style="display:flex;gap:6px">
-        <button class="btn small glass active" id="shareVisitBtn">${t('shareVisitBtn')}</button>
-        <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
-      </div>
-    </div>
+    ${segHtml}
+    ${bodyHtml}
   `);
 
   document.getElementById('closeModalBtn').onclick = closeModal;
-
-  document.querySelectorAll('.lang-opt-btn').forEach((btn) => {
-    btn.onclick = () => {
-      setLang(btn.dataset.lang);
-      showToast(t('toastLangSwitched'));
-      openSettingsModal();
-    };
+  document.querySelectorAll('[data-subtab]').forEach((btn) => {
+    btn.onclick = () => openSettingsModal(btn.dataset.subtab);
   });
 
-  const slider = document.getElementById('modalDaySlider');
-  const syncSliderDisplay = (val) => {
-    state.day = Number(val);
-    updateSeasonUI();
-    const ns = getSeasonProfile(state.day);
-    document.getElementById('modalSeasonText').textContent = t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(ns) });
-    document.getElementById('modalDayCode').textContent = `D${String(Math.floor(state.day)).padStart(2, '0')} / 28`;
-  };
-  slider.oninput = (e) => syncSliderDisplay(e.target.value);
-  document.querySelectorAll('.season-jump').forEach((btn) => {
-    btn.onclick = () => {
-      slider.value = btn.dataset.day;
-      syncSliderDisplay(btn.dataset.day);
-    };
-  });
-
-  document.querySelectorAll('.weather-btn').forEach((btn) => {
-    btn.onclick = () => {
-      state.weatherOverride = btn.dataset.w;
-      localStorage.setItem('fushan_weather', state.weatherOverride);
+  if (activeSubTab === 'atmosphere') {
+    const slider = document.getElementById('modalDaySlider');
+    const syncSliderDisplay = (val) => {
+      state.day = Number(val);
       updateSeasonUI();
-      openSettingsModal();
+      const ns = getSeasonProfile(state.day);
+      document.getElementById('modalSeasonText').textContent = t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(ns) });
+      document.getElementById('modalDayCode').textContent = `D${String(Math.floor(state.day)).padStart(2, '0')} / 28`;
     };
-  });
-
-  document.querySelectorAll('.daytime-btn').forEach((btn) => {
-    btn.onclick = () => {
-      state.timeOfDayOverride = btn.dataset.t;
-      localStorage.setItem('fushan_daytime', state.timeOfDayOverride);
-      updateSeasonUI();
-      openSettingsModal();
+    slider.oninput = (e) => syncSliderDisplay(e.target.value);
+    document.querySelectorAll('.season-jump').forEach((btn) => {
+      btn.onclick = () => {
+        slider.value = btn.dataset.day;
+        syncSliderDisplay(btn.dataset.day);
+      };
+    });
+    document.querySelectorAll('.weather-btn').forEach((btn) => {
+      btn.onclick = () => {
+        state.weatherOverride = btn.dataset.w;
+        localStorage.setItem('fushan_weather', state.weatherOverride);
+        updateSeasonUI();
+        openSettingsModal('atmosphere');
+      };
+    });
+    document.querySelectorAll('.daytime-btn').forEach((btn) => {
+      btn.onclick = () => {
+        state.timeOfDayOverride = btn.dataset.t;
+        localStorage.setItem('fushan_daytime', state.timeOfDayOverride);
+        updateSeasonUI();
+        openSettingsModal('atmosphere');
+      };
+    });
+    document.getElementById('autoOrbitBtn').onclick = () => {
+      state.autoOrbit = !state.autoOrbit;
+      openSettingsModal('atmosphere');
     };
-  });
-
-  document.getElementById('autoOrbitBtn').onclick = () => {
-    state.autoOrbit = !state.autoOrbit;
-    openSettingsModal();
-  };
-  document.getElementById('modalMuteBtn').onclick = () => {
-    audio.setMuted(!audio.muted);
-    refreshMuteBtn();
-    openSettingsModal();
-  };
-
-  if (testEntryUnlocked) {
-    document.getElementById('lockTestBtn').onclick = () => {
-      setTestEntryUnlocked(false);
-      showToast(t('toastTestLocked'));
-      openSettingsModal();
+    document.getElementById('modalMuteBtn').onclick = () => {
+      audio.setMuted(!audio.muted);
+      refreshMuteBtn();
+      openSettingsModal('atmosphere');
     };
-    document.getElementById('saveApiBtn').onclick = async () => {
-      const ch = Number(document.getElementById('relicChanceInput').value);
-      const iv = Number(document.getElementById('relicIntervalInput').value);
-      setRelicSpawnConfig({
-        irregularChance: Number.isFinite(ch) ? Math.min(1, Math.max(0, ch)) : 0.24,
-        minIntervalMs: Number.isFinite(iv) ? Math.max(5000, iv * 1000) : 45000
-      });
-      api.setConfig({
-        forceMock: document.getElementById('forceMockChk').checked,
-        customUrl: document.getElementById('customApiInput').value
-      });
-      await refreshGalaxyOverview();
-      const h = await refreshHealthStatus();
-      showToast(h.live ? t('toastApiLive') : t('toastApiMock'));
+  } else if (activeSubTab === 'archive') {
+    document.getElementById('setArchiveBtn').onclick = () => openArchiveModal('relics');
+    document.getElementById('setFoldBtn').onclick = () => {
+      toggleFoldRift();
+      openSettingsModal('archive');
     };
-    document.getElementById('testApiBtn').onclick = async () => {
-      api.setConfig({
-        forceMock: document.getElementById('forceMockChk').checked,
-        customUrl: document.getElementById('customApiInput').value
-      });
-      const h = await refreshHealthStatus();
-      showToast(h.live ? t('toastApiTestOk', { service: h.service || 'live' }) : t('toastApiTestFail'));
+    document.getElementById('setReverseBtn').onclick = () => {
+      toggleReverseEntropy();
+      openSettingsModal('archive');
     };
+    document.getElementById('setKeyBtn').onclick = () => openSoulKeyModal();
+    document.getElementById('setCardBtn').onclick = () => {
+      closeModal();
+      exportSpecimenCard();
+    };
+  } else {
+    document.querySelectorAll('.lang-opt-btn').forEach((btn) => {
+      btn.onclick = () => {
+        setLang(btn.dataset.lang);
+        showToast(t('toastLangSwitched'));
+        openSettingsModal('system');
+      };
+    });
+    document.getElementById('shareVisitBtn').onclick = () => {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
+      navigator.clipboard?.writeText(shareUrl);
+      showToast(t('toastShareCopied'));
+    };
+    document.getElementById('rerollSeedBtn').onclick = () => {
+      closeModal();
+      openGenesisScreen();
+    };
+    if (testEntryUnlocked) {
+      document.getElementById('lockTestBtn').onclick = () => {
+        setTestEntryUnlocked(false);
+        showToast(t('toastTestLocked'));
+        openSettingsModal('system');
+      };
+      document.getElementById('saveApiBtn').onclick = async () => {
+        const ch = Number(document.getElementById('relicChanceInput').value);
+        const iv = Number(document.getElementById('relicIntervalInput').value);
+        setRelicSpawnConfig({
+          irregularChance: Number.isFinite(ch) ? Math.min(1, Math.max(0, ch)) : 0.24,
+          minIntervalMs: Number.isFinite(iv) ? Math.max(5000, iv * 1000) : 45000
+        });
+        api.setConfig({
+          forceMock: document.getElementById('forceMockChk').checked,
+          customUrl: document.getElementById('customApiInput').value
+        });
+        await refreshGalaxyOverview();
+        const h = await refreshHealthStatus();
+        showToast(h.live ? t('toastApiLive') : t('toastApiMock'));
+      };
+      document.getElementById('testApiBtn').onclick = async () => {
+        api.setConfig({
+          forceMock: document.getElementById('forceMockChk').checked,
+          customUrl: document.getElementById('customApiInput').value
+        });
+        const h = await refreshHealthStatus();
+        showToast(h.live ? t('toastApiTestOk', { service: h.service || 'live' }) : t('toastApiTestFail'));
+      };
+    } else {
+      document.getElementById('openCipherFromSettings').onclick = () => {
+        closeModal();
+        openDandelionInline();
+      };
+    }
   }
+}
 
-  document.getElementById('shareVisitBtn').onclick = () => {
-    const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
-    navigator.clipboard?.writeText(shareUrl);
-    showToast(t('toastShareCopied'));
+const orbitCoreBtn = document.getElementById('orbitCoreBtn');
+if (orbitCoreBtn && orbitCompassEl) {
+  orbitCoreBtn.onclick = (e) => {
+    e.stopPropagation();
+    orbitCompassEl.classList.toggle('open');
+    audio.playChime(orbitCompassEl.classList.contains('open') ? 528 : 392);
+    wakeHud();
   };
-
-  document.getElementById('rerollSeedBtn').onclick = () => {
-    closeModal();
-    openGenesisScreen();
+  document.addEventListener('pointerdown', (e) => {
+    if (!orbitCompassEl.contains(e.target)) {
+      orbitCompassEl.classList.remove('open');
+    }
+  });
+}
+const settingsBtnEl = document.getElementById('settingsBtn');
+if (settingsBtnEl) {
+  settingsBtnEl.onclick = (e) => {
+    e.stopPropagation();
+    orbitCompassEl?.classList.remove('open');
+    openSettingsModal();
   };
 }
-document.getElementById('settingsBtn').onclick = openSettingsModal;
 
 // ==========================================
 // 📖 岁物图鉴与星海收藏（遗珍 / 回灯 / 山灵回响）
@@ -1338,10 +1453,10 @@ function openArchiveModal(activeTab = 'relics') {
           return `
           <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
             <div class="capsule-meta-row">
-              <strong style="color:var(--gold)">✨ ${getLocalizedRelicName(r, getLang())}</strong>
-              <span class="season-tag">D${dayNum} · ${getLocalizedSeasonName(season)}</span>
+              <strong style="color:var(--gold)">✨ ${escapeHtml(getLocalizedRelicName(r, getLang()))}</strong>
+              <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
             </div>
-            <div class="muted" style="font-size:11px;margin-bottom:4px">${t('archiveRelicFrom', { id: r.fromPlanetId })} · ${fmtTime(r.at)}</div>
+            <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(t('archiveRelicFrom', { id: r.fromPlanetId }))} · ${escapeHtml(fmtTime(r.at))}</div>
             <div>「${escapeHtml(r.note)}」</div>
             <div class="capsule-actions">
               <button class="btn small glass ${r.placed ? 'active' : ''} relic-place-btn" data-idx="${idx}">${r.placed ? t('relicPlacedBtn') : t('relicPlaceBtn')}</button>
@@ -1357,11 +1472,11 @@ function openArchiveModal(activeTab = 'relics') {
           return `
           <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
             <div class="capsule-meta-row">
-              <strong style="color:var(--gold)">${t('archiveLanternFrom', { id: l.fromPlanetId })}</strong>
-              <span class="season-tag">D${dayNum} · ${getLocalizedSeasonName(season)}</span>
+              <strong style="color:var(--gold)">${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
+              <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
             </div>
-            <div class="muted" style="font-size:11px;margin-bottom:4px">${fmtTime(l.at)}</div>
-            <div>「${l.text}」</div>
+            <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(l.at))}</div>
+            <div>「${escapeHtml(l.text)}」</div>
             <div class="capsule-actions">
               <button class="btn small glass lantern-rewind-btn" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
               <button class="btn small glass active lantern-export-btn" data-idx="${idx}">${t('capsuleExportLanternBtn')}</button>
@@ -1377,11 +1492,11 @@ function openArchiveModal(activeTab = 'relics') {
           return `
           <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
             <div class="capsule-meta-row">
-              <span class="muted">${t('archiveOracleQ', { q: o.question })}</span>
-              <span class="season-tag">D${dayNum} · ${getLocalizedSeasonName(season)}</span>
+              <span class="muted">${escapeHtml(t('archiveOracleQ', { q: o.question }))}</span>
+              <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
             </div>
-            <div class="muted" style="font-size:11px;margin-bottom:4px">${fmtTime(o.at)}</div>
-            <strong style="color:var(--gold)">「${o.answer}」</strong>
+            <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(o.at))}</div>
+            <strong style="color:var(--gold)">「${escapeHtml(o.answer)}」</strong>
             <div class="capsule-actions">
               <button class="btn small glass oracle-rewind-btn" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
               <button class="btn small glass active oracle-reexport-btn" data-idx="${idx}">${t('capsuleReexportOracleBtn')}</button>
@@ -1633,7 +1748,7 @@ function exportOracleSignCard({ question, answer, seasonName, weatherLabel, sour
 }
 
 // 🌬️ 无弹窗答案蒲公英：山顶凝结 → 页面直出问风条 → 长按 0.8s 蓄力吹散 → 金色光籽落回山顶
-const hudBottomEl = document.querySelector('.hud-bottom');
+const hudBottomEl = document.getElementById('starlightDock') || document.querySelector('.hud-bottom');
 const dandelionDockEl = document.getElementById('dandelionDock');
 const dandelionInputEl = document.getElementById('dandelionInlineInput');
 const dandelionHoldBtn = document.getElementById('dandelionHoldBtn');
@@ -1924,16 +2039,12 @@ setInterval(async () => {
 
 // 🔑 灵魂星匙
 function openSoulKeyModal() {
-  let recoveryKey = localStorage.getItem('fushan_recovery_key');
-  if (!recoveryKey) {
-    recoveryKey = 'FSK-' + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-    localStorage.setItem('fushan_recovery_key', recoveryKey);
-  }
+  const recoveryKey = getOrCreateRecoveryKey();
   openModal(`
     <h3>${t('keyModalTitle')} <button class="btn small glass" id="closeModalBtn">${t('closeBtn')}</button></h3>
     <div class="card-box">
-      ${t('keyPlanetLabel')}<strong>${planetId}</strong><br/>
-      ${t('keyLocalLabel')}<strong style="color:var(--cyan);user-select:text">${recoveryKey}</strong><br/>
+      ${t('keyPlanetLabel')}<strong>${escapeHtml(planetId)}</strong><br/>
+      ${t('keyLocalLabel')}<strong style="color:var(--cyan);user-select:text">${escapeHtml(recoveryKey)}</strong><br/>
       <span class="muted">${t('keyPrivacyDesc')}</span>
     </div>
     <div class="actions" style="margin-top:6px">
@@ -1943,7 +2054,7 @@ function openSoulKeyModal() {
 
     <div class="section-title">${t('keyRestoreSec')}</div>
     <div class="card-box">
-      <input id="restoreKeyInput" type="text" placeholder="${t('keyRestorePh')}" />
+      <input id="restoreKeyInput" type="text" placeholder="${escapeHtml(t('keyRestorePh'))}" />
       <div class="actions" style="margin-top:6px">
         <button class="btn small glass active" id="restoreKeyBtn">${t('keyRestoreBtn')}</button>
       </div>
@@ -1955,10 +2066,19 @@ function openSoulKeyModal() {
     showToast(t('toastKeyCopied'));
   };
   document.getElementById('bindCloudBtn').onclick = async () => {
-    const ownerHash = await sha256Hex(recoveryKey);
-    const res = await api.bindPlanet({ ownerHash, planetId, seed: homeSeed, encryptedSnapshot: btoa(JSON.stringify({ day: state.day })) });
-    showToast(res.mock ? t('toastKeyBoundMock') : t('toastKeyBoundLive'));
-    closeModal();
+    try {
+      const ownerHash = await sha256Hex(recoveryKey);
+      const res = await api.bindPlanet({
+        ownerHash,
+        planetId,
+        seed: homeSeed,
+        encryptedSnapshot: encodeSnapshot({ day: state.day })
+      });
+      showToast(res.mock ? t('toastKeyBoundMock') : t('toastKeyBoundLive'));
+      closeModal();
+    } catch (err) {
+      showToast(err.message || t('toastRestoreFail'));
+    }
   };
   document.getElementById('restoreKeyBtn').onclick = () => {
     restoreByRecoveryKey(document.getElementById('restoreKeyInput').value.trim());
@@ -2023,28 +2143,37 @@ onLangChange(() => {
   updateInlineHoldLabel();
   const relicNameEl = document.getElementById('relicNameLive');
   if (relicNameEl && lastClaimedRelic) relicNameEl.textContent = getLocalizedRelicName(lastClaimedRelic, getLang());
-  if (document.getElementById('modalMask').classList.contains('open') && document.querySelector('[data-tab]')) {
-    const activeBtn = document.querySelector('[data-tab].active');
-    openArchiveModal(activeBtn ? activeBtn.dataset.tab : 'relics');
+  if (document.getElementById('modalMask').classList.contains('open')) {
+    if (document.querySelector('[data-tab]')) {
+      const activeBtn = document.querySelector('[data-tab].active');
+      openArchiveModal(activeBtn ? activeBtn.dataset.tab : 'relics');
+    } else if (document.querySelector('[data-subtab]')) {
+      const activeSub = document.querySelector('[data-subtab].active');
+      openSettingsModal(activeSub ? activeSub.dataset.subtab : 'atmosphere');
+    }
   }
 });
 refreshLangButtons();
 
-// 启动检测 + 静默 90 天保活心跳 + 加载访客石与星海总图
+// 启动瞬间先行呈现山体与遗珍，再非阻塞同步联机状态与星海总图，保证首屏秒开、过渡丝滑
 (async () => {
-  const health = await refreshHealthStatus();
-  if (health.live && api.sessionToken) {
-    api.syncPlanet(btoa(JSON.stringify({ day: state.day }))).catch(() => {});
-  }
   syncPlacedRelicsToMountain();
-  await loadVisitorStonesFor(state.currentSeed);
-  await refreshGalaxyOverview();
+  loadVisitorStonesFor(state.currentSeed).catch(() => {});
+  refreshGalaxyOverview().catch(() => {});
+  const health = await refreshHealthStatus();
+  if (health.live) {
+    if (api.sessionToken) {
+      api.syncPlanet(encodeSnapshot({ day: state.day })).catch(() => {});
+    } else if (isOnboarded) {
+      autoEnsureCloudBind();
+    }
+  }
   if (isOnboarded && !localStorage.getItem('fushan_zoom_hint_seen')) {
     setTimeout(() => {
       if (!isAnyOverlayOpen()) {
         showToast(t('toastZoomDiscover'));
         localStorage.setItem('fushan_zoom_hint_seen', '1');
       }
-    }, 3200);
+    }, 3600);
   }
 })();

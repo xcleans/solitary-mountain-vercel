@@ -78,7 +78,7 @@ export const RELIC_CATALOG = [
 // 可配置的遗珍不定期随机生成参数（支持 localStorage 覆盖）
 export const DEFAULT_RELIC_SPAWN_CONFIG = {
   irregularChance: 0.24,      // 每次刷新/扫描触发不定期额外生成的概率
-  minIntervalMs: 60 * 1000,     // 两次不定期生成之间的最短冷却间隔（毫秒）
+  minIntervalMs: 45 * 1000,     // 两次不定期生成之间的最短冷却间隔（毫秒）
   maxRelicsPerPlanet: 4         // 单颗荒芜星最多共存未拾取遗珍数
 };
 

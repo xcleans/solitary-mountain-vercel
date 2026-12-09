@@ -105,13 +105,14 @@ export function applyCors(req, res) {
   return false;
 }
 
-export async function checkRateLimit(req, limit = 60) {
+export async function checkRateLimit(req, limit = 60, bucket = 'default') {
   const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   if (!redisUrl || !redisToken) return true;
   const rawIp = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
   const digest = crypto.createHmac('sha256', SESSION_SECRET).update(rawIp).digest('hex').slice(0, 16);
-  const key = KEYS.rate(digest);
+  const safeBucket = cleanId(bucket, 24) || 'default';
+  const key = KEYS.rate(`${safeBucket}:${digest}`);
   const count = await redis.incr(key);
   if (count === 1) await redis.expire(key, 60);
   return count <= limit;

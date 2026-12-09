@@ -1,6 +1,6 @@
 import { botPlanets, liveWilderness } from '../_lib/bots.js';
 import { persistLiveWilderness } from '../_lib/seed.js';
-import { applyCors, checkRateLimit, cleanId, ensureBotWorld, EXILE_DAYS, KEYS, maybeSpawnIrregularRelic, publicRelic, recordVisit, redis, redisConfigured, spawnConfigFromQuery, withStore } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, cleanId, ensureBotWorld, EXILE_DAYS, KEYS, maybeSpawnIrregularRelic, publicRelic, recordVisit, redis, redisConfigured, withStore } from '../_lib/vault.js';
 
 function shuffle(list) {
   const copy = list.slice();
@@ -15,18 +15,18 @@ function shuffle(list) {
 
 async function fromStore(req) {
   if (req.method !== 'GET' && req.method !== 'POST') return { status: 405, body: { ok: false, error: 'Method Not Allowed' } };
-  if (!(await checkRateLimit(req))) return { status: 429, body: { ok: false, error: 'Too many requests' } };
+  if (!(await checkRateLimit(req, 30, 'scan'))) return { status: 429, body: { ok: false, error: 'Too many requests' } };
 
   await ensureBotWorld();
   const sampled = await redis.srandmember(KEYS.exiledIndex, 24);
   const ids = Array.isArray(sampled) ? sampled : sampled ? [sampled] : [];
   const now = Date.now();
-  const spawnOverride = spawnConfigFromQuery(req.query || {});
+  const rawPlanets = ids.length ? ((await redis.mget(...ids.map((id) => KEYS.planet(id)))) || []) : [];
   const planets = [];
-  for (const id of ids) {
-    const planet = await redis.get(KEYS.planet(id));
+  const writes = [];
+  for (const planet of rawPlanets) {
     if (!planet || !planet.exiled) continue;
-    if (maybeSpawnIrregularRelic(planet, now, spawnOverride)) await redis.set(KEYS.planet(planet.planetId), planet);
+    if (maybeSpawnIrregularRelic(planet, now)) writes.push(redis.set(KEYS.planet(planet.planetId), planet));
     const relics = (planet.relics || [])
       .filter((relic) => !relic.claimed)
       .map(publicRelic);
@@ -39,6 +39,7 @@ async function fromStore(req) {
       relics
     });
   }
+  if (writes.length) await Promise.all(writes);
 
   const born = await persistLiveWilderness();
   const ordered = shuffle(planets);

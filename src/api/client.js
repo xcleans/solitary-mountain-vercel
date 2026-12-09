@@ -1,42 +1,12 @@
+import { rollPlanetRelics } from '../engine/relics.js';
 // 统一后端联机客户端（Vercel 同域 / 自定义域名 / Mock 兜底 + 星海总图 + 双向双生共鸣 + 访客留石）
-const MOCK_EXILED_PLANETS = [
-  {
-    planetId: 'FS-25·3D9A·CHRONO',
-    seed: 3948172,
-    exiled: true,
-    daysAdrift: 95,
-    relics: [
-      { id: 'relic_chrono_1', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。', claimed: false },
-      { id: 'relic_chrono_2', name: '逆熵怀表残片', note: '时间在这里停在了第 28 个黄昏。', claimed: false }
-    ]
-  },
-  {
-    planetId: 'FS-25·7F2B·MIST',
-    seed: 7182934,
-    exiled: true,
-    daysAdrift: 118,
-    relics: [
-      { id: 'relic_mist_1', name: '松风风铃骨', note: '山顶起雾的那天，我把焦虑留在云海里了。', claimed: false }
-    ]
-  },
-  {
-    planetId: 'FS-24·9A1C·VALE',
-    seed: 5521983,
-    exiled: true,
-    daysAdrift: 142,
-    relics: [
-      { id: 'relic_vale_1', name: '初雪琉璃印', note: '愿下一位拾得它的旅人，今夜好眠。', claimed: false }
-    ]
-  },
-  {
-    planetId: 'FS-25·4E8D·SOL',
-    seed: 8832145,
-    exiled: true,
-    daysAdrift: 103,
-    relics: [
-      { id: 'relic_sol_1', name: '旧日星图残页', note: '走慢一点，星海不会催促任何一颗孤星。', claimed: false }
-    ]
-  }
+const MOCK_EXILED_SEEDS = [
+  { planetId: 'FS-25·3D9A·CHRONO', seed: 3948172, daysAdrift: 95 },
+  { planetId: 'FS-25·7F2B·MIST', seed: 7182934, daysAdrift: 118 },
+  { planetId: 'FS-24·9A1C·VALE', seed: 5521983, daysAdrift: 142 },
+  { planetId: 'FS-25·4E8D·SOL', seed: 8832145, daysAdrift: 103 },
+  { planetId: 'FS-24·6B4E·ARCH', seed: 6291847, daysAdrift: 129 },
+  { planetId: 'FS-25·2C8F·BELL', seed: 4719203, daysAdrift: 109 }
 ];
 
 const MOCK_LANTERNS = [
@@ -44,12 +14,26 @@ const MOCK_LANTERNS = [
   { fromPlanetId: 'FS-26·4B2A·SOL', text: '把焦虑折成纸船，放进星海里漂走吧。' }
 ];
 
-const FALLBACK_ORACLES = [
-  '山风不问归期，云散时答案自会落在石阶上。',
-  '把急促的呼吸交给松涛，慢下来的那一刻已在路上。',
-  '星轨从不催促黎明，你只需照亮脚下这一步。',
-  '落叶归根并非结束，而是为下一季留出空隙。'
-];
+const FALLBACK_ORACLES = {
+  zh: [
+    '山风不问归期，云散时答案自会落在石阶上。',
+    '把急促的呼吸交给松涛，慢下来的那一刻已在路上。',
+    '星轨从不催促黎明，你只需照亮脚下这一步。',
+    '落叶归根并非结束，而是为下一季留出空隙。'
+  ],
+  en: [
+    'Mountain wind never rushes; when clouds part, the answer rests on the stone.',
+    'Give your hurried breath to the pines—slowing down is already arriving.',
+    'Starlight never hurries dawn; light only the single step beneath you.',
+    'A falling leaf is not an ending, only room made for the next season.'
+  ],
+  ja: [
+    '山風は帰りを急がず、雲が晴れるころ答えは石段に落ちる。',
+    '急ぐ呼吸を松風に預ければ、緩むその瞬間に道はもう開いている。',
+    '星軌は夜明けを急かさない、ただ足元の一歩だけを照らせばいい。',
+    '落ち葉は終わりではなく、次の季節のための静かな余白になる。'
+  ]
+};
 
 export class FuShanApiClient {
   constructor() {
@@ -71,10 +55,10 @@ export class FuShanApiClient {
     this.reloadConfig();
   }
 
-  async _request(path, { method = 'GET', body, auth = false } = {}) {
+  async _request(path, { method = 'GET', body, auth = false, timeoutMs = 5000 } = {}) {
     if (this.forceMock || !this.baseUrl) throw new Error('mock_mode');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8500);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (auth && this.sessionToken) headers.Authorization = `Bearer ${this.sessionToken}`;
@@ -116,8 +100,16 @@ export class FuShanApiClient {
       }
       return res;
     } catch (err) {
-      if (err.message !== 'mock_mode' && !payload.planetId) throw err;
-      return { ok: true, restored: !payload.planetId, planetId: payload.planetId || 'FS-26·MOCK·RESTORE', seed: payload.seed || 482910, mock: true };
+      if (err.message === 'mock_mode' || this.forceMock) {
+        return {
+          ok: true,
+          restored: !payload.planetId,
+          planetId: payload.planetId || 'FS-26·MOCK·RESTORE',
+          seed: payload.seed || 482910,
+          mock: true
+        };
+      }
+      throw err;
     }
   }
 
@@ -130,6 +122,23 @@ export class FuShanApiClient {
     }
   }
 
+  _buildMockExiledPlanets() {
+    this._claimedMockRelicIds = this._claimedMockRelicIds || new Set();
+    const now = Date.now();
+    return MOCK_EXILED_SEEDS.map((meta) => {
+      const relics = rollPlanetRelics(meta.seed, { allowIrregular: true, now })
+        .filter((r) => !this._claimedMockRelicIds.has(r.id));
+      return {
+        planetId: meta.planetId,
+        seed: meta.seed,
+        exiled: relics.length > 0,
+        daysAdrift: meta.daysAdrift,
+        relicCount: relics.length,
+        relics
+      };
+    });
+  }
+
   async getGalaxyOverview(spawn) {
     try {
       const query = spawn
@@ -140,12 +149,7 @@ export class FuShanApiClient {
       return {
         ok: true,
         mock: true,
-        planets: MOCK_EXILED_PLANETS.map((p) => ({
-          ...p,
-          relics: p.relics.filter((r) => !r.claimed),
-          relicCount: p.relics.filter((r) => !r.claimed).length,
-          exiled: p.relics.some((r) => !r.claimed)
-        }))
+        planets: this._buildMockExiledPlanets()
       };
     }
   }
@@ -157,9 +161,7 @@ export class FuShanApiClient {
       return {
         ok: true,
         mock: true,
-        planets: MOCK_EXILED_PLANETS
-          .map((p) => ({ ...p, relics: p.relics.filter((r) => !r.claimed) }))
-          .filter((p) => p.relics.length > 0)
+        planets: this._buildMockExiledPlanets().filter((p) => p.relics.length > 0)
       };
     }
   }
@@ -168,19 +170,23 @@ export class FuShanApiClient {
     try {
       return await this._request('/api/wilderness/claim', { method: 'POST', body: { targetPlanetId, relicId, fromPlanetId, clientId } });
     } catch {
-      for (const p of MOCK_EXILED_PLANETS) {
+      this._claimedMockRelicIds = this._claimedMockRelicIds || new Set();
+      let matched = null;
+      for (const p of this._buildMockExiledPlanets()) {
         if (p.planetId === targetPlanetId) {
           const found = p.relics.find((r) => r.id === relicId);
           if (found) {
-            found.claimed = true;
-            return { ok: true, mock: true, relic: { ...found, fromPlanetId: targetPlanetId } };
+            matched = { ...found, fromPlanetId: targetPlanetId };
+            break;
           }
         }
       }
+      this._claimedMockRelicIds.add(relicId);
+      if (matched) return { ok: true, mock: true, relic: matched };
       return {
         ok: true,
         mock: true,
-        relic: { id: relicId, name: '琥珀星尘瓶', note: '一段来自荒芜星海的回响。', fromPlanetId: targetPlanetId }
+        relic: { id: relicId, kind: 'amber_bottle', name: '琥珀星尘瓶', note: '若有人穿过光缝来到这里，请替我听一场秋风。', fromPlanetId: targetPlanetId }
       };
     }
   }
@@ -197,13 +203,14 @@ export class FuShanApiClient {
 
   async askDandelion(payload) {
     try {
-      return await this._request('/api/dandelion/oracle', { method: 'POST', body: payload });
+      return await this._request('/api/dandelion/oracle', { method: 'POST', body: payload, timeoutMs: 10000 });
     } catch {
+      const pool = FALLBACK_ORACLES[payload?.lang] || FALLBACK_ORACLES.zh;
       return {
         ok: true,
         mock: true,
         source: 'fallback',
-        answer: FALLBACK_ORACLES[Math.floor(Math.random() * FALLBACK_ORACLES.length)]
+        answer: pool[Math.floor(Math.random() * pool.length)]
       };
     }
   }

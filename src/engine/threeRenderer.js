@@ -250,8 +250,15 @@ export class ThreeWebGLRenderer {
     this._buildFoldSeamRing();
     this._buildWormholeTunnel();
 
+    this.entryEase = 0.0;
+    this._firstFrameFired = false;
+
     this._onResize = () => this.resize();
     window.addEventListener('resize', this._onResize);
+  }
+
+  triggerEntryGlide() {
+    this.entryEase = 0.0;
   }
 
   _buildSkyAndStars() {
@@ -510,17 +517,17 @@ export class ThreeWebGLRenderer {
 
       let miniMesh = null;
       if (!p.isHome) {
-        const { geo } = buildFloatingMountainGeometry(p.seed, 'low');
+        const { geo } = buildFloatingMountainGeometry(p.seed, 'high');
         const mMat = new THREE.MeshStandardMaterial({
           color: baseColor,
-          roughness: 0.78,
-          metalness: 0.1,
+          roughness: 0.76,
+          metalness: 0.08,
           flatShading: true,
           transparent: true,
           opacity: 0
         });
         miniMesh = new THREE.Mesh(geo, mMat);
-        miniMesh.scale.setScalar(0.62);
+        miniMesh.scale.setScalar(0.72);
         miniMesh.userData = { galaxyPlanet: p };
         nodeGroup.add(miniMesh);
       }
@@ -1251,26 +1258,65 @@ export class ThreeWebGLRenderer {
   }
 
   _buildWormholeTunnel() {
-    const count = 420;
+    this.wormholeGroup = new THREE.Group();
+    const count = 560;
     const pos = new Float32Array(count * 3);
+    const cols = new Float32Array(count * 3);
+    const cGold = new THREE.Color(0xf6d58e);
+    const cCyan = new THREE.Color(0x7be3f6);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r = 0.8 + Math.random() * 2.8;
+      const r = 0.55 + Math.random() * 3.4;
+      const z = -1.2 - Math.random() * 14;
       pos[i * 3] = Math.cos(a) * r;
       pos[i * 3 + 1] = Math.sin(a) * r;
-      pos[i * 3 + 2] = -Math.random() * 26;
+      pos[i * 3 + 2] = z;
+      const c = i % 3 === 0 ? cCyan : cGold;
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.wormholeMat = new THREE.PointsMaterial({ color: 0xf6d58e, size: 0.14, transparent: true, opacity: 0 });
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    this.wormholeMat = new THREE.PointsMaterial({
+      size: 0.28,
+      map: this.particleTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
     this.wormholePoints = new THREE.Points(geo, this.wormholeMat);
-    this.scene.add(this.wormholePoints);
+    this.wormholeGroup.add(this.wormholePoints);
+
+    // 跃迁光环波纹（随 wormholeFlash 扩张并旋转，紧跟相机前方）
+    this.wormholeRings = [];
+    for (let k = 0; k < 3; k++) {
+      const ringGeo = new THREE.RingGeometry(1.15 + k * 0.55, 1.24 + k * 0.55, 48);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: k === 1 ? 0x7be3f6 : 0xf6d58e,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const mesh = new THREE.Mesh(ringGeo, ringMat);
+      mesh.position.z = -3.2 - k * 1.4;
+      this.wormholeGroup.add(mesh);
+      this.wormholeRings.push({ mesh, mat: ringMat, phase: k * 0.33 });
+    }
+
+    this.scene.add(this.wormholeGroup);
   }
 
   rebuildForSeed(seed, relics = []) {
     this._buildMountain(seed);
     this._buildCompanionIslets(seed);
     this.setRelics(relics);
+    this.rootGroup.position.y = -0.55;
   }
 
   setRelics(relics = []) {
@@ -1731,11 +1777,18 @@ export class ThreeWebGLRenderer {
     }
     this.weatherMat.opacity = 0.72 * mountainVis;
 
-    // 8 级广域对数轨道相机（峰顶微境 dist≈2.0；孤山≈7.4；星海≈130；星云≈520；超星系团≈1600；宇宙丝网≈6000）
-    const rawDist = 7.4 * Math.exp(-sl * 1.15);
-    const dist = Math.max(2.05, rawDist);
-    const pitchClamped = Math.max(-0.52, Math.min(1.46, s.pitch));
-    const panBlend = smoothstep(-0.95, -1.35, sl);
+    // 8 级广域对数轨道相机（峰顶微境 dist≈1.35；孤山≈7.4；星海≈130；星云≈520；超星系团≈1600；宇宙丝网≈6000）
+    if (this.entryEase < 1) {
+      this.entryEase = Math.min(1, this.entryEase + 0.018);
+    }
+    const easeOut = 1 - Math.pow(1 - this.entryEase, 3);
+    const entryDistBoost = (1 - easeOut) * 3.8;
+    const entryPitchBoost = (1 - easeOut) * 0.22;
+
+    const rawDist = 7.4 * Math.exp(-sl * 1.15) + entryDistBoost;
+    const dist = Math.max(1.35, rawDist);
+    const pitchClamped = Math.max(-0.52, Math.min(1.46, s.pitch + entryPitchBoost));
+    const panBlend = smoothstep(-0.65, -1.35, sl);
     const lookX = s.panX * panBlend;
     const lookZ = s.panZ * panBlend;
     // 推入「峰顶微境」时视线柔和抬升至峰顶，观松柏与蒲公英而不穿模
@@ -1997,15 +2050,35 @@ export class ThreeWebGLRenderer {
       }
     }
 
-    // 虫洞隧道特效
-    this.wormholeMat.opacity = s.wormholeFlash * 0.9;
-    if (s.wormholeFlash > 0.01) {
-      this.wormholePoints.rotation.z += 0.08;
-      this.wormholePoints.position.z = (1 - s.wormholeFlash) * 14;
+    // 虫洞跃迁光效（锚定在相机视线前方，确保跃迁登岛与返回母星时清晰可见）
+    const wf = Math.max(0, Math.min(1, s.wormholeFlash || 0));
+    if (this.wormholeGroup) {
+      this.wormholeGroup.visible = wf > 0.008;
+      if (this.wormholeGroup.visible) {
+        this.wormholeGroup.position.copy(this.camera.position);
+        this.wormholeGroup.quaternion.copy(this.camera.quaternion);
+        this.wormholeMat.opacity = Math.min(1, wf * 1.05);
+        this.wormholePoints.rotation.z += 0.095 * dir;
+        this.wormholePoints.position.z = (1 - wf) * 6.5;
+        const sc = 0.72 + (1 - wf) * 0.75;
+        this.wormholePoints.scale.set(sc, sc, 1);
+        for (const wr of this.wormholeRings || []) {
+          const pulse = ((1 - wf) + wr.phase) % 1;
+          wr.mat.opacity = wf * (1 - pulse) * 0.72;
+          const rScale = 0.55 + pulse * 2.2;
+          wr.mesh.scale.setScalar(rScale);
+        }
+      }
+    } else {
+      this.wormholeMat.opacity = wf * 0.9;
     }
 
     this.starField.rotation.y += 0.00025 * dir;
     this.renderer.render(this.scene, this.camera);
+    if (!this._firstFrameFired) {
+      this._firstFrameFired = true;
+      this.callbacks.onFirstFrame?.();
+    }
   }
 
   destroy() {

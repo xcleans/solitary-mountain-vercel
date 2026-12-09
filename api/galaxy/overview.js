@@ -1,5 +1,5 @@
 import { botPlanets } from '../_lib/bots.js';
-import { applyCors, checkRateLimit, EXILE_DAYS, KEYS, maybeSpawnIrregularRelic, publicRelic, redis, redisConfigured, spawnConfigFromQuery } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, EXILE_DAYS, KEYS, maybeSpawnIrregularRelic, publicRelic, redis, redisConfigured } from '../_lib/vault.js';
 
 function asList(value) {
   if (Array.isArray(value)) return value;
@@ -35,23 +35,24 @@ export default async function handler(req, res) {
     }));
     return res.status(200).json({ ok: true, source: 'bot', planets });
   }
-  if (!(await checkRateLimit(req, 30))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+  if (!(await checkRateLimit(req, 30, 'galaxy'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
   try {
     const wild = asList(await redis.srandmember(KEYS.exiledIndex, 36));
     const robots = asList(await redis.srandmember(KEYS.robotIndex, 12));
     const ids = [...new Set([...wild, ...robots])];
     const now = Date.now();
-    const spawnOverride = spawnConfigFromQuery(req.query || {});
+    const rawPlanets = ids.length ? ((await redis.mget(...ids.map((id) => KEYS.planet(id)))) || []) : [];
     const planets = [];
-    for (const id of ids) {
-      const planet = await redis.get(KEYS.planet(id));
+    const writes = [];
+    for (const planet of rawPlanets) {
       if (!planet) continue;
-      if (planet.exiled && maybeSpawnIrregularRelic(planet, now, spawnOverride)) {
-        await redis.set(KEYS.planet(planet.planetId), planet);
+      if (planet.exiled && maybeSpawnIrregularRelic(planet, now)) {
+        writes.push(redis.set(KEYS.planet(planet.planetId), planet));
       }
       planets.push(present(planet, now));
     }
+    if (writes.length) await Promise.all(writes);
     return res.status(200).json({ ok: true, source: 'store', planets });
   } catch {
     return res.status(503).json({ ok: false, error: 'Store unavailable' });

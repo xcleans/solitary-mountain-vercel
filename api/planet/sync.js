@@ -3,7 +3,7 @@ import { checkRateLimit, cleanText, KEYS, redis, verifySessionToken, withStore }
 export default async function handler(req, res) {
   await withStore(req, res, async () => {
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    if (!(await checkRateLimit(req))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 30, 'sync'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const ownerHash = verifySessionToken(token);

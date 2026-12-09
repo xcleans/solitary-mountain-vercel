@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   }
   await withStore(req, res, async () => {
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    if (!(await checkRateLimit(req, 20))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 20, 'lantern'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     await ensureBotWorld();
     const born = await persistLiveRobot();
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       textEnc: encryptAtRest(cleanBody),
       createdAt: Date.now()
     });
-    await publishLive({ type: 'lantern', fromPlanetId, text: cleanBody, clientId });
+    await publishLive({ type: 'lantern', fromPlanetId, clientId });
     await redis.ltrim(KEYS.lanterns, 0, 299);
 
     return res.status(200).json({

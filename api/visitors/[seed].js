@@ -12,7 +12,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, source: 'bot', stones: stones.slice(0, 7) });
   }
   await withStore(req, res, async () => {
-    if (!(await checkRateLimit(req))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 40, 'visitors'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     if (req.method === 'GET') {
       const stones = (await redis.lrange(KEYS.visitors(seedKey), 0, 6)) || [];

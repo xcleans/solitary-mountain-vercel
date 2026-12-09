@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   }
   await withStore(req, res, async () => {
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    if (!(await checkRateLimit(req, 30))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+    if (!(await checkRateLimit(req, 30, 'claim'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
 
     const fromPlanetId = cleanId(req.body?.fromPlanetId);
 

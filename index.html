@@ -3,9 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="description" content="浮山 · Solitary Mountain — 凝结独一无二的3D呼吸孤山，在星海与四季风雪中放灯、问风、探寻荒芜遗珍。" />
+  <link rel="canonical" href="https://mountain.flowupx.io/" />
   <title>浮山 · Solitary Mountain</title>
 </head>
 <body>
+  <!-- 首屏零延迟星尘开场幕（在 WebGL 着色器编译期间瞬间呈现，首帧就绪后丝滑消融） -->
+  <div id="cosmicBootVeil" class="cosmic-boot-veil" aria-hidden="true">
+    <div class="boot-orb">
+      <span class="boot-ring"></span>
+      <span class="boot-core"></span>
+    </div>
+    <div class="boot-caption">SOLITARY MOUNTAIN · 浮山星海</div>
+  </div>
+
   <div id="stage-container"></div>
   <div id="galaxyLabels" class="galaxy-labels"></div>
 
@@ -45,42 +56,49 @@
     </div>
   </div>
 
-  <!-- 顶部极简状态栏（静止自动弱化） -->
+  <!-- 顶部星环罗盘 HUD（防截断自适应 + 辐射展开卫星菜单） -->
   <div class="hud-top hud-auto-fade">
-    <div class="badge glass">
+    <div class="star-plaque glass" id="starPlaque">
       <div class="row">
+        <span class="star-dot"></span>
         <strong id="planetIdLabel">FS-26·8A4F·AURORA</strong>
         <span id="modeBadge" class="chip subtle" data-i18n="modeChecking" style="display:none">检测联机…</span>
       </div>
       <div id="seasonLabel" class="sub">第 4 天 · 春 · 苏醒 · 落樱微风</div>
     </div>
 
-    <div class="top-right">
-      <div class="badge glass expedition" id="expeditionBadge" style="display:none">
-        <div><span data-i18n="expeditionTitle">🌌 远征荒芜星：</span><strong id="targetPlanetLabel"></strong></div>
-        <div class="sub" data-i18n="expeditionSub">点击山体发光遗珍信标拾取</div>
-        <button class="btn small glass" id="returnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
-      </div>
+    <div class="orbit-compass" id="orbitCompass">
+      <button class="orbit-core glass" id="orbitCoreBtn" type="button" aria-label="Menu" title="星环菜单">
+        <span class="orbit-ring"></span>
+        <span class="orbit-glyph">✦</span>
+      </button>
+      <button class="orbit-sat glass" id="langBtn" data-slot="0" data-i18n-title="langTitle" title="切换界面与山灵语言">中</button>
+      <button class="orbit-sat glass" id="muteBtn" data-slot="1" data-i18n-title="muteTitle" title="开关山风环境声与音效">🔊</button>
+      <button class="orbit-sat glass" id="settingsBtn" data-slot="2" data-i18n-title="settingsTitle" title="星历、天气昼夜与系统设置">⚙️</button>
+    </div>
+  </div>
 
-      
-      <div class="badge glass" id="gazingBadge" style="display:none">
-        <div><span data-i18n="gazingTitle">🪐 正在遥望旅人浮山：</span><strong id="gazingPlanetLabel"></strong></div>
-        <div class="sub" data-i18n="gazingSub">静默观山中 · 随时可返回你的母星</div>
-        <button class="btn small glass active" id="gazingReturnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
-      </div>
+  <!-- 远征 / 遥望 / 访客轻浮状态卡（独立置于星标下方，绝不挤压顶部罗盘） -->
+  <div class="context-banners hud-auto-fade">
+    <div class="badge glass expedition" id="expeditionBadge" style="display:none">
+      <div><span data-i18n="expeditionTitle">🌌 远征荒芜星：</span><strong id="targetPlanetLabel"></strong></div>
+      <div class="sub" data-i18n="expeditionSub">点击山体发光遗珍信标拾取</div>
+      <button class="btn small glass" id="returnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
+    </div>
 
-      <div class="badge glass visitor-banner" id="visitorBadge" style="display:none">
-        <div><span data-i18n="visitorTitle">🪐 正在造访：</span><strong id="visitorTargetLabel"></strong></div>
-        <div class="sub" data-i18n="visitorSub">可留下一颗微光访客石（每星最多环绕 7 颗）</div>
-        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-          <button class="btn small glass active" id="leaveStoneBtn" data-i18n="leaveStone">🪨 留下访客石</button>
-          <button class="btn small glass" id="exitVisitorBtn" data-i18n="exitVisitor">返回我的浮山</button>
-        </div>
-      </div>
+    <div class="badge glass" id="gazingBadge" style="display:none">
+      <div><span data-i18n="gazingTitle">🪐 正在遥望旅人浮山：</span><strong id="gazingPlanetLabel"></strong></div>
+      <div class="sub" data-i18n="gazingSub">静默观山中 · 随时可返回你的母星</div>
+      <button class="btn small glass active" id="gazingReturnHomeBtn" style="margin-top:6px" data-i18n="returnHome">返回母星</button>
+    </div>
 
-      <button class="btn glass icon-btn" id="langBtn" data-i18n-title="langTitle" title="切换界面与山灵语言">🌐 中文</button>
-      <button class="btn glass icon-btn" id="muteBtn" data-i18n-title="muteTitle" title="开关山风环境声与音效">🔊 声景</button>
-      <button class="btn glass icon-btn" id="settingsBtn" data-i18n-title="settingsTitle" data-i18n="settingsBtn" title="星历、天气昼夜与系统设置">⚙️ 设置</button>
+    <div class="badge glass visitor-banner" id="visitorBadge" style="display:none">
+      <div><span data-i18n="visitorTitle">🪐 正在造访：</span><strong id="visitorTargetLabel"></strong></div>
+      <div class="sub" data-i18n="visitorSub">可留下一颗微光访客石（每星最多环绕 7 颗）</div>
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+        <button class="btn small glass active" id="leaveStoneBtn" data-i18n="leaveStone">🪨 留下访客石</button>
+        <button class="btn small glass" id="exitVisitorBtn" data-i18n="exitVisitor">返回我的浮山</button>
+      </div>
     </div>
   </div>
 
@@ -92,12 +110,25 @@
     <button class="btn small glass active" id="galaxySpinBtn" type="button" data-i18n="presetSpin">🔄 缓旋</button>
   </div>
 
-  <!-- 底部极简三互动入口（静止自动弱化，不打扰观山） -->
-  <div class="hud-bottom hud-auto-fade">
-    <button class="btn glass" id="lanternBtn" data-i18n="lanternBtn">🏮 放灯换灯</button>
-    <button class="btn glass" id="dandelionBtn" data-i18n="dandelionBtn">🌬️ 答案蒲公英</button>
-    <button class="btn glass" id="twinBtn" data-i18n-title="twinTitle" data-i18n="twinBtn" title="快捷键 Y-U-I-O">✨ 双生共鸣</button>
-  </div>
+  <!-- 底部创意入口：星光灯座（微弧星轨 + 三枚呼吸信标） -->
+  <nav class="starlight-dock hud-auto-fade" id="starlightDock" aria-label="山灵互动">
+    <div class="starlight-arc"></div>
+    <button class="beacon-node" id="lanternBtn" type="button" data-beacon="lantern">
+      <span class="beacon-halo"></span>
+      <span class="beacon-icon">🏮</span>
+      <span class="beacon-label" data-i18n="lanternBtn">放灯换灯</span>
+    </button>
+    <button class="beacon-node" id="dandelionBtn" type="button" data-beacon="dandelion">
+      <span class="beacon-halo"></span>
+      <span class="beacon-icon">🌬️</span>
+      <span class="beacon-label" data-i18n="dandelionBtn">答案蒲公英</span>
+    </button>
+    <button class="beacon-node" id="twinBtn" type="button" data-beacon="twin" data-i18n-title="twinTitle" title="快捷键 Y-U-I-O">
+      <span class="beacon-halo"></span>
+      <span class="beacon-icon">✨</span>
+      <span class="beacon-label" data-i18n="twinBtn">双生共鸣</span>
+    </button>
+  </nav>
 
   <!-- 1) 无遮挡放灯换灯：底部轻浮灯笺条 -->
   <div id="lanternDock" class="dandelion-dock glass" style="display:none">

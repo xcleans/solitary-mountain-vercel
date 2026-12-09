@@ -85,7 +85,7 @@ const DICTS = {
     dandelionSilentLabel: '无字问风（默念于心）',
     dandelionSilentMeta: '无字问风 · 山灵回响签',
     dandelionAskMeta: '问：「{q}」',
-    dandelionSourceMeta: '通道：{source} · 已存入岁物图鉴',
+    dandelionSourceMeta: '已存入岁物图鉴',
     dandelionRateTitle: '山风暂歇 · 温润提示',
     dandelionRateQuote: '「山风暂歇，听会儿松涛再来问吧。」',
     dandelionRateSub: '每分钟最多问风 20 次',
@@ -300,7 +300,7 @@ const DICTS = {
     oracleCardSilentQ: '问：「无字问风 · 默念于心」',
     oracleCardQ: '问：「{q}」',
     oracleCardFoot1: '第 {day} 天 · {season} · {weather} · {date}',
-    oracleCardFoot2: '通道：{source}  ·  Solitary Mountain',
+    oracleCardFoot2: '浮山 · Solitary Mountain',
     fallbackOracle: '山风不问归期，云散时答案自会落在石阶上。'
   },
 
@@ -383,7 +383,7 @@ const DICTS = {
     dandelionSilentLabel: 'Wordless Inquiry (Held in silence)',
     dandelionSilentMeta: 'Wordless Inquiry · Mountain Spirit Echo',
     dandelionAskMeta: 'Asked: “{q}”',
-    dandelionSourceMeta: 'Channel: {source} · Saved to Archive',
+    dandelionSourceMeta: 'Saved to Archive',
     dandelionRateTitle: 'Wind at Rest',
     dandelionRateQuote: '“The mountain wind pauses for a breath. Listen to the pines and ask again shortly.”',
     dandelionRateSub: 'Up to 20 inquiries per minute',
@@ -586,7 +586,7 @@ const DICTS = {
     oracleCardSilentQ: 'Inquiry: Wordless thought to the wind',
     oracleCardQ: 'Asked: “{q}”',
     oracleCardFoot1: 'Day {day} · {season} · {weather} · {date}',
-    oracleCardFoot2: 'Channel: {source}  ·  Solitary Mountain',
+    oracleCardFoot2: 'Solitary Mountain',
     fallbackOracle: 'Mountain wind never rushes; when clouds part, the answer rests on the stone.'
   },
 
@@ -669,7 +669,7 @@ const DICTS = {
     dandelionSilentLabel: '無言の問い（心の中で静かに）',
     dandelionSilentMeta: '無言の問い · 山霊の余韻',
     dandelionAskMeta: '問い：「{q}」',
-    dandelionSourceMeta: '経路：{source} · 図鑑に記録済み',
+    dandelionSourceMeta: '図鑑に記録済み',
     dandelionRateTitle: '山風の小休止',
     dandelionRateQuote: '「山風がいま一息ついています。松風を聴いてからまた尋ねてみてください。」',
     dandelionRateSub: '1分あたり20回まで',
@@ -872,7 +872,7 @@ const DICTS = {
     oracleCardSilentQ: '問い：「無言の問い · 心の中で」',
     oracleCardQ: '問い：「{q}」',
     oracleCardFoot1: '第 {day} 日 · {season} · {weather} · {date}',
-    oracleCardFoot2: '経路：{source}  ·  Solitary Mountain',
+    oracleCardFoot2: '浮山 · Solitary Mountain',
     fallbackOracle: '山風は帰りを急がず、雲が晴れるころ答えは石段に落ちる。'
   }
 };

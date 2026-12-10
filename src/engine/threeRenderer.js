@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sampleBreath } from './breath.js';
+import { buildCosmicWeb, buildDynamicNebulae, buildSuperClusters } from './cosmicLayers.js';
 import { disposeObject } from './dispose.js';
 import {
   applyMountainSeasonColors,
@@ -10,16 +11,7 @@ import {
 } from './mountainGeometry.js';
 import { buildPlacedRelicItem } from './relicMeshes.js';
 import { getOppositeSeasonProfile, getSeasonProfile, getTimeOfDayPalette, mulberry32 } from './seasons.js';
-
-// 6 大深空双层星云（大幅拓宽宇宙间距，浮山星云居于原点，半径 115 容纳疏朗星海）
-const NEBULA_DEFS = [
-  { name: '浮山星云 · Fushan', cx: 0, cy: 0, cz: 0, radius: 115, count: 1150, c1: 0x38bdf8, c2: 0xf6d58e, spin: 0.015 },
-  { name: '玫瑰尘埃云 · Rosette', cx: 245, cy: 36, cz: -175, radius: 98, count: 680, c1: 0xf472b6, c2: 0xc084fc, spin: -0.013 },
-  { name: '琥珀旋臂 · Amber Arm', cx: -260, cy: -30, cz: -150, radius: 105, count: 700, c1: 0xf59e0b, c2: 0xfde68a, spin: 0.012 },
-  { name: '幽蓝深渊 · Indigo Rift', cx: 210, cy: -42, cz: 225, radius: 102, count: 640, c1: 0x3b82f6, c2: 0x67e8f9, spin: -0.014 },
-  { name: '翡翠星幕 · Jade Veil', cx: -215, cy: 40, cz: 230, radius: 95, count: 620, c1: 0x34d399, c2: 0x7be3f6, spin: 0.015 },
-  { name: '银灰古星团 · Relic Halo', cx: 25, cy: 62, cz: -310, radius: 92, count: 580, c1: 0x94a3b8, c2: 0xe2e8f0, spin: -0.011 }
-];
+import { createWeatherSystem } from './weatherSystem.js';
 
 export class ThreeWebGLRenderer {
   constructor(container, sharedState, callbacks = {}) {
@@ -33,7 +25,14 @@ export class ThreeWebGLRenderer {
     this.scene.fog = new THREE.FogExp2(0x0b1829, 0.01);
     this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 24000);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isMobileViewport = Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 640;
+    this._maxDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.75 : 2);
+    this._currentDpr = this._maxDpr;
+    this._emaFps = 60;
+    this._lowFpsFrames = 0;
+    this._highFpsFrames = 0;
+    this._tabHidden = typeof document !== 'undefined' && document.hidden;
+    this.renderer.setPixelRatio(this._currentDpr);
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
@@ -125,7 +124,11 @@ export class ThreeWebGLRenderer {
     this._firstFrameFired = false;
 
     this._onResize = () => this.resize();
+    this._onVisibilityChange = () => {
+      this._tabHidden = Boolean(document.hidden);
+    };
     window.addEventListener('resize', this._onResize);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
   }
 
   triggerEntryGlide() {
@@ -171,105 +174,15 @@ export class ThreeWebGLRenderer {
     this.scene.add(this.starField);
   }
 
-  // 双层混合星云：底层大尺寸柔光云气 Sprite + 上层高密度旋臂星尘粒子 + 银河斜贯尘带
+  // 双层混合星云：由 cosmicLayers.js 构建
   _buildDynamicNebulae() {
-    // 银河斜贯深空柔光带
-    const mwRand = mulberry32(88421);
-    for (let i = 0; i < 14; i++) {
-      const t = (i / 13) - 0.5;
-      const mat = new THREE.SpriteMaterial({
-        map: this.cloudTex,
-        color: i % 2 === 0 ? 0x1e3a5f : 0x312e81,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-      const sp = new THREE.Sprite(mat);
-      sp.position.set(t * 720, (mwRand() - 0.5) * 90 + t * 140, -120 + (mwRand() - 0.5) * 260);
-      sp.scale.setScalar(180 + mwRand() * 140);
-      this.nebulaGroup.add(sp);
-      this.milkyWaySprites.push({ sp, mat, baseOp: 0.14 + mwRand() * 0.08 });
-    }
-
-    for (const def of NEBULA_DEFS) {
-      const rand = mulberry32(Math.abs(def.cx * 31 + def.cz * 17 + def.count) + 99);
-      const group = new THREE.Group();
-      group.position.set(def.cx, def.cy, def.cz);
-
-      const colA = new THREE.Color(def.c1);
-      const colB = new THREE.Color(def.c2);
-      const tmp = new THREE.Color();
-
-      // Layer A: 14 团大半径柔光星云云气 Sprite（提供远景蓬松体积感）
-      const puffSprites = [];
-      for (let i = 0; i < 14; i++) {
-        const arm = i % 3;
-        const radial = i < 2 ? rand() * def.radius * 0.18 : (0.18 + rand() * 0.72) * def.radius;
-        const twist = (radial / def.radius) * 2.8 + (arm * Math.PI * 2) / 3 + (rand() - 0.5) * 0.5;
-        const mixT = Math.min(1, radial / def.radius);
-        tmp.copy(colA).lerp(colB, mixT * 0.85);
-
-        const sMat = new THREE.SpriteMaterial({
-          map: this.cloudTex,
-          color: tmp.clone(),
-          transparent: true,
-          opacity: 0,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending
-        });
-        const sp = new THREE.Sprite(sMat);
-        sp.position.set(
-          Math.cos(twist) * radial,
-          (rand() - 0.5) * def.radius * 0.22,
-          Math.sin(twist) * radial
-        );
-        const baseScale = (i < 2 ? 1.15 : 0.65 + rand() * 0.68) * def.radius;
-        sp.scale.setScalar(baseScale);
-        group.add(sp);
-        puffSprites.push({ sp, mat: sMat, baseScale, baseOp: i < 2 ? 0.24 : 0.13 + rand() * 0.1 });
-      }
-
-      // Layer B: 高密度双色旋臂星尘粒子
-      const pos = new Float32Array(def.count * 3);
-      const cols = new Float32Array(def.count * 3);
-      for (let i = 0; i < def.count; i++) {
-        const arm = i % 3;
-        const radial = Math.pow(rand(), 0.72) * def.radius;
-        const twist = (radial / def.radius) * 3.2 + (arm * Math.PI * 2) / 3;
-        const spread = (rand() - 0.5) * (def.radius * 0.34);
-        pos[i * 3] = Math.cos(twist) * radial + spread;
-        pos[i * 3 + 1] = (rand() - 0.5) * (def.radius * 0.24) * (1 - (radial / def.radius) * 0.5);
-        pos[i * 3 + 2] = Math.sin(twist) * radial + (rand() - 0.5) * (def.radius * 0.34);
-
-        const mixT = Math.min(1, radial / def.radius + (rand() - 0.5) * 0.25);
-        tmp.copy(colA).lerp(colB, Math.max(0, mixT));
-        const dim = 0.6 + rand() * 0.4;
-        cols[i * 3] = tmp.r * dim;
-        cols[i * 3 + 1] = tmp.g * dim;
-        cols[i * 3 + 2] = tmp.b * dim;
-      }
-
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-
-      const dustMat = new THREE.PointsMaterial({
-        size: def.cx === 0 ? 5.8 : 7.2,
-        map: this.particleTex,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-
-      const points = new THREE.Points(geo, dustMat);
-      group.add(points);
-
-      this.nebulaGroup.add(group);
-      this.nebulaClouds.push({ def, group, points, dustMat, puffSprites });
-    }
+    const { milkyWaySprites, nebulaClouds } = buildDynamicNebulae({
+      nebulaGroup: this.nebulaGroup,
+      cloudTex: this.cloudTex,
+      particleTex: this.particleTex
+    });
+    this.milkyWaySprites = milkyWaySprites;
+    this.nebulaClouds = nebulaClouds;
   }
 
   // 构建疏朗、零重叠的「浮山星海总图」（最小星间距 18，母星周围 26 单位静谧留白）
@@ -467,205 +380,28 @@ export class ThreeWebGLRenderer {
     });
   }
 
-  // 第 7 层级：超星系团（14 座环绕本星云群的远方螺旋/椭圆星系团 + 微光引力桥）
+  // 第 7 层级：超星系团（由 cosmicLayers.js 构建）
   _buildSuperClusters() {
-    const clusterNames = [
-      '天琴超团 · Lyra',
-      '玉衡星河 · Alioth',
-      '沧溟星团 · Abyss',
-      '扶摇星域 · Zephyr',
-      '太微星垣 · Taiwei',
-      '紫微星冠 · Ziwei',
-      '玄冥星渊 · Xuanming',
-      '青冥旋系 · Qingming',
-      '流光星桥 · Lumina',
-      '南箕星环 · Nanji',
-      '归墟星幕 · Guixu',
-      '星渚古团 · Aster',
-      '瑶光星云团 · Alkaid',
-      '昆仑星脉 · Kunlun'
-    ];
-    const palette = [0x60a5fa, 0xf6d58e, 0xc084fc, 0x34d399, 0xf472b6, 0x38bdf8];
-    const rand = mulberry32(202607);
-    const bridgePts = [];
-
-    for (let i = 0; i < clusterNames.length; i++) {
-      const a = (i / clusterNames.length) * Math.PI * 2 + (rand() - 0.5) * 0.35;
-      const dist = 760 + Math.pow(rand(), 0.72) * 1450;
-      const cx = Math.cos(a) * dist;
-      const cz = Math.sin(a) * dist;
-      const cy = (rand() - 0.5) * 580;
-      const colorHex = palette[i % palette.length];
-
-      const grp = new THREE.Group();
-      grp.position.set(cx, cy, cz);
-
-      // 柔和星系团外晕
-      const haloMat = new THREE.SpriteMaterial({
-        map: this.cloudTex,
-        color: colorHex,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-      const halo = new THREE.Sprite(haloMat);
-      const baseScale = 240 + rand() * 190;
-      halo.scale.setScalar(baseScale);
-      grp.add(halo);
-
-      // 亮核
-      const coreMat = new THREE.SpriteMaterial({
-        map: this.particleTex,
-        color: 0xfff8dc,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-      const core = new THREE.Sprite(coreMat);
-      core.scale.setScalar(baseScale * 0.28);
-      grp.add(core);
-
-      // 倾斜旋盘星尘
-      const pCount = 110;
-      const pos = new Float32Array(pCount * 3);
-      for (let k = 0; k < pCount; k++) {
-        const arm = k % 2;
-        const r = Math.pow(rand(), 0.75) * (baseScale * 0.45);
-        const tw = (r / (baseScale * 0.45)) * 3.4 + arm * Math.PI + (rand() - 0.5) * 0.45;
-        pos[k * 3] = Math.cos(tw) * r;
-        pos[k * 3 + 1] = (rand() - 0.5) * 26;
-        pos[k * 3 + 2] = Math.sin(tw) * r;
-      }
-      const pGeo = new THREE.BufferGeometry();
-      pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const pMat = new THREE.PointsMaterial({
-        size: 16,
-        map: this.particleTex,
-        color: colorHex,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-      const disc = new THREE.Points(pGeo, pMat);
-      disc.rotation.set((rand() - 0.5) * 1.1, rand() * Math.PI, (rand() - 0.5) * 1.1);
-      grp.add(disc);
-
-      this.superClusterGroup.add(grp);
-      this.superClusters.push({
-        name: clusterNames[i],
-        x: cx, y: cy, z: cz,
-        grp, halo, haloMat, coreMat, disc, pMat,
-        baseScale,
-        spin: (0.008 + rand() * 0.01) * (i % 2 ? 1 : -1)
-      });
-
-      // 连向原点或相邻团的微弱引力桥
-      if (i % 2 === 0) {
-        bridgePts.push(new THREE.Vector3(0, 0, 0), new THREE.Vector3(cx, cy, cz));
-      }
-    }
-
-    const bridgeGeo = new THREE.BufferGeometry().setFromPoints(bridgePts);
-    this.superBridgeMat = new THREE.LineBasicMaterial({
-      color: 0x7be3f6,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending
+    const { superClusters, superBridgeMat } = buildSuperClusters({
+      superClusterGroup: this.superClusterGroup,
+      cloudTex: this.cloudTex,
+      particleTex: this.particleTex
     });
-    this.superClusterGroup.add(new THREE.LineSegments(bridgeGeo, this.superBridgeMat));
+    this.superClusters = superClusters;
+    this.superBridgeMat = superBridgeMat;
   }
 
-  // 第 8 层级：宇宙大尺度纤维丝网（鸿蒙尺度，本超星系团化作原点微光节点）
+  // 第 8 层级：宇宙大尺度纤维丝网（由 cosmicLayers.js 构建）
   _buildCosmicWeb() {
-    const rand = mulberry32(202608);
-    const nodeCount = 86;
-    const pts = [{ x: 0, y: 0, z: 0, isOrigin: true }];
-
-    for (let i = 1; i < nodeCount; i++) {
-      const r = 1100 + Math.pow(rand(), 0.72) * 4100;
-      const theta = rand() * Math.PI * 2;
-      const phi = Math.acos(2 * rand() - 1);
-      pts.push({
-        x: r * Math.sin(phi) * Math.cos(theta),
-        y: r * Math.cos(phi) * 0.68,
-        z: r * Math.sin(phi) * Math.sin(theta),
-        isOrigin: false
-      });
-    }
-
-    // 节点星芒粒子
-    const pos = new Float32Array(pts.length * 3);
-    const cols = new Float32Array(pts.length * 3);
-    const cOrigin = new THREE.Color(0xf6d58e);
-    const cCyan = new THREE.Color(0x67e8f9);
-    const cViolet = new THREE.Color(0xc084fc);
-
-    for (let i = 0; i < pts.length; i++) {
-      pos[i * 3] = pts[i].x;
-      pos[i * 3 + 1] = pts[i].y;
-      pos[i * 3 + 2] = pts[i].z;
-      const c = pts[i].isOrigin ? cOrigin : (i % 3 === 0 ? cViolet : cCyan);
-      cols[i * 3] = c.r;
-      cols[i * 3 + 1] = c.g;
-      cols[i * 3 + 2] = c.b;
-    }
-
-    const nodeGeo = new THREE.BufferGeometry();
-    nodeGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    nodeGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    this.cosmicNodeMat = new THREE.PointsMaterial({
-      size: 120,
-      map: this.particleTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
+    const { cosmicNodeMat, cosmicWebLineMat, cosmicOriginHalo, cosmicOriginHaloMat } = buildCosmicWeb({
+      cosmicWebGroup: this.cosmicWebGroup,
+      cloudTex: this.cloudTex,
+      particleTex: this.particleTex
     });
-    this.cosmicWebGroup.add(new THREE.Points(nodeGeo, this.cosmicNodeMat));
-
-    // 最近邻宇宙纤维丝网连线
-    const linePts = [];
-    for (let i = 0; i < pts.length; i++) {
-      const dists = [];
-      for (let j = i + 1; j < pts.length; j++) {
-        const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y, pts[i].z - pts[j].z);
-        if (d < 1650) dists.push({ j, d });
-      }
-      dists.sort((a, b) => a.d - b.d);
-      for (const nb of dists.slice(0, 3)) {
-        linePts.push(
-          new THREE.Vector3(pts[i].x, pts[i].y, pts[i].z),
-          new THREE.Vector3(pts[nb.j].x, pts[nb.j].y, pts[nb.j].z)
-        );
-      }
-    }
-
-    const webGeo = new THREE.BufferGeometry().setFromPoints(linePts);
-    this.cosmicWebLineMat = new THREE.LineBasicMaterial({
-      color: 0x818cf8,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending
-    });
-    this.cosmicWebGroup.add(new THREE.LineSegments(webGeo, this.cosmicWebLineMat));
-
-    // 原点本超星系团金色坐标脉冲环
-    const originHaloMat = new THREE.SpriteMaterial({
-      map: this.cloudTex,
-      color: 0xf6d58e,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    this.cosmicOriginHalo = new THREE.Sprite(originHaloMat);
-    this.cosmicOriginHalo.scale.setScalar(680);
-    this.cosmicOriginHaloMat = originHaloMat;
-    this.cosmicWebGroup.add(this.cosmicOriginHalo);
+    this.cosmicNodeMat = cosmicNodeMat;
+    this.cosmicWebLineMat = cosmicWebLineMat;
+    this.cosmicOriginHalo = cosmicOriginHalo;
+    this.cosmicOriginHaloMat = cosmicOriginHaloMat;
   }
 
   // 第 1 层级（峰顶微境）：近距离浮现的山顶微光萤火孢子
@@ -1114,18 +850,9 @@ export class ThreeWebGLRenderer {
   }
 
   _buildWeatherParticles() {
-    const count = 280;
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 10;
-      pos[i * 3 + 1] = (Math.random() - 0.5) * 8;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 10;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.weatherMat = new THREE.PointsMaterial({ color: 0xffc6d9, size: 0.085, transparent: true, opacity: 0.75 });
-    this.weatherPoints = new THREE.Points(geo, this.weatherMat);
-    this.scene.add(this.weatherPoints);
+    this.weatherSystem = createWeatherSystem({ scene: this.scene, particleCount: 280 });
+    this.weatherMat = this.weatherSystem.mat;
+    this.weatherPoints = this.weatherSystem.points;
   }
 
   _buildCelestialBody() {
@@ -1546,13 +1273,45 @@ export class ThreeWebGLRenderer {
     return this.renderer.domElement;
   }
 
+  _adaptPixelRatio(rawDtSec) {
+    if (rawDtSec <= 0 || rawDtSec > 0.25) return;
+    const instFps = 1 / rawDtSec;
+    this._emaFps = this._emaFps * 0.92 + instFps * 0.08;
+    if (this._emaFps < 36) {
+      this._lowFpsFrames += 1;
+      this._highFpsFrames = 0;
+      if (this._lowFpsFrames >= 90 && this._currentDpr > 0.85) {
+        this._currentDpr = Math.max(0.85, Number((this._currentDpr - 0.25).toFixed(2)));
+        this.renderer.setPixelRatio(this._currentDpr);
+        this._lowFpsFrames = 0;
+      }
+    } else if (this._emaFps > 55) {
+      this._highFpsFrames += 1;
+      this._lowFpsFrames = 0;
+      if (this._highFpsFrames >= 240 && this._currentDpr < this._maxDpr) {
+        this._currentDpr = Math.min(this._maxDpr, Number((this._currentDpr + 0.25).toFixed(2)));
+        this.renderer.setPixelRatio(this._currentDpr);
+        this._highFpsFrames = 0;
+      }
+    } else {
+      this._lowFpsFrames = Math.max(0, this._lowFpsFrames - 1);
+      this._highFpsFrames = Math.max(0, this._highFpsFrames - 1);
+    }
+  }
+
   start() {
     let lastTs = performance.now();
     const loop = (now) => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
+      if (this._tabHidden) {
+        lastTs = now;
+        return;
+      }
+      const rawDt = (now - lastTs) / 1000;
+      const dt = Math.min(0.05, Math.max(0.004, rawDt));
       lastTs = now;
+      this._adaptPixelRatio(rawDt);
       this.callbacks.onFrameTick?.(dt);
       this._renderFrame();
     };
@@ -1633,20 +1392,7 @@ export class ThreeWebGLRenderer {
     this.celestialMat.color.setHex(tod.sunHex);
     this.celestial.visible = mountainVis > 0.05;
 
-    if (effectiveWeather === 'rain') {
-      this.weatherMat.color.setHex(0x88c9f9);
-      this.weatherMat.size = 0.06;
-    } else if (effectiveWeather === 'snow') {
-      this.weatherMat.color.setHex(0xffffff);
-      this.weatherMat.size = 0.095;
-    } else if (effectiveWeather === 'fog') {
-      this.weatherMat.color.setHex(0xd6e4f0);
-      this.weatherMat.size = 0.16;
-    } else {
-      this.weatherMat.color.setHex(seasonA.particleHex);
-      this.weatherMat.size = 0.085;
-    }
-    this.weatherMat.opacity = 0.72 * mountainVis;
+    this.weatherSystem?.update({ effectiveWeather, seasonA, mountainVis, time: s.time, dir });
 
     // 8 级广域对数轨道相机（峰顶微境 dist≈1.35；孤山≈7.4；星海≈130；星云≈520；超星系团≈1600；宇宙丝网≈6000）
     if (this.entryEase < 1) {
@@ -1724,18 +1470,6 @@ export class ThreeWebGLRenderer {
       dPos.setXYZ(i, Math.cos(d.a) * d.r, d.y, Math.sin(d.a) * d.r);
     }
     dPos.needsUpdate = true;
-
-    const wPos = this.weatherPoints.geometry.attributes.position;
-    const fallSpeed = effectiveWeather === 'rain' ? 0.085 : (effectiveWeather === 'fog' ? -0.006 : 0.016);
-    for (let i = 0; i < wPos.count; i++) {
-      let y = wPos.getY(i) - fallSpeed * dir;
-      let x = wPos.getX(i) + (effectiveWeather === 'rain' ? -0.01 : Math.sin(s.time + i) * 0.003);
-      if (y < -4) y = 4;
-      if (y > 4) y = -4;
-      if (x < -5) x = 5;
-      wPos.setXYZ(i, x, y, wPos.getZ(i));
-    }
-    wPos.needsUpdate = true;
 
     for (const g of this.relicMeshes) {
       g.rotation.y += 0.025;
@@ -1992,6 +1726,7 @@ export class ThreeWebGLRenderer {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this._onResize);
+    document.removeEventListener('visibilitychange', this._onVisibilityChange);
     this.renderer.dispose();
   }
 }

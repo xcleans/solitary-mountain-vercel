@@ -1,3 +1,4 @@
+import { trackFunnelEvent } from '../api/analytics.js';
 import { t } from '../i18n/index.js';
 
 export async function sha256Hex(str) {
@@ -244,6 +245,7 @@ export function initGenesisUI(deps) {
     syncPlacedRelicsToMountain();
     genesisOverlay.classList.add('hidden');
     audio.playGuqinChord();
+    trackFunnelEvent('genesis_complete');
     showToast(t('toastGenesisDone', { id }));
     loadVisitorStonesFor(seed);
     refreshGalaxyOverview();
@@ -306,6 +308,7 @@ export function initGenesisUI(deps) {
         syncPlacedRelicsToMountain();
         closeModal();
         audio.playGuqinChord();
+        trackFunnelEvent('key_restore');
         showToast(t('toastRestored', { id: res.planetId }));
         loadVisitorStonesFor(seed);
         refreshGalaxyOverview();

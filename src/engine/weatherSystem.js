@@ -1,0 +1,53 @@
+import * as THREE from 'three';
+
+// 独立天气粒子系统（细雨 / 初雪 / 晨雾 / 季节花瓣星屑）
+export function createWeatherSystem({ scene, particleCount = 280 }) {
+  const pos = new Float32Array(particleCount * 3);
+  for (let i = 0; i < particleCount; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 10;
+    pos[i * 3 + 1] = (Math.random() - 0.5) * 8;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 10;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xffc6d9,
+    size: 0.085,
+    transparent: true,
+    opacity: 0.75
+  });
+  const points = new THREE.Points(geo, mat);
+  scene.add(points);
+
+  function update({ effectiveWeather, seasonA, mountainVis, time, dir }) {
+    if (effectiveWeather === 'rain') {
+      mat.color.setHex(0x88c9f9);
+      mat.size = 0.06;
+    } else if (effectiveWeather === 'snow') {
+      mat.color.setHex(0xffffff);
+      mat.size = 0.095;
+    } else if (effectiveWeather === 'fog') {
+      mat.color.setHex(0xd6e4f0);
+      mat.size = 0.16;
+    } else {
+      mat.color.setHex(seasonA.particleHex);
+      mat.size = 0.085;
+    }
+    mat.opacity = 0.72 * mountainVis;
+
+    if (mountainVis <= 0.02) return;
+    const wPos = points.geometry.attributes.position;
+    const fallSpeed = effectiveWeather === 'rain' ? 0.085 : (effectiveWeather === 'fog' ? -0.006 : 0.016);
+    for (let i = 0; i < wPos.count; i++) {
+      let y = wPos.getY(i) - fallSpeed * dir;
+      let x = wPos.getX(i) + (effectiveWeather === 'rain' ? -0.01 : Math.sin(time + i) * 0.003);
+      if (y < -4) y = 4;
+      if (y > 4) y = -4;
+      if (x < -5) x = 5;
+      wPos.setXYZ(i, x, y, wPos.getZ(i));
+    }
+    wPos.needsUpdate = true;
+  }
+
+  return { points, mat, update };
+}

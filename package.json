@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "seed:world": "node scripts/seed-world.mjs"
+    "seed:world": "node scripts/seed-world.mjs",
+    "smoke:e2e": "node scripts/smoke-e2e.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.34.0",

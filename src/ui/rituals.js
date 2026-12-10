@@ -1,3 +1,4 @@
+import { trackFunnelEvent } from '../api/analytics.js';
 import { getSeasonProfile } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
 
@@ -107,6 +108,7 @@ export function createRitualsUI(deps) {
     audio.playChime(528);
     getRenderer()?.spawnLantern();
     const res = await api.exchangeLantern(getPlanetId(), text, clientId);
+    trackFunnelEvent('send_lantern');
     await new Promise((r) => setTimeout(r, 950));
     if (res.received) {
       const entry = {
@@ -212,6 +214,7 @@ export function createRitualsUI(deps) {
         weather: wLabel,
         lang: getLang()
       });
+      trackFunnelEvent('ask_dandelion');
     } catch (err) {
       if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
         rateLimited = true;

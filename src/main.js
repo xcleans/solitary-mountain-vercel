@@ -1,4 +1,5 @@
 import './style.css';
+import { trackFunnelEvent } from './api/analytics.js';
 import { FuShanApiClient } from './api/client.js';
 import { createGalaxyNav } from './controls/galaxyNav.js';
 import { createGestureController } from './controls/gestures.js';
@@ -388,6 +389,7 @@ function exportOracleSignCard({ question, answer, seasonName, weatherLabel, sour
 }
 
 function exportSpecimenCard() {
+  trackFunnelEvent('export_card');
   exportSpecimenCardImg({
     srcCanvas: renderer?.captureCanvas(),
     day: state.day,
@@ -412,6 +414,7 @@ function exportTwinInviteCard({ twinCode, inviteUrl }) {
 }
 
 function exportBreathingVideo(onProgress) {
+  trackFunnelEvent('export_video');
   const latestQuote = archive.oracles?.[0]?.answer || archive.lanterns?.[0]?.text || '';
   return exportBreathingVideoClip({
     srcCanvas: renderer?.captureCanvas(),
@@ -713,14 +716,7 @@ refreshLangButtons();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
-  if (!sessionStorage.getItem('fushan_hit_sent') && location.hostname === 'mountain.flowupx.io') {
-    sessionStorage.setItem('fushan_hit_sent', '1');
-    fetch('https://api.flowupx.io/api/analytics/hit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ site: 'mountain', event: 'visit' })
-    }).catch(() => {});
-  }
+  trackFunnelEvent('visit');
   if (isOnboarded && !localStorage.getItem('fushan_zoom_hint_seen')) {
     setTimeout(() => {
       if (!isAnyOverlayOpen()) {

@@ -1,3 +1,4 @@
+import { trackFunnelEvent } from '../api/analytics.js';
 import { getLocalizedRelicName, getRelicSpawnConfig, inferRelicKind } from '../engine/relics.js';
 import { getLang, t } from '../i18n/index.js';
 
@@ -162,6 +163,7 @@ export function createGalaxyNav(deps) {
       document.getElementById('relicSlipNote').textContent = getLang() === 'en' ? `“${claimed.note}”` : `「${claimed.note}」`;
       if (hudBottomEl) hudBottomEl.style.display = 'none';
       relicSlipCardEl.style.display = 'block';
+      trackFunnelEvent('claim_relic');
       wakeHud();
     }
   }
@@ -248,6 +250,7 @@ export function createGalaxyNav(deps) {
       renderer?.triggerEntryGlide();
       syncPlacedRelicsToMountain();
       loadVisitorStonesFor(targetSeed);
+      trackFunnelEvent('warp_planet');
       showToast(t('toastWarpExiled', { id: planet.planetId }));
     } else {
       state.expeditionTarget = null;
@@ -327,6 +330,7 @@ export function createGalaxyNav(deps) {
     const prevSl = state.targetScaleLog;
     const clamped = Math.max(-7.6, Math.min(1.8, nextSl));
     state.targetScaleLog = clamped;
+    if (clamped < -1.45) trackFunnelEvent('enter_galaxy');
 
     // 1) 从星海层向前推近（越过 -1.15）：优先进入已锁定星球或准星下最近的星球
     if (prevSl <= -1.15 && clamped > -1.15 && !pendingWarpTimer) {

@@ -1,3 +1,4 @@
+import { trackFunnelEvent } from '../api/analytics.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
@@ -302,6 +303,7 @@ export function createSettingsUI(deps) {
         const ownerHash = await sha256Hex(recoveryKey);
         const encryptedSnapshot = await buildEncryptedSnapshot(state, archive, recoveryKey);
         const res = await api.bindPlanet({ ownerHash, planetId, seed: homeSeed, encryptedSnapshot });
+        trackFunnelEvent('key_bind');
         showToast(res.mock ? t('toastKeyBoundMock') : t('toastKeyBoundLive'));
       } catch (err) {
         showToast(err.message || t('toastRestoreFail'));

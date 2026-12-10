@@ -203,9 +203,9 @@ export class FuShanApiClient {
 
   async echoLantern({ toPlanetId, fromPlanetId, lanternId, preview }) {
     try {
-      return await this._request('/api/lanterns/echo', {
+      return await this._request('/api/lanterns/exchange', {
         method: 'POST',
-        body: { toPlanetId, fromPlanetId, lanternId, preview }
+        body: { action: 'echo', toPlanetId, fromPlanetId, lanternId, preview }
       });
     } catch {
       return { ok: true, mock: true, echoed: true };
@@ -215,12 +215,13 @@ export class FuShanApiClient {
   async getInbox({ planetId, seed, twinSeed, since }) {
     try {
       const qs = new URLSearchParams({
+        mode: 'inbox',
         planetId: String(planetId || ''),
         seed: String(seed || ''),
         twinSeed: String(twinSeed || ''),
         since: String(since || 0)
       });
-      return await this._request(`/api/inbox?${qs.toString()}`);
+      return await this._request(`/api/live/feed?${qs.toString()}`);
     } catch {
       return { ok: true, mock: true, echoes: [], visitors: [], twinPulses: [], now: Date.now() };
     }

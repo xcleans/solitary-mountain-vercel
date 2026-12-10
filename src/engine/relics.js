@@ -102,7 +102,18 @@ export function setRelicSpawnConfig(partial = {}) {
   return next;
 }
 
-const KIND_BY_ID = Object.fromEntries(RELIC_CATALOG.map((item) => [item.id, item.kind]));
+export const FLOWUPX_GIFT_RELICS = {
+  autumn_leaf: {
+    id: 'relic_flowupx_autumn_leaf',
+    kind: 'autumn_leaf',
+    names: { zh: '秋叶信物', en: 'Autumn Leaf Token', ja: '秋葉の栞' },
+    note: '从「看落叶」拾得的一枚秋色，安放在浮山风里。',
+    fromSite: 'leaves.flowupx.io'
+  }
+};
+
+const ALL_RELIC_CATALOG = [...RELIC_CATALOG, ...Object.values(FLOWUPX_GIFT_RELICS)];
+const KIND_BY_ID = Object.fromEntries(ALL_RELIC_CATALOG.map((item) => [item.id, item.kind]));
 
 export function inferRelicKind(relicOrId) {
   if (!relicOrId) return 'amber_bottle';
@@ -113,7 +124,7 @@ export function inferRelicKind(relicOrId) {
       if (KIND_BY_ID[baseId]) return KIND_BY_ID[baseId];
     }
     const nameStr = String(relicOrId.name || '');
-    const hit = RELIC_CATALOG.find((c) => Object.values(c.names).includes(nameStr));
+    const hit = ALL_RELIC_CATALOG.find((c) => Object.values(c.names).includes(nameStr));
     return hit ? hit.kind : 'amber_bottle';
   }
   const baseId = String(relicOrId).replace(/_[0-9a-f]{4}$/i, '');
@@ -123,7 +134,7 @@ export function inferRelicKind(relicOrId) {
 // 仅翻译遗珍「名称」，绝不翻译前任主人的「寄语」（寄语是主人留下的原始印记）
 export function getLocalizedRelicName(relicOrId, lang = 'zh') {
   const kind = inferRelicKind(relicOrId);
-  const item = RELIC_CATALOG.find((c) => c.kind === kind) || RELIC_CATALOG[0];
+  const item = ALL_RELIC_CATALOG.find((c) => c.kind === kind) || RELIC_CATALOG[0];
   const lc = String(lang || 'zh').toLowerCase();
   if (lc.startsWith('en')) return item.names.en;
   if (lc.startsWith('ja')) return item.names.ja;

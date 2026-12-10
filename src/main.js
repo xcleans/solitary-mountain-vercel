@@ -4,7 +4,7 @@ import { createGalaxyNav } from './controls/galaxyNav.js';
 import { createGestureController } from './controls/gestures.js';
 import { AmbientSoundscape } from './engine/audio.js';
 import { getRealCelestialInfo } from './engine/celestial.js';
-import { getLocalizedRelicName } from './engine/relics.js';
+import { FLOWUPX_GIFT_RELICS, getLocalizedRelicName } from './engine/relics.js';
 import { getSeasonProfile } from './engine/seasons.js';
 import { ThreeWebGLRenderer } from './engine/threeRenderer.js';
 import { applyStaticI18n, cycleLang, getLang, getLangMeta, onLangChange, setLang, t } from './i18n/index.js';
@@ -12,8 +12,10 @@ import { createArchiveUI } from './ui/archiveModal.js';
 import {
   exportLanternCard as exportLanternCardImg,
   exportOracleSignCard as exportOracleSignCardImg,
-  exportSpecimenCard as exportSpecimenCardImg
+  exportSpecimenCard as exportSpecimenCardImg,
+  exportTwinInviteCard as exportTwinInviteCardImg
 } from './ui/cardExport.js';
+import { exportBreathingVideo as exportBreathingVideoClip } from './ui/videoExport.js';
 import { createFocusBreathUI } from './ui/focusBreath.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, initGenesisUI } from './ui/genesis.js';
 import { createMorningMailUI } from './ui/morningMail.js';
@@ -31,6 +33,10 @@ applyStaticI18n();
 const urlParams = new URLSearchParams(window.location.search);
 const initialVisitSeed = Number(urlParams.get('visitSeed') || 0);
 const initialVisitId = urlParams.get('visitId') || '';
+const initialTwinCode = (urlParams.get('twin') || '').trim().slice(0, 32);
+const initialTwinFrom = (urlParams.get('from') || '').trim().slice(0, 48);
+const initialGiftKey = (urlParams.get('gift') || '').trim().slice(0, 32);
+const initialGiftNote = (urlParams.get('note') || '').trim().slice(0, 80);
 
 let homeSeed = Number(localStorage.getItem('fushan_seed')) || (100000 + Math.floor(Math.random() * 899999));
 let planetId = localStorage.getItem('fushan_planet_id') || `FS-26·${homeSeed.toString(16).toUpperCase().slice(0, 4)}·AURORA`;
@@ -393,6 +399,34 @@ function exportSpecimenCard() {
   });
 }
 
+function exportTwinInviteCard({ twinCode, inviteUrl }) {
+  exportTwinInviteCardImg({
+    srcCanvas: renderer?.captureCanvas(),
+    planetId,
+    twinCode,
+    inviteUrl,
+    day: state.day,
+    getLocalizedSeasonName,
+    showToast
+  });
+}
+
+function exportBreathingVideo(onProgress) {
+  const latestQuote = archive.oracles?.[0]?.answer || archive.lanterns?.[0]?.text || '';
+  return exportBreathingVideoClip({
+    srcCanvas: renderer?.captureCanvas(),
+    audio,
+    day: state.day,
+    planetId: state.visitingTarget ? state.visitingTarget.planetId : planetId,
+    quote: latestQuote,
+    durationSec: 8,
+    getLocalizedSeasonName,
+    getLocalizedWeatherLabel,
+    onProgress,
+    showToast
+  });
+}
+
 // ==========================================
 // 装配模块：星海导航 / 创世 / 手势物理 / 3D 渲染器 / 图鉴 / 设置 / 仪式
 // ==========================================
@@ -570,6 +604,7 @@ settingsUI = createSettingsUI({
   toggleFoldRift,
   toggleReverseEntropy,
   exportSpecimenCard,
+  exportBreathingVideo,
   openGenesisScreen: genesisUI.openGenesisScreen,
   openDandelionInline: () => ritualsUI?.openDandelionInline(),
   restoreByRecoveryKey: genesisUI.restoreByRecoveryKey,
@@ -597,6 +632,7 @@ ritualsUI = createRitualsUI({
   setScaleLog: galaxyNav.setScaleLog,
   loadVisitorStonesFor,
   exportOracleSignCard,
+  exportTwinInviteCard,
   showToast,
   wakeHud
 });
@@ -620,6 +656,44 @@ refreshLangButtons();
 
 // 启动瞬间先行呈现山体与遗珍，再非阻塞同步联机状态与星海总图
 (async () => {
+  // Flowupx 矩阵跨站信物彩蛋（如 leaves.flowupx.io 携带 ?gift=autumn_leaf）
+  if (initialGiftKey && FLOWUPX_GIFT_RELICS[initialGiftKey]) {
+    const tpl = FLOWUPX_GIFT_RELICS[initialGiftKey];
+    const exists = archive.relics.some((r) => r.id === tpl.id);
+    if (!exists) {
+      archive.relics.unshift({
+        id: tpl.id,
+        kind: tpl.kind,
+        name: tpl.names.zh,
+        note: initialGiftNote || tpl.note,
+        fromPlanetId: initialTwinFrom || tpl.fromSite,
+        claimedAt: Date.now(),
+        placed: true
+      });
+      saveArchive();
+    }
+    setTimeout(() => {
+      audio.playChime(523.25);
+      showToast(t('toastGiftReceived', { name: getLocalizedRelicName(tpl, getLang()) }));
+    }, 1100);
+  }
+
+  // 双生山直达邀请链接（?twin=CODE）
+  if (initialTwinCode) {
+    setTimeout(() => {
+      ritualsUI?.autoBindTwinFromUrl(initialTwinCode, initialTwinFrom);
+    }, 1300);
+  }
+
+  if (initialTwinCode || initialGiftKey) {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('twin');
+    cleanUrl.searchParams.delete('from');
+    cleanUrl.searchParams.delete('gift');
+    cleanUrl.searchParams.delete('note');
+    window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  }
+
   syncPlacedRelicsToMountain();
   loadVisitorStonesFor(state.currentSeed).catch(() => {});
   galaxyNav.refreshGalaxyOverview().catch((err) => console.warn('[galaxy] overview failed', err));

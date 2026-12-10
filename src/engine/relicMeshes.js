@@ -14,10 +14,11 @@ const KIND_PALETTE = {
   paper_boat: 0xfff8dc,
   hourglass: 0xfbbf24,
   crescent: 0xfde68a,
-  bell: 0xf9a8d4
+  bell: 0xf9a8d4,
+  autumn_leaf: 0xf97316
 };
 
-const AIRBORNE_KINDS = new Set(['wind_chime', 'paper_boat', 'hourglass', 'crescent', 'bell']);
+const AIRBORNE_KINDS = new Set(['wind_chime', 'paper_boat', 'hourglass', 'crescent', 'bell', 'autumn_leaf']);
 
 export function buildPlacedRelicItem(relic, idx, totalCount, particleTex) {
   const kind = inferRelicKind(relic);
@@ -110,6 +111,14 @@ export function buildPlacedRelicItem(relic, idx, totalCount, particleTex) {
     const arc = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.022, 8, 24, Math.PI * 1.25), mat);
     arc.rotation.z = 0.4;
     group.add(arc);
+  } else if (kind === 'autumn_leaf') {
+    const blade = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), mat);
+    blade.scale.set(1.15, 0.22, 1.55);
+    blade.rotation.z = 0.35;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.11, 5), trimMat);
+    stem.position.set(0, -0.02, -0.14);
+    stem.rotation.x = Math.PI / 2;
+    group.add(blade, stem);
   } else {
     const bellBody = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.16, 10, 1, true), mat);
     const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), trimMat);

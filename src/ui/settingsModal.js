@@ -26,6 +26,7 @@ export function createSettingsUI(deps) {
     toggleFoldRift,
     toggleReverseEntropy,
     exportSpecimenCard,
+    exportBreathingVideo,
     openGenesisScreen,
     openDandelionInline,
     restoreByRecoveryKey,
@@ -247,8 +248,18 @@ export function createSettingsUI(deps) {
         <div class="muted" style="margin-bottom:6px">${t('seedLabel', { seed: homeSeed })}</div>
         <div class="pill-row">
           <button class="btn small glass active" id="setCardBtn">${t('cardBtn')}</button>
+          <button class="btn small glass active" id="setVideoBtn">${t('videoExportBtn')}</button>
           <button class="btn small glass" id="shareVisitBtn">${t('shareVisitBtn')}</button>
           <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
+        </div>
+      </div>
+
+      <div class="section-title">${t('secMatrix')}</div>
+      <div class="card-box">
+        <div class="pill-row">
+          <a class="btn small glass" href="https://flowupx.io/" target="_blank" rel="noopener">${t('matrixPortal')}</a>
+          <a class="btn small glass" href="https://leaves.flowupx.io/" target="_blank" rel="noopener">${t('matrixLeaves')}</a>
+          <a class="btn small glass" href="https://bird.flowupx.io/" target="_blank" rel="noopener">${t('matrixBird')}</a>
         </div>
       </div>
 
@@ -303,6 +314,17 @@ export function createSettingsUI(deps) {
       closeDrawer();
       exportSpecimenCard();
     };
+    const setVideoBtn = document.getElementById('setVideoBtn');
+    if (setVideoBtn) {
+      setVideoBtn.onclick = () => {
+        closeDrawer();
+        exportBreathingVideo?.((sec, total, done) => {
+          if (!setVideoBtn.isConnected) return;
+          setVideoBtn.textContent = done ? t('videoExportBtn') : t('videoRecordingBtn', { sec, total });
+          setVideoBtn.disabled = !done;
+        });
+      };
+    }
     document.getElementById('shareVisitBtn').onclick = () => {
       const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
       navigator.clipboard?.writeText(shareUrl);

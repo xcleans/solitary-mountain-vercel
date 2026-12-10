@@ -247,3 +247,105 @@ export function exportSpecimenCard({
   downloadCanvas(out, `fushan-${labelId}.png`);
   showToast?.(t('toastCardExported'));
 }
+
+// 导出 750×1180 竖版「双生山邀请函 / 双生星契卡」
+export function exportTwinInviteCard({
+  srcCanvas,
+  planetId,
+  twinCode,
+  inviteUrl,
+  day,
+  getLocalizedSeasonName,
+  showToast
+}) {
+  const out = document.createElement('canvas');
+  out.width = 750;
+  out.height = 1180;
+  const ctx = out.getContext('2d');
+  const s = getSeasonProfile(day);
+  const seasonName = getLocalizedSeasonName(s);
+  const cel = getRealCelestialInfo(new Date(), getLang());
+
+  const bg = ctx.createLinearGradient(0, 0, 0, 1180);
+  bg.addColorStop(0, s.skyTop);
+  bg.addColorStop(0.5, s.skyMid);
+  bg.addColorStop(1, '#070b14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 750, 1180);
+
+  if (srcCanvas) {
+    ctx.save();
+    ctx.globalAlpha = 0.84;
+    const ratio = Math.max(750 / srcCanvas.width, 620 / srcCanvas.height);
+    const dw = srcCanvas.width * ratio;
+    const dh = srcCanvas.height * ratio;
+    ctx.drawImage(srcCanvas, (750 - dw) / 2, 70 + (620 - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  const fade = ctx.createLinearGradient(0, 480, 0, 1180);
+  fade.addColorStop(0, 'rgba(7,11,20,0)');
+  fade.addColorStop(0.4, 'rgba(7,11,20,0.88)');
+  fade.addColorStop(1, 'rgba(7,11,20,0.98)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 480, 750, 700);
+
+  ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(36, 36, 678, 1108);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 28px ${FONT_STACK}`;
+  ctx.fillText(t('twinCardTitle'), 64, 98);
+
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(246, 213, 142, 0.84)';
+  ctx.font = `500 18px ${FONT_STACK}`;
+  ctx.fillText(`${cel.moonIcon} ${cel.sealText}`, 686, 96);
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(123, 227, 246, 0.85)';
+  ctx.font = '18px monospace';
+  ctx.fillText(`TWIN BOND // ${planetId}`, 64, 132);
+
+  // 中部双生星契暗号框
+  ctx.fillStyle = 'rgba(246, 213, 142, 0.1)';
+  ctx.strokeStyle = 'rgba(246, 213, 142, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(64, 728, 622, 118);
+  ctx.strokeRect(64, 728, 622, 118);
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.65)';
+  ctx.font = `18px ${FONT_STACK}`;
+  ctx.fillText(t('twinCardCodeLabel'), 88, 766);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = '700 34px monospace';
+  ctx.fillText(twinCode, 88, 818);
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.82)';
+  ctx.font = `22px ${FONT_STACK}`;
+  const descLines = wrapCanvasText(ctx, t('twinCardDesc'), 620).slice(0, 2);
+  let y = 892;
+  for (const line of descLines) {
+    ctx.fillText(line, 64, y);
+    y += 38;
+  }
+
+  ctx.fillStyle = 'rgba(123, 227, 246, 0.88)';
+  ctx.font = '17px monospace';
+  const urlLines = wrapCanvasText(ctx, inviteUrl, 620).slice(0, 2);
+  let uy = 1004;
+  for (const line of urlLines) {
+    ctx.fillText(line, 64, uy);
+    uy += 28;
+  }
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.5)';
+  ctx.font = `19px ${FONT_STACK}`;
+  ctx.fillText(`${seasonName} · Day ${Math.floor(day)} · Solitary Mountain`, 64, 1106);
+
+  downloadCanvas(out, `fushan-twin-${twinCode.replace(/[^a-zA-Z0-9_-]/g, '')}.png`);
+  showToast?.(t('toastTwinCardExported'));
+}

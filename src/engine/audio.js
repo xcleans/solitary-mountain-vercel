@@ -79,6 +79,20 @@ export class AmbientSoundscape {
     }
   }
 
+  getMediaStream() {
+    if (this.muted) return null;
+    if (!this._ensureContext()) return null;
+    if (typeof this.ctx.createMediaStreamDestination !== 'function') return null;
+    if (!this._mediaDest) {
+      this._mediaDest = this.ctx.createMediaStreamDestination();
+      this.masterGain.connect(this._mediaDest);
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this._mediaDest.stream;
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
     localStorage.setItem('fushan_muted', this.muted ? '1' : '0');

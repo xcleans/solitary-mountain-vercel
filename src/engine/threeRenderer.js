@@ -1260,7 +1260,7 @@ export class ThreeWebGLRenderer {
 
     // Phase 2: 母山遗珍 3D 微生态联动（流萤夜舞 / 逆熵星砂 / 星环清韵）
     const kinds = new Set(list.map((r) => r.kind || ''));
-    const hasFireflies = kinds.has('stone_lantern') || kinds.has('bonsai') || kinds.has('amber_bottle') || list.length >= 2;
+    const hasFireflies = kinds.has('stone_lantern') || kinds.has('bonsai') || kinds.has('amber_bottle') || kinds.has('autumn_leaf') || list.length >= 2;
     const hasChrono = kinds.has('hourglass') || kinds.has('chrono_watch');
     const hasHalo = kinds.has('wind_chime') || kinds.has('bell') || kinds.has('crescent');
 

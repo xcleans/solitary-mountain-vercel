@@ -25,6 +25,7 @@ export function createRitualsUI(deps) {
     setScaleLog,
     loadVisitorStonesFor,
     exportOracleSignCard,
+    exportTwinInviteCard,
     showToast,
     wakeHud
   } = deps;
@@ -367,6 +368,55 @@ export function createRitualsUI(deps) {
     showToast(t('toastTwinGuqinSent', { code }));
   };
 
+  function buildTwinInviteUrl(code) {
+    const base = `${location.origin}${location.pathname}`;
+    return `${base}?twin=${encodeURIComponent(code)}&from=${encodeURIComponent(getPlanetId())}`;
+  }
+
+  const twinCopyLinkBtn = document.getElementById('twinCopyLinkBtn');
+  if (twinCopyLinkBtn) {
+    twinCopyLinkBtn.onclick = async () => {
+      const code = getInlineTwinCode();
+      const url = buildTwinInviteUrl(code);
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast(t('toastTwinLinkCopied', { code }));
+      } catch {
+        showToast(url);
+      }
+    };
+  }
+
+  const twinInviteCardBtn = document.getElementById('twinInviteCardBtn');
+  if (twinInviteCardBtn) {
+    twinInviteCardBtn.onclick = () => {
+      const code = getInlineTwinCode();
+      exportTwinInviteCard?.({
+        twinCode: code,
+        inviteUrl: buildTwinInviteUrl(code)
+      });
+    };
+  }
+
+  async function autoBindTwinFromUrl(twinCode, fromPlanetId = '') {
+    const clean = String(twinCode || '').trim().slice(0, 32);
+    if (!clean) return;
+    localStorage.setItem('fushan_twin_code', clean);
+    if (twinInputEl) twinInputEl.value = clean;
+    audio.playChime(587);
+    getRenderer()?.spawnMeteorShower();
+    try {
+      const res = await api.sendTwinPulse({ twinSeed: clean, planetId: getPlanetId(), type: 'meteor', clientId });
+      if (res?.pulse?.at) {
+        lastTwinPulseAt = res.pulse.at;
+        localStorage.setItem('fushan_last_twin_at', String(lastTwinPulseAt));
+      }
+    } catch {}
+    showToast(fromPlanetId
+      ? t('toastTwinAutoBoundFrom', { id: fromPlanetId, code: clean })
+      : t('toastTwinAutoBound', { code: clean }));
+  }
+
   // Cloudflare Durable Objects WebSocket 实时星海（连通时自动暂停 4s/12s HTTP 轮询，大幅分担 Vercel 流量）
   let liveSince = Date.now();
   let meteorLock = 0;
@@ -441,6 +491,7 @@ export function createRitualsUI(deps) {
     openDandelionInline,
     closeDandelionInline,
     openTwinInline,
-    updateInlineHoldLabel
+    updateInlineHoldLabel,
+    autoBindTwinFromUrl
   };
 }

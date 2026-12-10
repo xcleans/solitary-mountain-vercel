@@ -1,11 +1,15 @@
 import crypto from 'crypto';
 
-const AI_PROVIDER = (process.env.FUSHAN_AI_PROVIDER || 'auto').toLowerCase();
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-const OPENAI_BASE_URL = (process.env.FUSHAN_AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-const OPENAI_API_KEY = process.env.FUSHAN_AI_API_KEY || '';
-const OPENAI_MODEL = process.env.FUSHAN_AI_MODEL || 'gpt-4o-mini';
+function getOracleEnv() {
+  return {
+    provider: (process.env.FUSHAN_AI_PROVIDER || 'auto').toLowerCase(),
+    geminiKey: process.env.GEMINI_API_KEY || '',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-flash-latest',
+    openaiBaseUrl: (process.env.FUSHAN_AI_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
+    openaiKey: process.env.FUSHAN_AI_API_KEY || process.env.OPENAI_API_KEY || '',
+    openaiModel: process.env.FUSHAN_AI_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini'
+  };
+}
 
 const FALLBACK_ORACLES = {
   zh: [
@@ -41,11 +45,11 @@ function normalizeLang(lang) {
   return 'zh';
 }
 
-async function callGemini(systemPrompt, userPrompt, signal) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
+async function callGemini(cfg, systemPrompt, userPrompt, signal) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel)}:generateContent`;
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-goog-api-key': GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json', 'X-goog-api-key': cfg.geminiKey },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -60,12 +64,12 @@ async function callGemini(systemPrompt, userPrompt, signal) {
   return text.replace(/^["「『“]+|["」』”]+$/g, '').slice(0, 160);
 }
 
-async function callOpenAi(systemPrompt, userPrompt, signal) {
-  const res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+async function callOpenAi(cfg, systemPrompt, userPrompt, signal) {
+  const res = await fetch(`${cfg.openaiBaseUrl}/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPENAI_API_KEY}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.openaiKey}` },
     body: JSON.stringify({
-      model: OPENAI_MODEL,
+      model: cfg.openaiModel,
       temperature: 0.85,
       max_tokens: 120,
       messages: [
@@ -83,6 +87,7 @@ async function callOpenAi(systemPrompt, userPrompt, signal) {
 }
 
 export async function generateDandelionOracle({ question, planetId, season, weather, lang = 'zh' }) {
+  const cfg = getOracleEnv();
   const lc = normalizeLang(lang);
   const systemPrompt = SYSTEM_PROMPTS[lc];
   const userPrompt =
@@ -93,11 +98,12 @@ export async function generateDandelionOracle({ question, planetId, season, weat
         : `星球：${planetId || 'FS-UNKNOWN'} | 季节天气：${season || '静谧'}/${weather || '微风'} | 疑问：「${question}」`;
 
   const chain = [];
-  if (AI_PROVIDER === 'gemini' && GEMINI_API_KEY) chain.push('gemini');
-  else if (AI_PROVIDER === 'openai' && OPENAI_API_KEY) chain.push('openai');
+  if (cfg.provider === 'gemini' && cfg.geminiKey) chain.push('gemini');
+  else if (cfg.provider === 'openai' && cfg.openaiKey) chain.push('openai');
   else {
-    if (GEMINI_API_KEY) chain.push('gemini');
-    if (OPENAI_API_KEY) chain.push('openai');
+    // 优先 OpenAI 兼容接口，再尝试 Gemini，最后交由 Cloudflare Workers AI / 内置诗意签池兜底
+    if (cfg.openaiKey) chain.push('openai');
+    if (cfg.geminiKey) chain.push('gemini');
   }
 
   for (const provider of chain) {
@@ -106,8 +112,8 @@ export async function generateDandelionOracle({ question, planetId, season, weat
     try {
       const answer =
         provider === 'gemini'
-          ? await callGemini(systemPrompt, userPrompt, controller.signal)
-          : await callOpenAi(systemPrompt, userPrompt, controller.signal);
+          ? await callGemini(cfg, systemPrompt, userPrompt, controller.signal)
+          : await callOpenAi(cfg, systemPrompt, userPrompt, controller.signal);
       clearTimeout(timer);
       return { answer, source: provider, lang: lc };
     } catch {

@@ -330,6 +330,10 @@ export function createGalaxyNav(deps) {
     const prevSl = state.targetScaleLog;
     const clamped = Math.max(-7.6, Math.min(1.8, nextSl));
     state.targetScaleLog = clamped;
+    if (Math.abs(clamped - prevSl) > 0.05) {
+      localStorage.setItem('fushan_zoom_guide_done', '1');
+      document.getElementById('zoomGuideHalo')?.classList.remove('active');
+    }
     if (clamped < -1.45) trackFunnelEvent('enter_galaxy');
 
     // 1) 从星海层向前推近（越过 -1.15）：优先进入已锁定星球或准星下最近的星球

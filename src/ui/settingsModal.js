@@ -232,6 +232,7 @@ export function createSettingsUI(deps) {
             refreshMuteBtn();
           }
           audio.setPreset(presetId);
+          state.soundscapePreset = presetId;
           showToast(t('toastSoundscapeSwitched', { name: t(`soundscape_${presetId}`) }));
           renderDrawerBody();
         };

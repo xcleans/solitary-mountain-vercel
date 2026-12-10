@@ -93,6 +93,8 @@ export class ThreeWebGLRenderer {
     this.dandelionBursts = [];
     this.dandelionReturnSeeds = [];
     this.peakRipples = [];
+    this.touchParticles = [];
+    this.dandelionGlowBoost = 0;
     this.meteors = [];
     this.visitorStones = [];
     this.treeCanopies = [];
@@ -116,6 +118,7 @@ export class ThreeWebGLRenderer {
     this._buildLeyLinesAndVoidCloud();
     this._buildAntiGravityDebris();
     this._buildWeatherParticles();
+    this._buildSoundscapeFx();
     this._buildCelestialBody();
     this._buildFoldSeamRing();
     this._buildWormholeTunnel();
@@ -577,11 +580,15 @@ export class ThreeWebGLRenderer {
         cone1.position.y = 0.19;
         const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.18, 6), canopyMat);
         cone2.position.y = 0.30;
+        const treeIdx = this.treeCanopies.length;
+        trunk.userData = { touchType: 'pine', treeIdx };
+        cone1.userData = { touchType: 'pine', treeIdx };
+        cone2.userData = { touchType: 'pine', treeIdx };
         tree.add(trunk, cone1, cone2);
         tree.position.set(spot.x, spot.y - 0.02, spot.z);
         tree.scale.setScalar(scale);
         this.floraGroup.add(tree);
-        this.treeCanopies.push({ tree, mat: canopyMat, baseScale: scale, growDay: 1 + (i % 10) * 0.8 });
+        this.treeCanopies.push({ tree, mat: canopyMat, baseScale: scale, growDay: 1 + (i % 10) * 0.8, shake: 0 });
       }
     }
     this.rootGroup.add(this.floraGroup);
@@ -605,7 +612,13 @@ export class ThreeWebGLRenderer {
       new THREE.SphereGeometry(0.055, 12, 12),
       new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
     );
-    headGroup.add(core);
+    core.userData = { touchType: 'summit' };
+    const summitHit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 8, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    summitHit.userData = { touchType: 'summit' };
+    headGroup.add(core, summitHit);
 
     // 32 根微光冠毛绒丝
     const segPts = [];
@@ -740,19 +753,111 @@ export class ThreeWebGLRenderer {
     });
   }
 
-  _spawnPeakRipple() {
-    const geo = new THREE.RingGeometry(0.15, 0.24, 48);
+  spawnPeakRipple(colorHex = 0xf6d58e, origin = null, opacity = 0.82) {
+    const geo = new THREE.RingGeometry(0.14, 0.21, 48);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xf6d58e,
+      color: colorHex,
       transparent: true,
-      opacity: 0.9,
+      opacity,
       side: THREE.DoubleSide
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(0, this.peakY + 0.25, 0);
+    if (origin) mesh.position.set(origin.x, origin.y + 0.08, origin.z);
+    else mesh.position.set(0, this.peakY + 0.25, 0);
     this.rootGroup.add(mesh);
-    this.peakRipples.push({ mesh, mat, life: 0 });
+    this.peakRipples.push({ mesh, mat, life: 0, baseOp: opacity });
+  }
+
+  _spawnPeakRipple() {
+    this.spawnPeakRipple(0xf6d58e, null, 0.9);
+  }
+
+  _spawnTouchLeaves(origin, colorHex = 0xfbcfe8) {
+    const count = 12;
+    const pos = new Float32Array(count * 3);
+    const vels = [];
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = origin.x + (Math.random() - 0.5) * 0.24;
+      pos[i * 3 + 1] = origin.y + 0.12 + Math.random() * 0.2;
+      pos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.24;
+      vels.push({
+        vx: (Math.random() - 0.5) * 0.016,
+        vy: -0.006 - Math.random() * 0.01,
+        vz: (Math.random() - 0.5) * 0.016,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: colorHex,
+      size: 0.11,
+      map: this.particleTex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const pts = new THREE.Points(geo, mat);
+    this.rootGroup.add(pts);
+    this.touchParticles.push({ pts, mat, vels, life: 0, maxLife: 1.9 });
+  }
+
+  _buildSoundscapeFx() {
+    // 1) 雪夜炭火：24 颗暖橘余烬火星粒子
+    const emberCount = 24;
+    const ePos = new Float32Array(emberCount * 3);
+    this.emberSeeds = [];
+    for (let i = 0; i < emberCount; i++) {
+      const a = (i / emberCount) * Math.PI * 2;
+      const r = 0.55 + (i % 5) * 0.22;
+      ePos[i * 3] = Math.cos(a) * r;
+      ePos[i * 3 + 1] = 0.2 + (i / emberCount) * 2.1;
+      ePos[i * 3 + 2] = Math.sin(a) * r;
+      this.emberSeeds.push({ a, r, sp: 0.008 + (i % 4) * 0.003 });
+    }
+    const eGeo = new THREE.BufferGeometry();
+    eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+    this.hearthEmberMat = new THREE.PointsMaterial({
+      color: 0xff9f43,
+      size: 0.14,
+      map: this.particleTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.hearthEmbers = new THREE.Points(eGeo, this.hearthEmberMat);
+    this.hearthEmbers.visible = false;
+    this.rootGroup.add(this.hearthEmbers);
+
+    // 2) 深海鲸歌：18 颗幽蓝微光升腾气泡
+    const bubCount = 18;
+    const bPos = new Float32Array(bubCount * 3);
+    this.whaleSeeds = [];
+    for (let i = 0; i < bubCount; i++) {
+      const a = i * 1.9;
+      const r = 1.4 + (i % 6) * 0.42;
+      bPos[i * 3] = Math.cos(a) * r;
+      bPos[i * 3 + 1] = -2.4 + (i / bubCount) * 4.8;
+      bPos[i * 3 + 2] = Math.sin(a) * r;
+      this.whaleSeeds.push({ a, r, sp: 0.006 + (i % 3) * 0.0025 });
+    }
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    this.whaleBubbleMat = new THREE.PointsMaterial({
+      color: 0x38bdf8,
+      size: 0.22,
+      map: this.particleTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.whaleBubbles = new THREE.Points(bGeo, this.whaleBubbleMat);
+    this.whaleBubbles.visible = false;
+    this.rootGroup.add(this.whaleBubbles);
   }
 
   _buildCompanionIslets(seed) {
@@ -787,6 +892,7 @@ export class ThreeWebGLRenderer {
       const angle = (i / isletCount) * Math.PI * 2 + rand();
       const baseY = -0.35 + (rand() - 0.5) * 1.25;
       mesh.position.set(Math.cos(angle) * orbitR, baseY, Math.sin(angle) * orbitR);
+      mesh.userData = { touchType: 'islet', isletIdx: i };
       this.isletGroup.add(mesh);
       this.islets.push({
         mesh,
@@ -794,7 +900,8 @@ export class ThreeWebGLRenderer {
         angle,
         baseY,
         lag: 0.3 + (i % 5) * 0.14,
-        speed: (0.12 + rand() * 0.1) * (i % 2 ? 1 : -1)
+        speed: (0.12 + rand() * 0.1) * (i % 2 ? 1 : -1),
+        spinBoost: 0
       });
     }
     this.rootGroup.add(this.isletGroup);
@@ -1114,11 +1221,44 @@ export class ThreeWebGLRenderer {
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    if (this.state.scaleLog > -0.55 && this.relicMeshes.length) {
-      const hits = this.raycaster.intersectObjects(this.relicMeshes, true);
-      if (hits.length > 0 && hits[0].object.userData?.relic) {
-        this.callbacks.onRelicTap?.(hits[0].object.userData.relic);
-        return true;
+    if (this.state.scaleLog > -0.55) {
+      if (this.relicMeshes.length) {
+        const hits = this.raycaster.intersectObjects(this.relicMeshes, true);
+        if (hits.length > 0 && hits[0].object.userData?.relic) {
+          this.callbacks.onRelicTap?.(hits[0].object.userData.relic);
+          return true;
+        }
+      }
+      // 直接触摸山巅蒲公英 / 古松 / 伴屿的即时物理微反馈
+      const touchGroups = [this.dandelionBloom, this.floraGroup, this.isletGroup].filter(Boolean);
+      const tHits = this.raycaster.intersectObjects(touchGroups, true);
+      if (tHits.length > 0) {
+        const ud = tHits[0].object.userData;
+        if (ud?.touchType === 'summit') {
+          this.dandelionGlowBoost = 1.0;
+          this.spawnPeakRipple(0xf6d58e, null, 0.78);
+          this.callbacks.onMountainTouch?.('summit');
+          return true;
+        }
+        if (ud?.touchType === 'pine') {
+          const tc = this.treeCanopies[ud.treeIdx];
+          if (tc) {
+            tc.shake = 1.0;
+            const sProf = getSeasonProfile(this.state.day);
+            this._spawnTouchLeaves(tc.tree.position, sProf.particleHex || 0xfbcfe8);
+            this.callbacks.onMountainTouch?.('pine');
+            return true;
+          }
+        }
+        if (ud?.touchType === 'islet') {
+          const item = this.islets[ud.isletIdx];
+          if (item) {
+            item.spinBoost = 1.0;
+            this.spawnPeakRipple(0x7be3f6, item.mesh.position, 0.72);
+            this.callbacks.onMountainTouch?.('islet');
+            return true;
+          }
+        }
       }
     }
 
@@ -1380,6 +1520,14 @@ export class ThreeWebGLRenderer {
       tc.mat.color.setHex(seasonA.treeHex);
       const growth = Math.max(0.45, Math.min(1.15, (s.day + 4) / (tc.growDay + 5)));
       tc.tree.scale.setScalar(tc.baseScale * growth);
+      if (tc.shake > 0.005) {
+        tc.shake *= 0.91;
+        tc.tree.rotation.z = Math.sin(s.time * 28) * tc.shake * 0.22;
+        tc.tree.rotation.x = Math.cos(s.time * 24) * tc.shake * 0.14;
+      } else {
+        tc.tree.rotation.z = 0;
+        tc.tree.rotation.x = 0;
+      }
     }
 
     this.hemiLight.color.setHex(seasonA.ambientHex);
@@ -1392,7 +1540,52 @@ export class ThreeWebGLRenderer {
     this.celestialMat.color.setHex(tod.sunHex);
     this.celestial.visible = mountainVis > 0.05;
 
-    this.weatherSystem?.update({ effectiveWeather, seasonA, mountainVis, time: s.time, dir });
+    this.weatherSystem?.update({
+      effectiveWeather,
+      soundscapePreset: s.soundscapePreset || 'wind',
+      seasonA,
+      mountainVis,
+      time: s.time,
+      dir
+    });
+
+    // 典藏声景视觉微粒联动（雪夜炭火暖橘余烬 / 深海鲸歌幽蓝气泡）
+    const preset = s.soundscapePreset || 'wind';
+    if (this.hearthEmbers) {
+      const showHearth = preset === 'hearth' && mountainVis > 0.05;
+      this.hearthEmbers.visible = showHearth;
+      if (showHearth) {
+        const arr = this.hearthEmbers.geometry.attributes.position.array;
+        for (let i = 0; i < this.emberSeeds.length; i++) {
+          const sd = this.emberSeeds[i];
+          const ang = sd.a + s.time * 0.45;
+          let y = arr[i * 3 + 1] + sd.sp;
+          if (y > 2.4) y = 0.25;
+          arr[i * 3] = Math.cos(ang) * (sd.r + Math.sin(s.time * 2 + i) * 0.08);
+          arr[i * 3 + 1] = y;
+          arr[i * 3 + 2] = Math.sin(ang) * (sd.r + Math.cos(s.time * 2 + i) * 0.08);
+        }
+        this.hearthEmbers.geometry.attributes.position.needsUpdate = true;
+        this.hearthEmberMat.opacity = (0.55 + Math.sin(s.time * 4.5) * 0.22) * mountainVis;
+      }
+    }
+    if (this.whaleBubbles) {
+      const showWhale = preset === 'whale_song' && mountainVis > 0.05;
+      this.whaleBubbles.visible = showWhale;
+      if (showWhale) {
+        const arr = this.whaleBubbles.geometry.attributes.position.array;
+        for (let i = 0; i < this.whaleSeeds.length; i++) {
+          const sd = this.whaleSeeds[i];
+          let y = arr[i * 3 + 1] + sd.sp;
+          if (y > 2.6) y = -2.4;
+          arr[i * 3] = Math.cos(sd.a + s.time * 0.14) * sd.r + Math.sin(s.time * 1.1 + i) * 0.14;
+          arr[i * 3 + 1] = y;
+          arr[i * 3 + 2] = Math.sin(sd.a + s.time * 0.14) * sd.r;
+        }
+        this.whaleBubbles.geometry.attributes.position.needsUpdate = true;
+        this.whaleBubbleMat.opacity = (0.36 + breathMain * 0.24) * mountainVis;
+      }
+    }
 
     // 8 级广域对数轨道相机（峰顶微境 dist≈1.35；孤山≈7.4；星海≈130；星云≈520；超星系团≈1600；宇宙丝网≈6000）
     if (this.entryEase < 1) {
@@ -1426,10 +1619,12 @@ export class ThreeWebGLRenderer {
     this.rootGroup.position.y = (breathMain - 0.5) * 0.36;
     this.rootGroup.scale.setScalar((0.985 + breathMain * 0.03) * (0.35 + 0.65 * mountainVis));
 
-    // 山顶 3D 蒲公英凝结与蓄力微颤动画
+    // 山顶 3D 蒲公英凝结与蓄力微颤动画（轻点山巅也可短暂唤醒微光）
+    if (this.dandelionGlowBoost > 0.005) this.dandelionGlowBoost *= 0.96;
+    else this.dandelionGlowBoost = 0;
     if (this.dandelionBloom) {
-      const wantShow = this.dandelionState === 'ready' || this.dandelionState === 'charging';
-      const targetS = wantShow ? (1.0 + this.dandelionCharge * 0.25) : 0.001;
+      const wantShow = this.dandelionState === 'ready' || this.dandelionState === 'charging' || this.dandelionGlowBoost > 0.05;
+      const targetS = wantShow ? (1.0 + this.dandelionCharge * 0.25 + this.dandelionGlowBoost * 0.18) : 0.001;
       const curS = this.dandelionBloom.scale.x;
       const nextS = curS + (targetS - curS) * 0.14;
       this.dandelionBloom.scale.setScalar(nextS);
@@ -1449,11 +1644,13 @@ export class ThreeWebGLRenderer {
 
     for (const item of this.islets) {
       item.angle += item.speed * 0.008 * dir;
+      if (item.spinBoost > 0.005) item.spinBoost *= 0.94;
+      else item.spinBoost = 0;
       const bLag = sampleBreath(s.time, item.lag);
       item.mesh.position.x = Math.cos(item.angle) * item.orbitR;
       item.mesh.position.z = Math.sin(item.angle) * item.orbitR;
       item.mesh.position.y = item.baseY + (bLag - 0.5) * 0.42;
-      item.mesh.rotation.y += 0.005 * dir;
+      item.mesh.rotation.y += (0.005 + item.spinBoost * 0.14) * dir;
     }
 
     const sunA = s.time * 0.1 * dir + (s.day / 28) * Math.PI * 2;
@@ -1663,17 +1860,40 @@ export class ThreeWebGLRenderer {
       }
     }
 
-    // 山顶落签金色涟漪扩散
+    // 山顶落签 / 触碰 / 古琴声波涟漪扩散
     for (let i = this.peakRipples.length - 1; i >= 0; i--) {
       const rp = this.peakRipples[i];
       rp.life += 0.016;
       const t = rp.life / 1.1;
       rp.mesh.scale.setScalar(1 + t * 5.2);
-      rp.mat.opacity = Math.max(0, 0.9 * (1 - t));
+      rp.mat.opacity = Math.max(0, (rp.baseOp ?? 0.9) * (1 - t));
       if (t >= 1) {
         disposeObject(rp.mesh);
         this.rootGroup.remove(rp.mesh);
         this.peakRipples.splice(i, 1);
+      }
+    }
+
+    // 轻点松树飘落的花瓣/雪屑粒子
+    for (let i = this.touchParticles.length - 1; i >= 0; i--) {
+      const tp = this.touchParticles[i];
+      tp.life += 0.016;
+      const p = tp.pts.geometry.attributes.position;
+      for (let k = 0; k < tp.vels.length; k++) {
+        const v = tp.vels[k];
+        p.setXYZ(
+          k,
+          p.getX(k) + v.vx + Math.sin(s.time * 3 + v.phase) * 0.004,
+          p.getY(k) + v.vy,
+          p.getZ(k) + v.vz + Math.cos(s.time * 2.6 + v.phase) * 0.004
+        );
+      }
+      p.needsUpdate = true;
+      tp.mat.opacity = Math.max(0, 0.9 * (1 - tp.life / tp.maxLife));
+      if (tp.life >= tp.maxLife) {
+        disposeObject(tp.pts);
+        this.rootGroup.remove(tp.pts);
+        this.touchParticles.splice(i, 1);
       }
     }
 

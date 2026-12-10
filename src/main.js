@@ -91,6 +91,7 @@ const state = {
   currentSeed: initialVisitSeed || homeSeed,
   day: initialDay,
   mountainTraits: loadMountainTraits(),
+  soundscapePreset: audio.preset || 'wind',
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,
@@ -592,6 +593,12 @@ try {
     t,
     onRelicTap: galaxyNav.onRelicTap,
     onGalaxyPlanetTap: galaxyNav.onGalaxyPlanetTap,
+    onMountainTouch: (kind) => {
+      audio.unlock();
+      if (kind === 'pine') audio.playChime(440);
+      else if (kind === 'islet') audio.playChime(659.25);
+      else if (kind === 'summit') audio.playChime(528);
+    },
     onFirstFrame: () => requestAnimationFrame(dissolveBootVeil),
     onFrameTick: (dt) => {
       gestures.stepSimulation(dt);
@@ -606,6 +613,9 @@ try {
     }
   });
   renderer.start();
+  audio.setOnPluck(() => {
+    if (state.scaleLog > -0.65) renderer?.spawnPeakRipple(0xf6d58e, null, 0.36);
+  });
 } catch {
   container.innerHTML = `
     <div class="webgl-fallback">
@@ -802,12 +812,15 @@ refreshLangButtons();
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   trackFunnelEvent('visit');
-  if (isOnboarded && !localStorage.getItem('fushan_zoom_hint_seen')) {
+  if (isOnboarded && !localStorage.getItem('fushan_zoom_guide_done')) {
     setTimeout(() => {
-      if (!isAnyOverlayOpen()) {
-        showToast(t('toastZoomDiscover'));
-        localStorage.setItem('fushan_zoom_hint_seen', '1');
+      if (!isAnyOverlayOpen() && !localStorage.getItem('fushan_zoom_guide_done')) {
+        const guideEl = document.getElementById('zoomGuideHalo');
+        if (guideEl) {
+          guideEl.classList.add('active');
+          setTimeout(() => guideEl.classList.remove('active'), 4000);
+        }
       }
-    }, 3600);
+    }, 1800);
   }
 })();

@@ -1025,6 +1025,40 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
   background: rgba(246, 213, 142, 0.14);
 }
 
+/* 首次体验：左侧 4 秒无字上下呼吸流光刻度引导（首次缩放后永久消失） */
+.zoom-guide-halo {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left, 18px));
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 124px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, transparent, rgba(246, 213, 142, 0.42), transparent);
+  z-index: 15;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+}
+.zoom-guide-halo.active {
+  opacity: 1;
+}
+.zoom-guide-bead {
+  position: absolute;
+  left: -3px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 12px var(--gold), 0 0 22px rgba(123, 227, 246, 0.65);
+  animation: zoomBeadGlide 2s ease-in-out infinite;
+}
+@keyframes zoomBeadGlide {
+  0%, 100% { transform: translateY(-48px) scale(0.75); opacity: 0.45; }
+  50% { transform: translateY(40px) scale(1.1); opacity: 1; }
+}
+
 .genesis-lang-row {
   display: flex; justify-content: center; gap: 6px; margin-bottom: 12px;
 }

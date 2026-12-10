@@ -205,7 +205,12 @@ export class AmbientSoundscape {
     osc.stop(now + 3.8);
   }
 
+  setOnPluck(fn) {
+    this._onPluck = typeof fn === 'function' ? fn : null;
+  }
+
   _playPentatonicPluck() {
+    this._onPluck?.();
     // 宫商角徵羽五声音阶（C4 / D4 / E4 / G4 / A4 / C5）
     const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
     const freq = scale[Math.floor(Math.random() * scale.length)];

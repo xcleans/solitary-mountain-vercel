@@ -246,6 +246,13 @@ export function initGenesisUI(deps) {
     genesisOverlay.classList.add('hidden');
     audio.playGuqinChord();
     trackFunnelEvent('genesis_complete');
+    if (!localStorage.getItem('fushan_zoom_guide_done')) {
+      const guideEl = document.getElementById('zoomGuideHalo');
+      if (guideEl) {
+        guideEl.classList.add('active');
+        setTimeout(() => guideEl.classList.remove('active'), 4000);
+      }
+    }
     showToast(t('toastGenesisDone', { id }));
     loadVisitorStonesFor(seed);
     refreshGalaxyOverview();

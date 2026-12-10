@@ -19,8 +19,13 @@ export function createWeatherSystem({ scene, particleCount = 280 }) {
   const points = new THREE.Points(geo, mat);
   scene.add(points);
 
-  function update({ effectiveWeather, seasonA, mountainVis, time, dir }) {
-    if (effectiveWeather === 'rain') {
+  function update({ effectiveWeather, soundscapePreset, seasonA, mountainVis, time, dir }) {
+    const isTempleRain = soundscapePreset === 'temple_rain';
+    const isRain = effectiveWeather === 'rain' || isTempleRain;
+    if (isTempleRain) {
+      mat.color.setHex(0x7dd3fc);
+      mat.size = 0.068;
+    } else if (effectiveWeather === 'rain') {
       mat.color.setHex(0x88c9f9);
       mat.size = 0.06;
     } else if (effectiveWeather === 'snow') {
@@ -33,14 +38,14 @@ export function createWeatherSystem({ scene, particleCount = 280 }) {
       mat.color.setHex(seasonA.particleHex);
       mat.size = 0.085;
     }
-    mat.opacity = 0.72 * mountainVis;
+    mat.opacity = (isTempleRain ? 0.84 : 0.72) * mountainVis;
 
     if (mountainVis <= 0.02) return;
     const wPos = points.geometry.attributes.position;
-    const fallSpeed = effectiveWeather === 'rain' ? 0.085 : (effectiveWeather === 'fog' ? -0.006 : 0.016);
+    const fallSpeed = isRain ? 0.085 : (effectiveWeather === 'fog' ? -0.006 : 0.016);
     for (let i = 0; i < wPos.count; i++) {
       let y = wPos.getY(i) - fallSpeed * dir;
-      let x = wPos.getX(i) + (effectiveWeather === 'rain' ? -0.01 : Math.sin(time + i) * 0.003);
+      let x = wPos.getX(i) + (isRain ? -0.01 : Math.sin(time + i) * 0.003);
       if (y < -4) y = 4;
       if (y > 4) y = -4;
       if (x < -5) x = 5;

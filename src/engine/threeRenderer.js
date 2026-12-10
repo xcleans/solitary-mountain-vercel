@@ -93,6 +93,7 @@ export class ThreeWebGLRenderer {
     this.synergyState = { fireflies: null, chrono: null, halo: null };
     this.floatingLanterns = [];
     this.dandelionBursts = [];
+    this.sculptGrowStart = 0;
     this.dandelionReturnSeeds = [];
     this.peakRipples = [];
     this.touchParticles = [];
@@ -147,6 +148,10 @@ export class ThreeWebGLRenderer {
 
   triggerEntryGlide() {
     this.entryEase = 0.0;
+  }
+
+  triggerSculptGrow() {
+    this.sculptGrowStart = performance.now();
   }
 
   _buildSkyAndStars() {
@@ -1336,11 +1341,12 @@ export class ThreeWebGLRenderer {
     this.scene.add(this.wormholeGroup);
   }
 
-  rebuildForSeed(seed, relics = []) {
+  rebuildForSeed(seed, relics = [], opts = {}) {
     this._buildMountain(seed);
     this._buildCompanionIslets(seed);
     this.setRelics(relics);
     this.rootGroup.position.y = -0.55;
+    if (opts?.grow) this.triggerSculptGrow();
   }
 
   setRelics(relics = []) {
@@ -1977,10 +1983,23 @@ export class ThreeWebGLRenderer {
     // 星空远景粒子尺寸自适应，确保从微观到宇宙丝网均清晰锐利
     this.starMat.size = 24 + Math.min(140, dist * 0.022);
 
-    // 主浮山 12 秒非对称生命呼吸
+    // 主浮山 12 秒非对称生命呼吸 + 创世落笔 420ms 生长缓动
+    let growEase = 1;
+    let growRiseY = 0;
+    if (this.sculptGrowStart > 0) {
+      const p = Math.min(1, (performance.now() - this.sculptGrowStart) / 420);
+      growEase = 1 - Math.pow(1 - p, 3);
+      growRiseY = -(1 - growEase) * 0.65;
+      if (p >= 1) this.sculptGrowStart = 0;
+    }
     this.rootGroup.visible = mountainVis > 0.02;
-    this.rootGroup.position.y = (breathMain - 0.5) * 0.36;
-    this.rootGroup.scale.setScalar((0.985 + breathMain * 0.03) * (0.35 + 0.65 * mountainVis));
+    this.rootGroup.position.y = (breathMain - 0.5) * 0.36 + growRiseY;
+    const baseScale = (0.985 + breathMain * 0.03) * (0.35 + 0.65 * mountainVis);
+    this.rootGroup.scale.set(
+      baseScale * (0.92 + 0.08 * growEase),
+      baseScale * (0.28 + 0.72 * growEase),
+      baseScale * (0.92 + 0.08 * growEase)
+    );
 
     // 山顶 3D 蒲公英凝结与蓄力微颤动画（轻点山巅也可短暂唤醒微光）
     if (this.dandelionGlowBoost > 0.005) this.dandelionGlowBoost *= 0.96;

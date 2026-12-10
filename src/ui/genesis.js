@@ -149,15 +149,20 @@ export function initGenesisUI(deps) {
   } = deps;
 
   const genesisOverlay = document.getElementById('genesisOverlay');
+  const genesisBrand = document.getElementById('genesisBrand');
+  const seedPreviewEl = document.getElementById('genesisSeedPreview');
   const skySketchCanvas = document.getElementById('genesisSkySketch');
   const skySketchCtx = skySketchCanvas?.getContext('2d') || null;
   const skyWhisperEl = document.getElementById('skySketchWhisper');
+  const createBtn = document.getElementById('genesisCreateBtn');
+  const subActionsEl = document.getElementById('genesisSubActions');
   const clearSketchBtn = document.getElementById('clearSketchBtn');
 
   let sketchPoints = [];
   let sketching = false;
   let activeRidgeProfile = null;
-  let drawnPeak = null;
+  let drawnTraits = null;
+  let hasCustomSculpt = false;
   let skySparks = [];
   let skyTrail = [];
   let skyDissolve = 0;
@@ -290,20 +295,71 @@ export function initGenesisUI(deps) {
     }
   }
 
+  // 一笔隐式推导三项地貌（0..1）：纵向落差定峰势，曲折度定林意，横扫宽幅/收尾定伴屿
+  function deriveTraitsFromGesture(pts, w, h) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    let totalLen = 0, turnSum = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+      if (i > 0) totalLen += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+      if (i > 1) {
+        const v1x = pts[i - 1].x - pts[i - 2].x;
+        const v1y = pts[i - 1].y - pts[i - 2].y;
+        const v2x = p.x - pts[i - 1].x;
+        const v2y = p.y - pts[i - 1].y;
+        const m1 = Math.hypot(v1x, v1y);
+        const m2 = Math.hypot(v2x, v2y);
+        if (m1 > 1.5 && m2 > 1.5) {
+          const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+          turnSum += Math.acos(cos);
+        }
+      }
+    }
+    const spanX = Math.max(24, maxX - minX);
+    const spanY = Math.max(0, maxY - minY);
+    const directDist = Math.max(20, Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y));
+    const peak = Number(Math.max(0.20, Math.min(0.96, spanY / Math.max(120, h * 0.62))).toFixed(2));
+    const tortuosity = Math.min(1, (totalLen / directDist - 1) * 0.55 + Math.min(1, turnSum / 14) * 0.45);
+    const forest = Number(Math.max(0.16, Math.min(0.95, 0.24 + tortuosity * 0.71)).toFixed(2));
+    const tail = pts.slice(-Math.min(8, pts.length));
+    const tailSpeed = tail.length > 1
+      ? Math.hypot(tail[tail.length - 1].x - tail[0].x, tail[tail.length - 1].y - tail[0].y) / tail.length
+      : 0;
+    const widthRatio = Math.min(1, spanX / Math.max(180, w * 0.72));
+    const islets = Number(Math.max(0.16, Math.min(0.95, 0.20 + widthRatio * 0.52 + Math.min(0.23, tailSpeed / 55))).toFixed(2));
+    return { peak, forest, islets };
+  }
+
+  function syncGenesisStageUI(sculpted, seed = getHomeSeed()) {
+    if (genesisBrand) genesisBrand.classList.toggle('dormant', !sculpted);
+    if (seedPreviewEl) {
+      seedPreviewEl.textContent = makePlanetId(seed);
+      seedPreviewEl.classList.toggle('revealed', Boolean(sculpted));
+    }
+    if (createBtn) createBtn.textContent = sculpted ? t('genesisCreate') : t('genesisCreateFlow');
+    if (subActionsEl) subActionsEl.classList.toggle('visible', Boolean(sculpted));
+    if (clearSketchBtn) clearSketchBtn.style.display = activeRidgeProfile ? 'inline-block' : 'none';
+  }
+
   function resetSketch() {
     sketchPoints = [];
     activeRidgeProfile = null;
-    drawnPeak = null;
+    drawnTraits = null;
+    hasCustomSculpt = false;
     skyTrail = [];
     skySparks = [];
     skyDissolve = 0;
     if (state.mountainTraits) delete state.mountainTraits.ridgeProfile;
     if (skySketchCtx && skySketchCanvas) skySketchCtx.clearRect(0, 0, skySketchCanvas.width, skySketchCanvas.height);
-    if (clearSketchBtn) clearSketchBtn.style.display = 'none';
     if (skyWhisperEl) {
       skyWhisperEl.textContent = t('skySketchWhisper');
       skyWhisperEl.style.opacity = '1';
     }
+    syncGenesisStageUI(false, getHomeSeed());
   }
 
   function getCanvasXY(canvasEl, e) {
@@ -343,20 +399,18 @@ export function initGenesisUI(deps) {
     });
   }
 
-  function previewGenesisMountain(customSeed = null) {
+  function previewGenesisMountain(customSeed = null, opts = {}) {
     const sketchSig = sketchPoints.filter((_, i) => i % 4 === 0).map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join('|');
     const seed = customSeed || (sketchSig ? hashStringToSeed(sketchSig) : getHomeSeed());
-    const previewEl = document.getElementById('genesisSeedPreview');
-    if (previewEl) previewEl.textContent = makePlanetId(seed);
     const prevTraits = state.mountainTraits || { peak: 0.5, forest: 0.5, islets: 0.5 };
     state.mountainTraits = {
-      peak: drawnPeak ?? prevTraits.peak ?? 0.5,
-      forest: prevTraits.forest ?? 0.5,
-      islets: prevTraits.islets ?? 0.5,
+      peak: drawnTraits?.peak ?? prevTraits.peak ?? 0.5,
+      forest: drawnTraits?.forest ?? prevTraits.forest ?? 0.5,
+      islets: drawnTraits?.islets ?? prevTraits.islets ?? 0.5,
       ...(activeRidgeProfile ? { ridgeProfile: activeRidgeProfile } : {})
     };
     state.currentSeed = seed;
-    getRenderer()?.rebuildForSeed(seed, []);
+    getRenderer()?.rebuildForSeed(seed, [], opts);
   }
 
   const stopSketch = () => {
@@ -364,24 +418,18 @@ export function initGenesisUI(deps) {
     sketching = false;
     if (sketchPoints.length > 3 && skySketchCanvas) {
       activeRidgeProfile = extractRidgeProfile(sketchPoints, skySketchCanvas.width, skySketchCanvas.height);
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const p of sketchPoints) {
-        if (p.y < minY) minY = p.y;
-        if (p.y > maxY) maxY = p.y;
-      }
-      const spanY = Math.max(0, maxY - minY);
-      drawnPeak = Number(Math.max(0.18, Math.min(0.95, spanY / Math.max(120, skySketchCanvas.height * 0.65))).toFixed(2));
+      drawnTraits = deriveTraitsFromGesture(sketchPoints, skySketchCanvas.width, skySketchCanvas.height);
+      hasCustomSculpt = true;
       for (let i = 0; i < skyTrail.length; i += 4) {
         spawnInkSparks(skyTrail[i].x, skyTrail[i].y, 2);
       }
       ensureSkyInkLoop();
-      if (clearSketchBtn) clearSketchBtn.style.display = 'inline-block';
       if (skyWhisperEl) {
         skyWhisperEl.textContent = t('sketchAppliedBadge');
         skyWhisperEl.style.opacity = '0.9';
       }
-      previewGenesisMountain();
+      previewGenesisMountain(null, { grow: true });
+      syncGenesisStageUI(true, state.currentSeed);
       audio.playChime(659.25);
       getRenderer()?.spawnPeakRipple(0xf6d58e, null, 0.85);
     }
@@ -391,7 +439,7 @@ export function initGenesisUI(deps) {
   if (clearSketchBtn) {
     clearSketchBtn.onclick = () => {
       resetSketch();
-      previewGenesisMountain();
+      previewGenesisMountain(null, { grow: true });
     };
   }
 
@@ -461,16 +509,21 @@ export function initGenesisUI(deps) {
     const savedProfile = Array.isArray(state.mountainTraits?.ridgeProfile) && state.mountainTraits.ridgeProfile.length >= 4
       ? [...state.mountainTraits.ridgeProfile]
       : null;
-    const savedPeak = state.mountainTraits?.peak;
+    const savedTraits = state.mountainTraits ? { ...state.mountainTraits } : null;
     resetSketch();
     if (savedProfile) {
       activeRidgeProfile = savedProfile;
-      drawnPeak = typeof savedPeak === 'number' ? savedPeak : null;
-      if (!state.mountainTraits) state.mountainTraits = { peak: 0.5, forest: 0.5, islets: 0.5 };
+      drawnTraits = {
+        peak: Number(savedTraits?.peak ?? 0.5),
+        forest: Number(savedTraits?.forest ?? 0.5),
+        islets: Number(savedTraits?.islets ?? 0.5)
+      };
+      hasCustomSculpt = true;
+      if (!state.mountainTraits) state.mountainTraits = { ...drawnTraits };
       state.mountainTraits.ridgeProfile = savedProfile;
-      if (clearSketchBtn) clearSketchBtn.style.display = 'inline-block';
       if (skyWhisperEl) skyWhisperEl.textContent = t('sketchAppliedBadge');
       getRenderer()?.rebuildForSeed(state.currentSeed, []);
+      syncGenesisStageUI(true, state.currentSeed);
     }
 
     const restoreBox = document.getElementById('genesisRestoreBox');
@@ -479,9 +532,6 @@ export function initGenesisUI(deps) {
     genesisOverlay.classList.toggle('recast-mode', onboardedNow);
     const cancelBtn = document.getElementById('genesisCancelBtn');
     if (cancelBtn) cancelBtn.style.display = onboardedNow ? 'inline-block' : 'none';
-
-    const previewEl = document.getElementById('genesisSeedPreview');
-    if (previewEl) previewEl.textContent = getPlanetId();
 
     document.body.classList.add('in-genesis');
     genesisOverlay.classList.remove('hidden');
@@ -508,9 +558,9 @@ export function initGenesisUI(deps) {
     const id = makePlanetId(seed);
     const prevTraits = state.mountainTraits || { peak: 0.5, forest: 0.5, islets: 0.5 };
     state.mountainTraits = {
-      peak: drawnPeak ?? prevTraits.peak ?? 0.5,
-      forest: prevTraits.forest ?? 0.5,
-      islets: prevTraits.islets ?? 0.5,
+      peak: drawnTraits?.peak ?? prevTraits.peak ?? 0.5,
+      forest: drawnTraits?.forest ?? prevTraits.forest ?? 0.5,
+      islets: drawnTraits?.islets ?? prevTraits.islets ?? 0.5,
       ...(activeRidgeProfile ? { ridgeProfile: activeRidgeProfile } : {})
     };
     localStorage.setItem('fushan_traits', JSON.stringify(state.mountainTraits));
@@ -617,15 +667,39 @@ export function initGenesisUI(deps) {
     }
   }
 
-  document.getElementById('genesisCreateBtn').onclick = () => {
-    const sketchSig = sketchPoints.slice(0, 60).map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(';');
-    const raw = sketchSig ? `${sketchSig}|${Date.now() % 97}` : `RAND|${Math.random()}|${Date.now()}`;
-    completeGenesis(hashStringToSeed(raw));
-  };
+  if (createBtn) {
+    createBtn.onclick = () => {
+      if (hasCustomSculpt) {
+        completeGenesis(state.currentSeed);
+      } else {
+        completeGenesis(hashStringToSeed(`RAND|${Math.random()}|${Date.now()}`));
+      }
+    };
+  }
 
   document.getElementById('genesisRandomBtn').onclick = () => {
-    resetSketch();
-    completeGenesis(100000 + Math.floor(Math.random() * 899999));
+    sketchPoints = [];
+    activeRidgeProfile = null;
+    skyTrail = [];
+    skySparks = [];
+    skyDissolve = 0;
+    if (skySketchCtx && skySketchCanvas) skySketchCtx.clearRect(0, 0, skySketchCanvas.width, skySketchCanvas.height);
+    if (state.mountainTraits) delete state.mountainTraits.ridgeProfile;
+    const randSeed = 100000 + Math.floor(Math.random() * 899999);
+    drawnTraits = {
+      peak: Number((0.26 + Math.random() * 0.66).toFixed(2)),
+      forest: Number((0.2 + Math.random() * 0.7).toFixed(2)),
+      islets: Number((0.2 + Math.random() * 0.7).toFixed(2))
+    };
+    hasCustomSculpt = true;
+    if (skyWhisperEl) {
+      skyWhisperEl.textContent = t('skySketchWhisper');
+      skyWhisperEl.style.opacity = '0.9';
+    }
+    previewGenesisMountain(randSeed, { grow: true });
+    syncGenesisStageUI(true, randSeed);
+    audio.playChime(587.33);
+    getRenderer()?.spawnPeakRipple(0x7be3f6, null, 0.75);
   };
 
   document.getElementById('genesisCancelBtn')?.addEventListener('click', closeGenesisScreen);

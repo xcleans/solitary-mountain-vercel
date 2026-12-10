@@ -88,6 +88,8 @@ export class ThreeWebGLRenderer {
     this.peakY = 1.95;
     this.relicMeshes = [];
     this.placedRelicItems = [];
+    this.synergyGroup = null;
+    this.synergyState = { fireflies: null, chrono: null, halo: null };
     this.floatingLanterns = [];
     this.dandelionBursts = [];
     this.dandelionReturnSeeds = [];
@@ -714,6 +716,11 @@ export class ThreeWebGLRenderer {
     this.scene.add(this.auroraMesh);
   }
 
+  _getActiveTraits() {
+    if (this.state.expeditionTarget || this.state.gazingTarget || this.state.visitingTarget) return null;
+    return this.state.mountainTraits || null;
+  }
+
   _buildMountain(seed) {
     if (this.mountainMesh) {
       disposeObject(this.mountainMesh);
@@ -724,7 +731,8 @@ export class ThreeWebGLRenderer {
       this.rootGroup.remove(this.floraGroup);
     }
 
-    const { geo, surfaceSpots, peakY } = buildFloatingMountainGeometry(seed, 'high');
+    const traits = this._getActiveTraits();
+    const { geo, surfaceSpots, peakY } = buildFloatingMountainGeometry(seed, 'high', traits);
     this.peakY = peakY;
     if (this.dandelionBloom) {
       this.dandelionBloom.position.set(0, this.peakY - 0.04, 0);
@@ -812,7 +820,9 @@ export class ThreeWebGLRenderer {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4638, roughness: 0.9, flatShading: true });
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9aa8b8, roughness: 0.75, flatShading: true });
 
-    const treeCount = Math.min(18, surfaceSpots.length);
+    const forestVal = traits && Number.isFinite(Number(traits.forest)) ? Math.max(0, Math.min(1, Number(traits.forest))) : 0.5;
+    const desiredTrees = Math.round(9 + forestVal * 18);
+    const treeCount = Math.min(desiredTrees, surfaceSpots.length);
     for (let i = 0; i < treeCount; i++) {
       const spot = surfaceSpots[Math.floor(rand() * surfaceSpots.length)];
       if (!spot) continue;
@@ -1017,9 +1027,11 @@ export class ThreeWebGLRenderer {
     this.isletGroup = new THREE.Group();
     this.islets = [];
     const rand = mulberry32(seed + 77);
-    const lags = [0.35, 0.55, 0.72, 0.85];
+    const traits = this._getActiveTraits();
+    const isletVal = traits && Number.isFinite(Number(traits.islets)) ? Math.max(0, Math.min(1, Number(traits.islets))) : 0.5;
+    const isletCount = Math.max(2, Math.min(8, Math.round(2 + isletVal * 5)));
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < isletCount; i++) {
       const radius = 0.22 + rand() * 0.18;
       const geo = new THREE.OctahedronGeometry(radius, 1);
       const pos = geo.attributes.position;
@@ -1035,8 +1047,8 @@ export class ThreeWebGLRenderer {
         flatShading: true
       });
       const mesh = new THREE.Mesh(geo, mat);
-      const orbitR = 2.45 + i * 0.48;
-      const angle = (i / 4) * Math.PI * 2 + rand();
+      const orbitR = 2.4 + (i % 5) * 0.45 + Math.floor(i / 5) * 0.35;
+      const angle = (i / isletCount) * Math.PI * 2 + rand();
       const baseY = -0.35 + (rand() - 0.5) * 1.25;
       mesh.position.set(Math.cos(angle) * orbitR, baseY, Math.sin(angle) * orbitR);
       this.isletGroup.add(mesh);
@@ -1045,7 +1057,7 @@ export class ThreeWebGLRenderer {
         orbitR,
         angle,
         baseY,
-        lag: lags[i],
+        lag: 0.3 + (i % 5) * 0.14,
         speed: (0.12 + rand() * 0.1) * (i % 2 ? 1 : -1)
       });
     }
@@ -1231,6 +1243,12 @@ export class ThreeWebGLRenderer {
       this.rootGroup.remove(item.group);
     }
     this.placedRelicItems = [];
+    if (this.synergyGroup) {
+      disposeObject(this.synergyGroup);
+      this.rootGroup.remove(this.synergyGroup);
+      this.synergyGroup = null;
+    }
+    this.synergyState = { fireflies: null, chrono: null, halo: null };
     if (!relics || !relics.length) return;
 
     const list = relics.slice(0, 12);
@@ -1239,6 +1257,86 @@ export class ThreeWebGLRenderer {
       this.rootGroup.add(item.group);
       this.placedRelicItems.push(item);
     });
+
+    // Phase 2: 母山遗珍 3D 微生态联动（流萤夜舞 / 逆熵星砂 / 星环清韵）
+    const kinds = new Set(list.map((r) => r.kind || ''));
+    const hasFireflies = kinds.has('stone_lantern') || kinds.has('bonsai') || kinds.has('amber_bottle') || list.length >= 2;
+    const hasChrono = kinds.has('hourglass') || kinds.has('chrono_watch');
+    const hasHalo = kinds.has('wind_chime') || kinds.has('bell') || kinds.has('crescent');
+
+    if (hasFireflies || hasChrono || hasHalo) {
+      this.synergyGroup = new THREE.Group();
+      if (hasFireflies) {
+        const cnt = 22;
+        const pos = new Float32Array(cnt * 3);
+        const seeds = [];
+        for (let i = 0; i < cnt; i++) {
+          const a = (i / cnt) * Math.PI * 2;
+          const r = 1.15 + (i % 4) * 0.24;
+          const y = 0.55 + (i % 5) * 0.28;
+          pos[i * 3] = Math.cos(a) * r;
+          pos[i * 3 + 1] = y;
+          pos[i * 3 + 2] = Math.sin(a) * r;
+          seeds.push({ a, r, y, sp: 0.24 + (i % 3) * 0.12 });
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          color: 0xbef264,
+          size: 0.16,
+          map: this.particleTex,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const pts = new THREE.Points(geo, mat);
+        this.synergyGroup.add(pts);
+        this.synergyState.fireflies = { pts, mat, seeds };
+      }
+      if (hasChrono) {
+        const cnt = 26;
+        const pos = new Float32Array(cnt * 3);
+        for (let i = 0; i < cnt; i++) {
+          const a = i * 1.7;
+          const r = 0.55 + (i % 5) * 0.24;
+          pos[i * 3] = Math.cos(a) * r;
+          pos[i * 3 + 1] = -0.6 + (i / cnt) * 3.0;
+          pos[i * 3 + 2] = Math.sin(a) * r;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          color: 0xfde68a,
+          size: 0.13,
+          map: this.particleTex,
+          transparent: true,
+          opacity: 0.65,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const pts = new THREE.Points(geo, mat);
+        this.synergyGroup.add(pts);
+        this.synergyState.chrono = { pts, mat };
+      }
+      if (hasHalo) {
+        const ringGeo = new THREE.RingGeometry(0.68, 0.74, 48);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0xa5f3fc,
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(ringGeo, ringMat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = (this.peakY || 1.7) + 0.36;
+        this.synergyGroup.add(mesh);
+        this.synergyState.halo = { mesh, mat: ringMat };
+      }
+      this.rootGroup.add(this.synergyGroup);
+    }
   }
 
   setVisitorStones(stones = []) {
@@ -1655,6 +1753,37 @@ export class ThreeWebGLRenderer {
       const bobAmp = pr.isAirborne ? 0.16 : 0.035;
       pr.group.position.y = pr.baseY + (bRelic - 0.5) * bobAmp;
       pr.aura.material.opacity = (0.35 + bRelic * 0.35) * mountainVis;
+    }
+
+    // Phase 2: 遗珍微生态动画
+    if (this.synergyState?.fireflies) {
+      const { pts, mat, seeds } = this.synergyState.fireflies;
+      const arr = pts.geometry.attributes.position.array;
+      for (let i = 0; i < seeds.length; i++) {
+        const sd = seeds[i];
+        const ang = sd.a + s.time * sd.sp;
+        arr[i * 3] = Math.cos(ang) * sd.r;
+        arr[i * 3 + 1] = sd.y + Math.sin(s.time * 1.6 + i) * 0.16;
+        arr[i * 3 + 2] = Math.sin(ang) * sd.r;
+      }
+      pts.geometry.attributes.position.needsUpdate = true;
+      mat.opacity = (0.45 + 0.35 * Math.sin(s.time * 2.1)) * mountainVis;
+    }
+    if (this.synergyState?.chrono) {
+      const { pts, mat } = this.synergyState.chrono;
+      const arr = pts.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i + 1] += 0.009;
+        if (arr[i + 1] > 2.4) arr[i + 1] = -0.6;
+      }
+      pts.geometry.attributes.position.needsUpdate = true;
+      mat.opacity = 0.65 * mountainVis;
+    }
+    if (this.synergyState?.halo) {
+      const { mesh, mat } = this.synergyState.halo;
+      mesh.position.y = (this.peakY || 1.7) + 0.36 + (bMain - 0.5) * 0.12;
+      mesh.rotation.z = s.time * 0.18;
+      mat.opacity = (0.24 + bMain * 0.24) * mountainVis;
     }
 
     // 疏朗星海 & 群山聚合层更新

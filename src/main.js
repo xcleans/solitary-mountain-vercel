@@ -3,6 +3,7 @@ import { FuShanApiClient } from './api/client.js';
 import { createGalaxyNav } from './controls/galaxyNav.js';
 import { createGestureController } from './controls/gestures.js';
 import { AmbientSoundscape } from './engine/audio.js';
+import { getRealCelestialInfo } from './engine/celestial.js';
 import { getLocalizedRelicName } from './engine/relics.js';
 import { getSeasonProfile } from './engine/seasons.js';
 import { ThreeWebGLRenderer } from './engine/threeRenderer.js';
@@ -60,9 +61,27 @@ let lastHealthState = { live: false, forcedMock: false };
 let testEntryUnlocked = sessionStorage.getItem('fushan_test_unlocked') === '1';
 const TEST_PASSCODES = new Set(['FUSHAN-DEV', 'FUSHAN-TEST', '浮山测试']);
 
+function loadMountainTraits() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('fushan_traits') || '{}');
+    return {
+      peak: Math.max(0, Math.min(1, Number(raw.peak ?? 0.5))),
+      forest: Math.max(0, Math.min(1, Number(raw.forest ?? 0.5))),
+      islets: Math.max(0, Math.min(1, Number(raw.islets ?? 0.5)))
+    };
+  } catch {
+    return { peak: 0.5, forest: 0.5, islets: 0.5 };
+  }
+}
+
+const initialDay = localStorage.getItem('fushan_sync_real_sky') === '1'
+  ? getRealCelestialInfo().mappedDay
+  : (Number(localStorage.getItem('fushan_day')) || 4);
+
 const state = {
   currentSeed: initialVisitSeed || homeSeed,
-  day: Number(localStorage.getItem('fushan_day')) || 4,
+  day: initialDay,
+  mountainTraits: loadMountainTraits(),
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,

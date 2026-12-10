@@ -164,8 +164,21 @@ export function createArchiveUI(deps) {
       ? `<div class="focus-stats-bar">✦ ${escapeHtml(t('focusStatsLabel', { mins: focusMins, count: dewCount }))}</div>`
       : '';
 
+    const placedRelics = (archive.relics || []).filter((r) => r.placed);
+    const kinds = new Set(placedRelics.map((r) => r.kind || ''));
+    const synergies = [];
+    if (kinds.has('stone_lantern') || kinds.has('bonsai') || kinds.has('amber_bottle') || placedRelics.length >= 2) {
+      synergies.push(t('synergyFirefly'));
+    }
+    if (kinds.has('hourglass') || kinds.has('chrono_watch')) synergies.push(t('synergyChrono'));
+    if (kinds.has('wind_chime') || kinds.has('bell') || kinds.has('crescent')) synergies.push(t('synergyHalo'));
+    const synergyHtml = synergies.length > 0
+      ? `<div class="focus-stats-bar">✧ ${escapeHtml(t('synergyPrefix'))}${escapeHtml(synergies.join(' · '))}</div>`
+      : '';
+
     containerEl.innerHTML = `
       ${focusHtml}
+      ${synergyHtml}
       <div class="tab-bar">
         <button class="btn small glass ${activeTab === 'relics' ? 'active' : ''}" data-tab="relics">${t('tabRelics', { n: archive.relics.length })}</button>
         <button class="btn small glass ${activeTab === 'lanterns' ? 'active' : ''}" data-tab="lanterns">${t('tabLanterns', { n: archive.lanterns.length })}</button>

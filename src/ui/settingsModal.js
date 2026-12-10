@@ -1,3 +1,4 @@
+import { getRealCelestialInfo } from '../engine/celestial.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, setLang, SUPPORTED_LANGS, t } from '../i18n/index.js';
@@ -69,6 +70,8 @@ export function createSettingsUI(deps) {
 
     if (activeTab === 'sky') {
       const s = getSeasonProfile(state.day);
+      const cel = getRealCelestialInfo(new Date(), getLang());
+      const syncRealSky = localStorage.getItem('fushan_sync_real_sky') === '1';
       drawerBodyEl.innerHTML = `
         <div class="section-title">${t('secCalendar')}</div>
         <div class="card-box">
@@ -82,6 +85,10 @@ export function createSettingsUI(deps) {
             <button class="btn small glass season-jump ${s.id === 'summer' ? 'active' : ''}" data-day="11">${t('season_summer')}</button>
             <button class="btn small glass season-jump ${s.id === 'autumn' ? 'active' : ''}" data-day="18">${t('season_autumn')}</button>
             <button class="btn small glass season-jump ${s.id === 'winter' ? 'active' : ''}" data-day="25">${t('season_winter')}</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap">
+            <span class="muted">${cel.moonIcon} ${escapeHtml(t('celestialToday', { term: cel.termName, moon: cel.moonName }))}${cel.isMeteorSeason ? escapeHtml(t('celestialMeteorTag')) : ''}</span>
+            <button class="btn small glass ${syncRealSky ? 'active' : ''}" id="syncRealSkyBtn">${syncRealSky ? t('syncRealSkyOn') : t('syncRealSkyOff')}</button>
           </div>
         </div>
 
@@ -136,7 +143,23 @@ export function createSettingsUI(deps) {
         document.getElementById('modalSeasonText').textContent = t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(ns) });
         document.getElementById('modalDayCode').textContent = `D${String(Math.floor(state.day)).padStart(2, '0')} / 28`;
       };
-      slider.oninput = (e) => syncSliderDisplay(e.target.value);
+      slider.oninput = (e) => {
+        localStorage.setItem('fushan_sync_real_sky', '0');
+        syncSliderDisplay(e.target.value);
+      };
+      const syncBtn = document.getElementById('syncRealSkyBtn');
+      if (syncBtn) {
+        syncBtn.onclick = () => {
+          const next = localStorage.getItem('fushan_sync_real_sky') !== '1';
+          localStorage.setItem('fushan_sync_real_sky', next ? '1' : '0');
+          if (next) {
+            const c = getRealCelestialInfo(new Date(), getLang());
+            state.day = c.mappedDay;
+            updateSeasonUI();
+          }
+          renderDrawerBody();
+        };
+      }
       drawerBodyEl.querySelectorAll('.season-jump').forEach((btn) => {
         btn.onclick = () => {
           slider.value = btn.dataset.day;

@@ -51,14 +51,22 @@ export function createMorningMailUI(deps) {
       rows.push(`<div class="mail-row"><span class="mail-dot">◈</span><span>${escapeHtml(t('morningMailVisit', { id: v.fromPlanetId }))}</span></div>`);
     }
 
+    function formatAgo(ts) {
+      const diffMin = Math.max(0, Math.floor((Date.now() - Number(ts || 0)) / 60000));
+      if (diffMin < 2) return t('timeAgoJustNow');
+      if (diffMin < 60) return t('timeAgoMins', { n: diffMin });
+      return t('timeAgoHours', { n: Math.floor(diffMin / 60) });
+    }
+
     (pendingMail.twinPulses || []).forEach((p, idx) => {
       const msg = p.type === 'guqin'
         ? t('morningMailTwinGuqin', { id: p.fromPlanetId })
         : t('morningMailTwinMeteor', { id: p.fromPlanetId });
+      const ago = p.at ? `<span class="muted">(${escapeHtml(formatAgo(p.at))})</span> ` : '';
       rows.push(`
         <div class="mail-row">
           <span class="mail-dot">✧</span>
-          <span style="flex:1">${escapeHtml(msg)}</span>
+          <span style="flex:1">${ago}${escapeHtml(msg)}</span>
           <button class="btn small glass mail-replay-btn" data-idx="${idx}" type="button">${escapeHtml(t('morningMailReplayBtn'))}</button>
         </div>
       `);

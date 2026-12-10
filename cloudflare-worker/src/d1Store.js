@@ -323,6 +323,7 @@ export async function handleD1LiveFeed(env, url) {
     const since = Math.max(0, Number(url.searchParams.get('since') || 0));
     if (!planetId) return { status: 400, body: { ok: false, error: 'Missing planetId' } };
 
+    const twinSince = Math.max(since, now - 24 * 3600 * 1000);
     const [echoRes, visitRes, twinRes] = await Promise.all([
       env.DB.prepare(
         'SELECT id, type, from_planet_id AS fromPlanetId, lantern_id AS lanternId, preview, at FROM inbox WHERE to_planet_id = ? AND at > ? AND from_planet_id != ? ORDER BY at DESC LIMIT 8'
@@ -335,7 +336,7 @@ export async function handleD1LiveFeed(env, url) {
       twinSeed
         ? env.DB.prepare(
             'SELECT id, twin_seed AS twinSeed, from_planet_id AS fromPlanetId, type, at FROM twin_pulses WHERE twin_seed = ? AND at > ? AND from_planet_id != ? ORDER BY at DESC LIMIT 5'
-          ).bind(twinSeed, since, planetId).all()
+          ).bind(twinSeed, twinSince, planetId).all()
         : Promise.resolve({ results: [] })
     ]);
 

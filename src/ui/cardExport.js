@@ -1,3 +1,4 @@
+import { getRealCelestialInfo } from '../engine/celestial.js';
 import { getSeasonProfile } from '../engine/seasons.js';
 import { getLang, getLangMeta, t } from '../i18n/index.js';
 
@@ -226,6 +227,14 @@ export function exportSpecimenCard({
   ctx.fillStyle = '#f6d58e';
   ctx.font = `600 32px ${FONT_STACK}`;
   ctx.fillText(t('cardTitle'), 64, 108);
+
+  const cel = getRealCelestialInfo(new Date(), getLang());
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(246, 213, 142, 0.86)';
+  ctx.font = `500 20px ${FONT_STACK}`;
+  ctx.fillText(`${cel.moonIcon} ${cel.sealText}`, 686, 104);
+  ctx.restore();
 
   ctx.fillStyle = 'rgba(238, 243, 251, 0.85)';
   ctx.font = '24px monospace';

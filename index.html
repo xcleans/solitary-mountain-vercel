@@ -51,6 +51,15 @@
         <button class="btn small glass pad-clear" id="clearSketchBtn" type="button" data-i18n="clearSketch">清空笔迹</button>
       </div>
 
+      <details class="genesis-traits">
+        <summary data-i18n="traitTitle">微调山体气质（可选）</summary>
+        <div class="trait-grid">
+          <label><span data-i18n="traitPeak">山势（平缓 ↔ 孤峭）</span><input id="traitPeak" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+          <label><span data-i18n="traitForest">松林（疏松 ↔ 繁林）</span><input id="traitForest" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+          <label><span data-i18n="traitIslets">伴屿（独峰 ↔ 群屿）</span><input id="traitIslets" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+        </div>
+      </details>
+
       <div class="genesis-actions">
         <button class="btn glass active big" id="genesisCreateBtn" type="button" data-i18n="genesisCreate">✨ 凝结我的浮山</button>
         <button class="btn glass" id="genesisRandomBtn" type="button" data-i18n="genesisRandom">顺应星海随机生成</button>

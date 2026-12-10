@@ -46,8 +46,11 @@ export function createNebulaCloudTexture() {
 }
 
 // 与网格分辨率无关的连续谐波地形生成，确保星海低模预览与登岛高模轮廓完全一致
-export function buildFloatingMountainGeometry(seed, detail = 'high') {
+export function buildFloatingMountainGeometry(seed, detail = 'high', traits = null) {
   const rand = mulberry32(seed);
+  const peakFactor = traits && Number.isFinite(Number(traits.peak))
+    ? 0.78 + Math.max(0, Math.min(1, Number(traits.peak))) * 0.48
+    : 1.0;
   const rings = detail === 'high' ? 9 : 6;
   const segs = detail === 'high' ? 28 : 16;
   const positions = [];
@@ -59,7 +62,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high') {
   const peaks = Array.from({ length: 4 }, (_, i) => ({
     angle: rand() * Math.PI * 2,
     dist: i === 0 ? 0.12 : 0.42 + rand() * 0.48,
-    height: i === 0 ? 1.55 + rand() * 0.4 : 0.65 + rand() * 0.55,
+    height: (i === 0 ? 1.55 + rand() * 0.4 : 0.65 + rand() * 0.55) * peakFactor,
     width: 0.45 + rand() * 0.35
   }));
 

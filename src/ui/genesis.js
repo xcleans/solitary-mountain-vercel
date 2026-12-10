@@ -100,6 +100,7 @@ export async function buildEncryptedSnapshot(state, archive, recoveryKey) {
     day: Number(Number(state.day || 4).toFixed(2)),
     weatherOverride: state.weatherOverride || 'auto',
     timeOfDayOverride: state.timeOfDayOverride || 'auto',
+    mountainTraits: state.mountainTraits || { peak: 0.5, forest: 0.5, islets: 0.5 },
     archive: {
       relics: Array.isArray(archive?.relics) ? archive.relics.slice(0, 60) : [],
       lanterns: Array.isArray(archive?.lanterns) ? archive.lanterns.slice(0, 60) : [],
@@ -218,6 +219,17 @@ export function initGenesisUI(deps) {
 
   function completeGenesis(seed) {
     const id = makePlanetId(seed);
+    const peakEl = document.getElementById('traitPeak');
+    const forestEl = document.getElementById('traitForest');
+    const isletsEl = document.getElementById('traitIslets');
+    if (peakEl && forestEl && isletsEl) {
+      state.mountainTraits = {
+        peak: Number(peakEl.value),
+        forest: Number(forestEl.value),
+        islets: Number(isletsEl.value)
+      };
+      localStorage.setItem('fushan_traits', JSON.stringify(state.mountainTraits));
+    }
     saveIdentity(seed, id);
     state.currentSeed = seed;
     state.expeditionTarget = null;
@@ -261,6 +273,14 @@ export function initGenesisUI(deps) {
           if (typeof snap.timeOfDayOverride === 'string') {
             state.timeOfDayOverride = snap.timeOfDayOverride;
             localStorage.setItem('fushan_daytime', state.timeOfDayOverride);
+          }
+          if (snap.mountainTraits && typeof snap.mountainTraits === 'object') {
+            state.mountainTraits = {
+              peak: Number(snap.mountainTraits.peak ?? 0.5),
+              forest: Number(snap.mountainTraits.forest ?? 0.5),
+              islets: Number(snap.mountainTraits.islets ?? 0.5)
+            };
+            localStorage.setItem('fushan_traits', JSON.stringify(state.mountainTraits));
           }
           if (snap.archive && archive) {
             if (Array.isArray(snap.archive.relics)) archive.relics = snap.archive.relics.slice(0, 60);

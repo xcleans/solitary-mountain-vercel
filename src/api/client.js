@@ -51,7 +51,10 @@ export class FuShanApiClient {
   reloadConfig() {
     this.forceMock = localStorage.getItem('fushan_force_mock') === '1';
     const customUrl = (localStorage.getItem('fushan_custom_api_url') || '').trim();
-    const defaultOrigin = typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : '';
+    const isProdHost = typeof location !== 'undefined' && location.hostname === 'mountain.flowupx.io';
+    const defaultOrigin = isProdHost
+      ? EDGE_API_ORIGIN
+      : (typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : '');
     this.baseUrl = this.forceMock ? '' : (customUrl || defaultOrigin).replace(/\/+$/, '');
   }
 

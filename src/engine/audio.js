@@ -1,4 +1,12 @@
-// 零外部依赖 Web Audio API 程序化环境声景（12 秒呼吸同频松涛山风 + 微雨声 + 虫洞滑音 + 五声音阶古琴/风铃）
+export const SOUNDSCAPE_PRESETS = [
+  { id: 'wind', collector: false },
+  { id: 'hearth', collector: true },
+  { id: 'temple_rain', collector: true },
+  { id: 'whale_song', collector: true },
+  { id: 'guqin_pentatonic', collector: true }
+];
+
+// 零外部依赖 Web Audio API 程序化环境声景（12 秒呼吸同频松涛山风 + 典藏声景：雪夜炭火/古刹檐雨/深海鲸歌/古琴五调）
 export class AmbientSoundscape {
   constructor() {
     this.ctx = null;
@@ -6,6 +14,11 @@ export class AmbientSoundscape {
     this.windGain = null;
     this.windFilter = null;
     this.rainGain = null;
+    this.hearthGain = null;
+    this.whaleGain = null;
+    this.whaleOsc = null;
+    this.preset = localStorage.getItem('fushan_soundscape') || 'wind';
+    this._accentTimer = 0;
     this.muted = localStorage.getItem('fushan_muted') === '1';
     this.started = false;
     this.weatherMode = 'clear';
@@ -68,8 +81,146 @@ export class AmbientSoundscape {
     this.rainGain.connect(this.masterGain);
     rainSrc.start();
 
+    // 3) 典藏声景层：雪夜炭火低频暖噪
+    const hearthSrc = this.ctx.createBufferSource();
+    hearthSrc.buffer = noiseBuffer;
+    hearthSrc.loop = true;
+    const hearthFilter = this.ctx.createBiquadFilter();
+    hearthFilter.type = 'lowpass';
+    hearthFilter.frequency.value = 180;
+    this.hearthGain = this.ctx.createGain();
+    this.hearthGain.gain.value = 0.0;
+    hearthSrc.connect(hearthFilter);
+    hearthFilter.connect(this.hearthGain);
+    this.hearthGain.connect(this.masterGain);
+    hearthSrc.start();
+
+    // 4) 典藏声景层：深海鲸歌低频共鸣垫音
+    this.whaleOsc = this.ctx.createOscillator();
+    this.whaleOsc.type = 'sine';
+    this.whaleOsc.frequency.value = 68;
+    const whaleFilter = this.ctx.createBiquadFilter();
+    whaleFilter.type = 'lowpass';
+    whaleFilter.frequency.value = 260;
+    this.whaleGain = this.ctx.createGain();
+    this.whaleGain.gain.value = 0.0;
+    this.whaleOsc.connect(whaleFilter);
+    whaleFilter.connect(this.whaleGain);
+    this.whaleGain.connect(this.masterGain);
+    this.whaleOsc.start();
+
     this.started = true;
+    this._applyPresetGains();
+    this._ensureAccentLoop();
     return true;
+  }
+
+  setPreset(presetId) {
+    const valid = SOUNDSCAPE_PRESETS.some((p) => p.id === presetId) ? presetId : 'wind';
+    this.preset = valid;
+    localStorage.setItem('fushan_soundscape', valid);
+    if (this.ctx) {
+      this._applyPresetGains();
+      this._ensureAccentLoop();
+    }
+  }
+
+  _applyPresetGains() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const isHearth = this.preset === 'hearth';
+    const isTemple = this.preset === 'temple_rain';
+    const isWhale = this.preset === 'whale_song';
+    if (this.hearthGain) this.hearthGain.gain.setTargetAtTime(isHearth ? 0.22 : 0.0, now, 0.7);
+    if (this.whaleGain) this.whaleGain.gain.setTargetAtTime(isWhale ? 0.06 : 0.0, now, 1.0);
+    if (this.rainGain) {
+      const rainTarget = isTemple ? 0.13 : (this.weatherMode === 'rain' ? 0.085 : 0.0);
+      this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.7);
+    }
+  }
+
+  _ensureAccentLoop() {
+    if (this._accentTimer) {
+      clearInterval(this._accentTimer);
+      this._accentTimer = 0;
+    }
+    if (this.preset === 'wind') return;
+    const intervalMs = this.preset === 'hearth' ? 950 : (this.preset === 'guqin_pentatonic' ? 2600 : 4800);
+    this._accentTimer = setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running' || (typeof document !== 'undefined' && document.hidden)) return;
+      if (this.preset === 'hearth') this._playCrackle();
+      else if (this.preset === 'temple_rain' && Math.random() < 0.45) this._playTempleBell();
+      else if (this.preset === 'whale_song' && Math.random() < 0.6) this._playWhaleCall();
+      else if (this.preset === 'guqin_pentatonic' && Math.random() < 0.75) this._playPentatonicPluck();
+    }, intervalMs);
+  }
+
+  _playCrackle() {
+    if (Math.random() > 0.55) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1100 + Math.random() * 1900, now);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.045);
+    g.gain.setValueAtTime(0.025 + Math.random() * 0.025, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  _playTempleBell() {
+    const now = this.ctx.currentTime;
+    [130.81, 261.63, 392.0].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      g.gain.setValueAtTime(0.032 / (idx + 1), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 4.2 - idx * 0.6);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 4.3);
+    });
+  }
+
+  _playWhaleCall() {
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const startF = 115 + Math.random() * 65;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startF, now);
+    osc.frequency.exponentialRampToValueAtTime(startF * 1.45, now + 1.4);
+    osc.frequency.exponentialRampToValueAtTime(startF * 0.72, now + 3.6);
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(0.045, now + 1.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 3.8);
+  }
+
+  _playPentatonicPluck() {
+    // 宫商角徵羽五声音阶（C4 / D4 / E4 / G4 / A4 / C5）
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+    const freq = scale[Math.floor(Math.random() * scale.length)];
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.048, now + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 2.5);
   }
 
   unlock() {
@@ -109,9 +260,7 @@ export class AmbientSoundscape {
   updateWeather(weatherMode) {
     this.weatherMode = weatherMode;
     if (!this.ctx || !this.rainGain) return;
-    const now = this.ctx.currentTime;
-    const isRain = weatherMode === 'rain';
-    this.rainGain.gain.setTargetAtTime(isRain ? 0.085 : 0.0, now, 0.8);
+    this._applyPresetGains();
   }
 
   // 与 12 秒非对称呼吸曲线实时同频（吸气风起，呼气风落）

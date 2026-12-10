@@ -11,7 +11,9 @@ import { ThreeWebGLRenderer } from './engine/threeRenderer.js';
 import { applyStaticI18n, cycleLang, getLang, getLangMeta, onLangChange, setLang, t } from './i18n/index.js';
 import { createArchiveUI } from './ui/archiveModal.js';
 import {
+  export4KPosterCard as export4KPosterCardImg,
   exportLanternCard as exportLanternCardImg,
+  exportMonthlyAlmanacCard as exportMonthlyAlmanacCardImg,
   exportOracleSignCard as exportOracleSignCardImg,
   exportSpecimenCard as exportSpecimenCardImg,
   exportTwinInviteCard as exportTwinInviteCardImg
@@ -430,6 +432,46 @@ function exportBreathingVideo(onProgress) {
   });
 }
 
+function export4KPosterCard() {
+  trackFunnelEvent('export_card');
+  export4KPosterCardImg({
+    srcCanvas: renderer?.captureCanvas(),
+    day: state.day,
+    labelId: state.visitingTarget ? state.visitingTarget.planetId : planetId,
+    showToast
+  });
+}
+
+function exportLiveWallpaper(onProgress) {
+  trackFunnelEvent('export_video');
+  return exportBreathingVideoClip({
+    srcCanvas: renderer?.captureCanvas(),
+    audio,
+    day: state.day,
+    planetId: state.visitingTarget ? state.visitingTarget.planetId : planetId,
+    durationSec: 12,
+    wallpaperMode: true,
+    getLocalizedSeasonName,
+    getLocalizedWeatherLabel,
+    onProgress,
+    showToast
+  });
+}
+
+function exportMonthlyAlmanacCard({ monthLabel, stats, highlights }) {
+  trackFunnelEvent('export_card');
+  exportMonthlyAlmanacCardImg({
+    srcCanvas: renderer?.captureCanvas(),
+    planetId,
+    day: state.day,
+    monthLabel,
+    stats,
+    highlights,
+    getLocalizedSeasonName,
+    showToast
+  });
+}
+
 // ==========================================
 // 装配模块：星海导航 / 创世 / 手势物理 / 3D 渲染器 / 图鉴 / 设置 / 仪式
 // ==========================================
@@ -554,6 +596,8 @@ const archiveUI = createArchiveUI({
   closeAllInlineDocks: () => ritualsUI?.closeAllInlineDocks(),
   exportLanternCard,
   exportOracleSignCard,
+  exportMonthlyAlmanacCard,
+  openCollectorTab: () => settingsUI?.openDrawer('key'),
   showToast,
   wakeHud
 });
@@ -607,7 +651,9 @@ settingsUI = createSettingsUI({
   toggleFoldRift,
   toggleReverseEntropy,
   exportSpecimenCard,
+  export4KPosterCard,
   exportBreathingVideo,
+  exportLiveWallpaper,
   openGenesisScreen: genesisUI.openGenesisScreen,
   openDandelionInline: () => ritualsUI?.openDandelionInline(),
   restoreByRecoveryKey: genesisUI.restoreByRecoveryKey,

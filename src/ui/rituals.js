@@ -1,6 +1,7 @@
 import { trackFunnelEvent } from '../api/analytics.js';
 import { getSeasonProfile } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
+import { isCollectorUnlocked } from './collector.js';
 
 const DANDELION_HOLD_MS = 800;
 
@@ -158,7 +159,10 @@ export function createRitualsUI(deps) {
     };
   }
 
-  function openDandelionInline() {
+  let nightTalkHistory = [];
+
+  function openDandelionInline(keepHistory = false) {
+    if (!keepHistory) nightTalkHistory = [];
     if (state.targetScaleLog < -0.35) {
       state.targetPanX = 0;
       state.targetPanZ = 0;
@@ -212,7 +216,9 @@ export function createRitualsUI(deps) {
         planetId: getPlanetId(),
         season: seasonName,
         weather: wLabel,
-        lang: getLang()
+        lang: getLang(),
+        history: nightTalkHistory.slice(-6),
+        collector: isCollectorUnlocked()
       });
       trackFunnelEvent('ask_dandelion');
     } catch (err) {
@@ -241,6 +247,8 @@ export function createRitualsUI(deps) {
 
     const answer = res.answer || t('fallbackOracle');
     const source = res.source || 'fallback';
+    nightTalkHistory.push({ role: 'user', text: displayQ }, { role: 'assistant', text: answer });
+    nightTalkHistory = nightTalkHistory.slice(-6);
     archive.oracles.unshift({ question: displayQ, rawQuestion: rawQ, answer, source, ...getMomentSnapshot(), at: Date.now() });
     archive.oracles = archive.oracles.slice(0, 60);
     saveArchive();
@@ -319,8 +327,23 @@ export function createRitualsUI(deps) {
   });
 
   document.getElementById('dandelionCloseBtn').onclick = closeDandelionInline;
-  document.getElementById('dandelionDismissBtn').onclick = closeDandelionInline;
-  document.getElementById('dandelionAgainBtn').onclick = openDandelionInline;
+  document.getElementById('dandelionDismissBtn').onclick = () => {
+    nightTalkHistory = [];
+    closeDandelionInline();
+  };
+  document.getElementById('dandelionAgainBtn').onclick = () => openDandelionInline(false);
+  const dandelionContinueBtn = document.getElementById('dandelionContinueBtn');
+  if (dandelionContinueBtn) {
+    dandelionContinueBtn.onclick = () => {
+      if (!isCollectorUnlocked()) {
+        showToast(t('toastCollectorRequired'));
+        openSettingsModal('key');
+        return;
+      }
+      openDandelionInline(true);
+      showToast(t('toastNightTalkMode', { turns: Math.floor(nightTalkHistory.length / 2) }));
+    };
+  }
   document.getElementById('dandelionExportBtn').onclick = () => {
     if (lastOracleExportPayload) exportOracleSignCard(lastOracleExportPayload);
   };

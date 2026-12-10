@@ -10,20 +10,34 @@ const SILENT_PROMPTS = {
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-  if (!(await checkRateLimit(req, 20, 'oracle'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+  const { question, silent, planetId, season, weather, lang, history, collector } = req.body || {};
+  const limit = collector ? 60 : 20;
+  if (!(await checkRateLimit(req, limit, collector ? 'oracle_vip' : 'oracle'))) {
+    return res.status(429).json({ ok: false, error: 'Too many requests' });
+  }
 
-  const { question, silent, planetId, season, weather, lang } = req.body || {};
   const lc = String(lang || 'zh').toLowerCase().startsWith('en') ? 'en' : (String(lang || 'zh').toLowerCase().startsWith('ja') ? 'ja' : 'zh');
-  const rawQ = cleanText(question, 120);
+  const rawQ = cleanText(question, 160);
   const effectiveQ = rawQ || (silent ? SILENT_PROMPTS[lc] : '');
   if (!effectiveQ) return res.status(400).json({ ok: false, error: 'Missing question' });
+
+  const safeHistory = Array.isArray(history)
+    ? history
+        .slice(-6)
+        .map((m) => ({
+          role: m?.role === 'assistant' ? 'assistant' : 'user',
+          text: cleanText(m?.text, 160)
+        }))
+        .filter((m) => m.text)
+    : [];
 
   const result = await generateDandelionOracle({
     question: effectiveQ,
     planetId: cleanId(planetId, 32),
     season: cleanText(season, 24),
     weather: cleanText(weather, 24),
-    lang: lc
+    lang: lc,
+    history: safeHistory
   });
   return res.status(200).json({ ok: true, ...result });
 }

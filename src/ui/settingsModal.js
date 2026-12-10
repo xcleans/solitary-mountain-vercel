@@ -1,8 +1,10 @@
 import { trackFunnelEvent } from '../api/analytics.js';
+import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, setLang, SUPPORTED_LANGS, t } from '../i18n/index.js';
+import { activateCollectorCode, isCollectorUnlocked, setCollectorUnlocked } from './collector.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
 
 export function createSettingsUI(deps) {
@@ -27,7 +29,9 @@ export function createSettingsUI(deps) {
     toggleFoldRift,
     toggleReverseEntropy,
     exportSpecimenCard,
+    export4KPosterCard,
     exportBreathingVideo,
+    exportLiveWallpaper,
     openGenesisScreen,
     openDandelionInline,
     restoreByRecoveryKey,
@@ -134,6 +138,13 @@ export function createSettingsUI(deps) {
             <button class="btn small glass ${state.autoOrbit ? 'active' : ''}" id="autoOrbitBtn">${state.autoOrbit ? t('autoOrbitOn') : t('autoOrbitOff')}</button>
             <button class="btn small glass ${!audio.muted ? 'active' : ''}" id="modalMuteBtn">${audio.muted ? t('modalSoundOff') : t('modalSoundOn')}</button>
           </div>
+          <div class="muted" style="margin:8px 0 4px">${t('soundscapeLabel')}</div>
+          <div class="pill-row">
+            ${SOUNDSCAPE_PRESETS.map((p) => {
+              const locked = p.collector && !isCollectorUnlocked();
+              return `<button class="btn small glass soundscape-btn ${audio.preset === p.id ? 'active' : ''}" data-preset="${p.id}">${locked ? '✦ ' : ''}${t(`soundscape_${p.id}`)}</button>`;
+            }).join('')}
+          </div>
         </div>
       `;
 
@@ -205,6 +216,25 @@ export function createSettingsUI(deps) {
         refreshMuteBtn();
         renderDrawerBody();
       };
+      drawerBodyEl.querySelectorAll('.soundscape-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const presetId = btn.dataset.preset;
+          const meta = SOUNDSCAPE_PRESETS.find((p) => p.id === presetId);
+          if (meta?.collector && !isCollectorUnlocked()) {
+            showToast(t('toastCollectorRequired'));
+            openDrawer('key');
+            return;
+          }
+          audio.unlock();
+          if (audio.muted) {
+            audio.setMuted(false);
+            refreshMuteBtn();
+          }
+          audio.setPreset(presetId);
+          showToast(t('toastSoundscapeSwitched', { name: t(`soundscape_${presetId}`) }));
+          renderDrawerBody();
+        };
+      });
       return;
     }
 
@@ -250,9 +280,31 @@ export function createSettingsUI(deps) {
         <div class="pill-row">
           <button class="btn small glass active" id="setCardBtn">${t('cardBtn')}</button>
           <button class="btn small glass active" id="setVideoBtn">${t('videoExportBtn')}</button>
+          <button class="btn small glass" id="set4KPosterBtn">${isCollectorUnlocked() ? '' : '✦ '}${t('poster4KBtn')}</button>
+          <button class="btn small glass" id="setWallpaperBtn">${isCollectorUnlocked() ? '' : '✦ '}${t('wallpaper12sBtn')}</button>
           <button class="btn small glass" id="shareVisitBtn">${t('shareVisitBtn')}</button>
           <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
         </div>
+      </div>
+
+      <div class="section-title">${t('secCollector')}</div>
+      <div class="card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <strong style="color:var(--ley-stroke)">${t('collectorTitle')}</strong>
+          <span class="season-tag">${isCollectorUnlocked() ? t('collectorStatusOn') : t('collectorStatusOff')}</span>
+        </div>
+        <div class="muted" style="line-height:1.65;margin-bottom:8px">${t('collectorPerksDesc')}</div>
+        ${isCollectorUnlocked() ? `
+          <div class="actions">
+            <button class="btn small glass" id="toggleCollectorPreviewBtn">${t('collectorDisableBtn')}</button>
+          </div>
+        ` : `
+          <input id="collectorCodeInput" type="text" placeholder="${escapeHtml(t('collectorCodePh'))}" />
+          <div class="actions">
+            <button class="btn small glass active" id="activateCollectorBtn">${t('collectorActivateBtn')}</button>
+            <button class="btn small glass" id="toggleCollectorPreviewBtn">${t('collectorPreviewBtn')}</button>
+          </div>
+        `}
       </div>
 
       <div class="section-title">${t('secMatrix')}</div>
@@ -325,6 +377,55 @@ export function createSettingsUI(deps) {
           setVideoBtn.textContent = done ? t('videoExportBtn') : t('videoRecordingBtn', { sec, total });
           setVideoBtn.disabled = !done;
         });
+      };
+    }
+    const set4KPosterBtn = document.getElementById('set4KPosterBtn');
+    if (set4KPosterBtn) {
+      set4KPosterBtn.onclick = () => {
+        if (!isCollectorUnlocked()) {
+          showToast(t('toastCollectorRequired'));
+          return;
+        }
+        closeDrawer();
+        export4KPosterCard?.();
+      };
+    }
+    const setWallpaperBtn = document.getElementById('setWallpaperBtn');
+    if (setWallpaperBtn) {
+      setWallpaperBtn.onclick = () => {
+        if (!isCollectorUnlocked()) {
+          showToast(t('toastCollectorRequired'));
+          return;
+        }
+        closeDrawer();
+        exportLiveWallpaper?.((sec, total, done) => {
+          if (!setWallpaperBtn.isConnected) return;
+          setWallpaperBtn.textContent = done ? t('wallpaper12sBtn') : t('videoRecordingBtn', { sec, total });
+          setWallpaperBtn.disabled = !done;
+        });
+      };
+    }
+    const activateCollectorBtn = document.getElementById('activateCollectorBtn');
+    if (activateCollectorBtn) {
+      activateCollectorBtn.onclick = () => {
+        const code = document.getElementById('collectorCodeInput')?.value || '';
+        if (activateCollectorCode(code)) {
+          audio.playGuqinChord();
+          showToast(t('toastCollectorUnlocked'));
+          renderDrawerBody();
+        } else {
+          showToast(t('toastCollectorCodeInvalid'));
+        }
+      };
+    }
+    const toggleCollectorPreviewBtn = document.getElementById('toggleCollectorPreviewBtn');
+    if (toggleCollectorPreviewBtn) {
+      toggleCollectorPreviewBtn.onclick = () => {
+        const next = !isCollectorUnlocked();
+        setCollectorUnlocked(next);
+        if (next) audio.playGuqinChord();
+        showToast(next ? t('toastCollectorUnlocked') : t('toastCollectorDisabled'));
+        renderDrawerBody();
       };
     }
     document.getElementById('shareVisitBtn').onclick = () => {

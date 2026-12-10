@@ -24,7 +24,7 @@ export function isVideoRecording() {
   return activeRecording;
 }
 
-// 录制 8 秒 720×1280 竖屏「呼吸浮山」实况短视频（含实时星历印章、回响金句与可选松涛声景）
+// 录制 8 秒竖屏实况短视频 或 12 秒 1080×1920 无水印实况壁纸
 export function exportBreathingVideo({
   srcCanvas,
   audio,
@@ -32,6 +32,7 @@ export function exportBreathingVideo({
   planetId,
   quote = '',
   durationSec = 8,
+  wallpaperMode = false,
   getLocalizedSeasonName,
   getLocalizedWeatherLabel,
   onProgress,
@@ -48,8 +49,8 @@ export function exportBreathingVideo({
   }
 
   activeRecording = true;
-  const width = 720;
-  const height = 1280;
+  const width = wallpaperMode ? 1080 : 720;
+  const height = wallpaperMode ? 1920 : 1280;
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
@@ -77,11 +78,12 @@ export function exportBreathingVideo({
 
   const combinedStream = new MediaStream(tracks);
   const mimeType = pickSupportedMimeType();
+  const bitrate = wallpaperMode ? 6_000_000 : 3_200_000;
   let recorder;
   try {
     recorder = new MediaRecorder(
       combinedStream,
-      mimeType ? { mimeType, videoBitsPerSecond: 3_200_000 } : { videoBitsPerSecond: 3_200_000 }
+      mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate }
     );
   } catch {
     activeRecording = false;
@@ -118,65 +120,67 @@ export function exportBreathingVideo({
     ctx.fillRect(0, 0, width, height);
 
     // 2) 实时 3D 浮山画面等比裁切居中
-    const ratio = Math.max(width / Math.max(1, srcCanvas.width), (height * 0.78) / Math.max(1, srcCanvas.height));
+    const ratio = Math.max(width / Math.max(1, srcCanvas.width), (wallpaperMode ? height : height * 0.78) / Math.max(1, srcCanvas.height));
     const dw = srcCanvas.width * ratio;
     const dh = srcCanvas.height * ratio;
-    ctx.drawImage(srcCanvas, (width - dw) / 2, (height - dh) / 2 - 20, dw, dh);
+    ctx.drawImage(srcCanvas, (width - dw) / 2, (height - dh) / 2 - (wallpaperMode ? 0 : 20), dw, dh);
 
-    // 3) 上下柔暗渐隐以凸显文字与印章
-    const topFade = ctx.createLinearGradient(0, 0, 0, 220);
-    topFade.addColorStop(0, 'rgba(6, 10, 19, 0.72)');
-    topFade.addColorStop(1, 'rgba(6, 10, 19, 0)');
-    ctx.fillStyle = topFade;
-    ctx.fillRect(0, 0, width, 220);
+    if (!wallpaperMode) {
+      // 3) 上下柔暗渐隐以凸显文字与印章
+      const topFade = ctx.createLinearGradient(0, 0, 0, 220);
+      topFade.addColorStop(0, 'rgba(6, 10, 19, 0.72)');
+      topFade.addColorStop(1, 'rgba(6, 10, 19, 0)');
+      ctx.fillStyle = topFade;
+      ctx.fillRect(0, 0, width, 220);
 
-    const botFade = ctx.createLinearGradient(0, height - 380, 0, height);
-    botFade.addColorStop(0, 'rgba(6, 10, 19, 0)');
-    botFade.addColorStop(0.55, 'rgba(6, 10, 19, 0.78)');
-    botFade.addColorStop(1, 'rgba(6, 10, 19, 0.94)');
-    ctx.fillStyle = botFade;
-    ctx.fillRect(0, height - 380, width, 380);
+      const botFade = ctx.createLinearGradient(0, height - 380, 0, height);
+      botFade.addColorStop(0, 'rgba(6, 10, 19, 0)');
+      botFade.addColorStop(0.55, 'rgba(6, 10, 19, 0.78)');
+      botFade.addColorStop(1, 'rgba(6, 10, 19, 0.94)');
+      ctx.fillStyle = botFade;
+      ctx.fillRect(0, height - 380, width, 380);
 
-    // 4) 金色细框
-    ctx.strokeStyle = 'rgba(246, 213, 142, 0.36)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(30, 30, width - 60, height - 60);
+      // 4) 金色细框
+      ctx.strokeStyle = 'rgba(246, 213, 142, 0.36)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(30, 30, width - 60, height - 60);
 
-    // 5) 顶部标题与节气月相印章
-    ctx.fillStyle = '#f6d58e';
-    ctx.font = `600 28px ${FONT_STACK}`;
-    ctx.fillText(t('cardTitle'), 56, 92);
-
-    ctx.save();
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(246, 213, 142, 0.86)';
-    ctx.font = `500 18px ${FONT_STACK}`;
-    ctx.fillText(`${cel.moonIcon} ${cel.sealText}`, width - 56, 89);
-    ctx.restore();
-
-    // 6) 底部金句与坐标信息
-    if (formattedQuote) {
+      // 5) 顶部标题与节气月相印章
       ctx.fillStyle = '#f6d58e';
-      ctx.font = `500 26px ${FONT_STACK}`;
-      const lines = wrapCanvasText(ctx, formattedQuote, width - 112).slice(0, 2);
-      let qy = height - 214;
-      for (const line of lines) {
-        ctx.fillText(line, 56, qy);
-        qy += 40;
+      ctx.font = `600 28px ${FONT_STACK}`;
+      ctx.fillText(t('cardTitle'), 56, 92);
+
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(246, 213, 142, 0.86)';
+      ctx.font = `500 18px ${FONT_STACK}`;
+      ctx.fillText(`${cel.moonIcon} ${cel.sealText}`, width - 56, 89);
+      ctx.restore();
+
+      // 6) 底部金句与坐标信息
+      if (formattedQuote) {
+        ctx.fillStyle = '#f6d58e';
+        ctx.font = `500 26px ${FONT_STACK}`;
+        const lines = wrapCanvasText(ctx, formattedQuote, width - 112).slice(0, 2);
+        let qy = height - 214;
+        for (const line of lines) {
+          ctx.fillText(line, 56, qy);
+          qy += 40;
+        }
       }
+
+      ctx.fillStyle = 'rgba(238, 243, 251, 0.84)';
+      ctx.font = '20px monospace';
+      ctx.fillText(`SOLITARY MOUNTAIN // ${planetId}`, 56, height - 116);
+
+      ctx.fillStyle = 'rgba(238, 243, 251, 0.62)';
+      ctx.font = `19px ${FONT_STACK}`;
+      ctx.fillText(t('cardMetaLine', { day: Math.floor(day), season: seasonName, weather: weatherLabel }), 56, height - 76);
+
+      // 7) 极细底部呼吸进度光线
+      ctx.fillStyle = 'rgba(246, 213, 142, 0.52)';
+      ctx.fillRect(30, height - 32, (width - 60) * progress, 2);
     }
-
-    ctx.fillStyle = 'rgba(238, 243, 251, 0.84)';
-    ctx.font = '20px monospace';
-    ctx.fillText(`SOLITARY MOUNTAIN // ${planetId}`, 56, height - 116);
-
-    ctx.fillStyle = 'rgba(238, 243, 251, 0.62)';
-    ctx.font = `19px ${FONT_STACK}`;
-    ctx.fillText(t('cardMetaLine', { day: Math.floor(day), season: seasonName, weather: weatherLabel }), 56, height - 76);
-
-    // 7) 极细底部呼吸进度光线
-    ctx.fillStyle = 'rgba(246, 213, 142, 0.52)';
-    ctx.fillRect(30, height - 32, (width - 60) * progress, 2);
 
     if (elapsed < totalMs && recorder.state === 'recording') {
       rafId = requestAnimationFrame(drawFrame);
@@ -196,11 +200,13 @@ export function exportBreathingVideo({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `fushan-live-${Date.now().toString(36)}.${ext}`;
+      a.download = wallpaperMode
+        ? `fushan-wallpaper-12s-${Date.now().toString(36)}.${ext}`
+        : `fushan-live-${Date.now().toString(36)}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       onProgress?.(durationSec, durationSec, true);
-      showToast?.(t('toastVideoExported'));
+      showToast?.(t(wallpaperMode ? 'toastWallpaperExported' : 'toastVideoExported'));
       resolve(true);
     };
 

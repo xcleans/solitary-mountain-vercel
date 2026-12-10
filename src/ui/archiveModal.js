@@ -1,6 +1,7 @@
 import { getLocalizedRelicName } from '../engine/relics.js';
 import { getSeasonProfile } from '../engine/seasons.js';
 import { getLang, getLangMeta, t } from '../i18n/index.js';
+import { isCollectorUnlocked } from './collector.js';
 
 function getSeasonStripColors(dayVal) {
   const s = getSeasonProfile(Number(dayVal || 4));
@@ -26,6 +27,8 @@ export function createArchiveUI(deps) {
     closeAllInlineDocks,
     exportLanternCard,
     exportOracleSignCard,
+    exportMonthlyAlmanacCard,
+    openCollectorTab,
     showToast,
     wakeHud
   } = deps;
@@ -82,6 +85,44 @@ export function createArchiveUI(deps) {
       state.reverseEntropy = preRewindSnapshot.reverseEntropy;
       preRewindSnapshot = null;
       updateSeasonUI();
+    } else if (activeTab === 'almanac') {
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+      const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const mOracles = (archive.oracles || []).filter((o) => Number(o.at || 0) >= monthStart);
+      const mLanterns = (archive.lanterns || []).filter((l) => Number(l.at || 0) >= monthStart);
+      const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || 0) >= monthStart);
+      const mDew = (archive.dewdrops || []).filter((d) => Number(d.at || 0) >= monthStart);
+      const mFocus = mDew.reduce((acc, d) => acc + Number(d.minutes || 0), 0) || Number(archive.focusMinutes || 0);
+      const highlights = [
+        ...mOracles.slice(0, 2).map((o) => o.answer),
+        ...mLanterns.slice(0, 1).map((l) => l.text)
+      ].filter(Boolean);
+      const unlocked = isCollectorUnlocked();
+      listHtml = `
+        <div class="card-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <strong style="color:var(--ley-stroke)">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
+            <span class="season-tag">${unlocked ? '✦ VIP' : 'PREVIEW'}</span>
+          </div>
+          <div class="muted" style="line-height:1.8">
+            ${escapeHtml(t('almanacSummaryLine', {
+              oracles: mOracles.length,
+              lanterns: mLanterns.length,
+              relics: mRelics.length,
+              mins: mFocus
+            }))}
+          </div>
+          ${highlights.length ? `
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+              ${highlights.map((h) => `<div style="color:var(--gold);font-size:12px">「${escapeHtml(h)}」</div>`).join('')}
+            </div>
+          ` : `<div class="muted" style="margin-top:8px">${escapeHtml(t('almanacEmptyQuote'))}</div>`}
+          <div class="actions" style="margin-top:10px">
+            <button class="btn small glass active" id="exportAlmanacBtn">${t('almanacExportBtn')}</button>
+          </div>
+        </div>
+      `;
     } else {
       state.reverseEntropy = false;
     }
@@ -136,6 +177,44 @@ export function createArchiveUI(deps) {
             </div>`;
           }).join('')
         : `<p class="muted">${t('archiveLanternsEmpty')}</p>`;
+    } else if (activeTab === 'almanac') {
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+      const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const mOracles = (archive.oracles || []).filter((o) => Number(o.at || 0) >= monthStart);
+      const mLanterns = (archive.lanterns || []).filter((l) => Number(l.at || 0) >= monthStart);
+      const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || 0) >= monthStart);
+      const mDew = (archive.dewdrops || []).filter((d) => Number(d.at || 0) >= monthStart);
+      const mFocus = mDew.reduce((acc, d) => acc + Number(d.minutes || 0), 0) || Number(archive.focusMinutes || 0);
+      const highlights = [
+        ...mOracles.slice(0, 2).map((o) => o.answer),
+        ...mLanterns.slice(0, 1).map((l) => l.text)
+      ].filter(Boolean);
+      const unlocked = isCollectorUnlocked();
+      listHtml = `
+        <div class="card-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <strong style="color:var(--ley-stroke)">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
+            <span class="season-tag">${unlocked ? '✦ VIP' : 'PREVIEW'}</span>
+          </div>
+          <div class="muted" style="line-height:1.8">
+            ${escapeHtml(t('almanacSummaryLine', {
+              oracles: mOracles.length,
+              lanterns: mLanterns.length,
+              relics: mRelics.length,
+              mins: mFocus
+            }))}
+          </div>
+          ${highlights.length ? `
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+              ${highlights.map((h) => `<div style="color:var(--gold);font-size:12px">「${escapeHtml(h)}」</div>`).join('')}
+            </div>
+          ` : `<div class="muted" style="margin-top:8px">${escapeHtml(t('almanacEmptyQuote'))}</div>`}
+          <div class="actions" style="margin-top:10px">
+            <button class="btn small glass active" id="exportAlmanacBtn">${t('almanacExportBtn')}</button>
+          </div>
+        </div>
+      `;
     } else {
       listHtml = archive.oracles.length
         ? archive.oracles.map((o, idx) => {
@@ -183,6 +262,7 @@ export function createArchiveUI(deps) {
         <button class="btn small glass ${activeTab === 'relics' ? 'active' : ''}" data-tab="relics">${t('tabRelics', { n: archive.relics.length })}</button>
         <button class="btn small glass ${activeTab === 'lanterns' ? 'active' : ''}" data-tab="lanterns">${t('tabLanterns', { n: archive.lanterns.length })}</button>
         <button class="btn small glass ${activeTab === 'oracles' ? 'active' : ''}" data-tab="oracles">${t('tabOracles', { n: archive.oracles.length })}</button>
+        <button class="btn small glass ${activeTab === 'almanac' ? 'active' : ''}" data-tab="almanac">${t('tabAlmanac')}</button>
       </div>
       <div>${listHtml}</div>
     `;
@@ -247,6 +327,30 @@ export function createArchiveUI(deps) {
         });
       };
     });
+
+    const almanacBtn = containerEl.querySelector('#exportAlmanacBtn');
+    if (almanacBtn) {
+      almanacBtn.onclick = () => {
+        if (!isCollectorUnlocked()) {
+          showToast(t('toastCollectorRequired'));
+          openCollectorTab?.();
+          return;
+        }
+        const now = new Date();
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+        const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const mOracles = (archive.oracles || []).filter((o) => Number(o.at || 0) >= monthStart);
+        const mLanterns = (archive.lanterns || []).filter((l) => Number(l.at || 0) >= monthStart);
+        const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || 0) >= monthStart);
+        const mDew = (archive.dewdrops || []).filter((d) => Number(d.at || 0) >= monthStart);
+        const mFocus = mDew.reduce((acc, d) => acc + Number(d.minutes || 0), 0) || Number(archive.focusMinutes || 0);
+        exportMonthlyAlmanacCard?.({
+          monthLabel,
+          stats: { oracles: mOracles.length, lanterns: mLanterns.length, relics: mRelics.length, focusMinutes: mFocus },
+          highlights: [...mOracles.slice(0, 2).map((o) => o.answer), ...mLanterns.slice(0, 1).map((l) => l.text)].filter(Boolean)
+        });
+      };
+    }
   }
 
   return { renderArchiveInto, startMemoryRewind, exitMemoryRewind };

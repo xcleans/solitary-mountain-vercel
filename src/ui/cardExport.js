@@ -349,3 +349,141 @@ export function exportTwinInviteCard({
   downloadCanvas(out, `fushan-twin-${twinCode.replace(/[^a-zA-Z0-9_-]/g, '')}.png`);
   showToast?.(t('toastTwinCardExported'));
 }
+
+// 导出 2160×3840 4K 超清无水印标本海报（典藏包专属）
+export function export4KPosterCard({ srcCanvas, day, labelId, showToast }) {
+  if (!srcCanvas) return showToast?.(t('toastCanvasNotReady'));
+  const width = 2160;
+  const height = 3840;
+  const out = document.createElement('canvas');
+  out.width = width;
+  out.height = height;
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const s = getSeasonProfile(day);
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, s.skyTop);
+  bg.addColorStop(0.55, s.skyMid);
+  bg.addColorStop(1, '#050811');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+
+  const ratio = Math.max(width / Math.max(1, srcCanvas.width), height / Math.max(1, srcCanvas.height));
+  const dw = srcCanvas.width * ratio;
+  const dh = srcCanvas.height * ratio;
+  ctx.drawImage(srcCanvas, (width - dw) / 2, (height - dh) / 2, dw, dh);
+
+  downloadCanvas(out, `fushan-4k-poster-${labelId || Date.now().toString(36)}.png`);
+  showToast?.(t('toast4KPosterExported'));
+}
+
+// 导出 750×1334 竖版「月度情绪回溯年鉴」
+export function exportMonthlyAlmanacCard({
+  srcCanvas,
+  planetId,
+  day,
+  monthLabel,
+  stats,
+  highlights = [],
+  getLocalizedSeasonName,
+  showToast
+}) {
+  const out = document.createElement('canvas');
+  out.width = 750;
+  out.height = 1334;
+  const ctx = out.getContext('2d');
+  const s = getSeasonProfile(day);
+  const cel = getRealCelestialInfo(new Date(), getLang());
+
+  const bg = ctx.createLinearGradient(0, 0, 0, 1334);
+  bg.addColorStop(0, s.skyTop);
+  bg.addColorStop(0.45, s.skyMid);
+  bg.addColorStop(1, '#060a13');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 750, 1334);
+
+  if (srcCanvas) {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    const ratio = Math.max(750 / srcCanvas.width, 620 / srcCanvas.height);
+    const dw = srcCanvas.width * ratio;
+    const dh = srcCanvas.height * ratio;
+    ctx.drawImage(srcCanvas, (750 - dw) / 2, 40 + (620 - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  const fade = ctx.createLinearGradient(0, 320, 0, 1334);
+  fade.addColorStop(0, 'rgba(6,10,19,0.12)');
+  fade.addColorStop(0.32, 'rgba(6,10,19,0.86)');
+  fade.addColorStop(1, 'rgba(6,10,19,0.97)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 320, 750, 1014);
+
+  ctx.strokeStyle = 'rgba(246, 213, 142, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(36, 36, 678, 1262);
+
+  ctx.fillStyle = '#f6d58e';
+  ctx.font = `600 30px ${FONT_STACK}`;
+  ctx.fillText(t('almanacCardTitle', { month: monthLabel }), 64, 102);
+
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(246, 213, 142, 0.84)';
+  ctx.font = `500 18px ${FONT_STACK}`;
+  ctx.fillText(`${cel.moonIcon} ${cel.sealText}`, 686, 100);
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(123, 227, 246, 0.85)';
+  ctx.font = '18px monospace';
+  ctx.fillText(`ALMANAC // ${planetId}`, 64, 138);
+
+  // 月度 4 项统计
+  const metrics = [
+    [t('almanacStatOracles'), String(stats.oracles || 0)],
+    [t('almanacStatLanterns'), String(stats.lanterns || 0)],
+    [t('almanacStatRelics'), String(stats.relics || 0)],
+    [t('almanacStatFocus'), `${stats.focusMinutes || 0}m`]
+  ];
+  metrics.forEach(([label, val], idx) => {
+    const x = 64 + idx * 158;
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(x, 536, 146, 98);
+    ctx.strokeStyle = 'rgba(246,213,142,0.28)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, 536, 146, 98);
+    ctx.fillStyle = '#f6d58e';
+    ctx.font = '700 32px monospace';
+    ctx.fillText(val, x + 16, 586);
+    ctx.fillStyle = 'rgba(238,243,251,0.68)';
+    ctx.font = `16px ${FONT_STACK}`;
+    ctx.fillText(label, x + 16, 618);
+  });
+
+  // 精选本月回响
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.65)';
+  ctx.font = `20px ${FONT_STACK}`;
+  ctx.fillText(t('almanacHighlightsLabel'), 64, 696);
+
+  let y = 746;
+  const items = highlights.length ? highlights.slice(0, 3) : [t('almanacEmptyQuote')];
+  for (const h of items) {
+    ctx.fillStyle = '#f6d58e';
+    ctx.font = `500 24px ${FONT_STACK}`;
+    const q = getLang() === 'en' ? `“${h}”` : `「${h}」`;
+    for (const line of wrapCanvasText(ctx, q, 612).slice(0, 2)) {
+      ctx.fillText(line, 64, y);
+      y += 38;
+    }
+    y += 28;
+  }
+
+  ctx.fillStyle = 'rgba(238, 243, 251, 0.5)';
+  ctx.font = `19px ${FONT_STACK}`;
+  ctx.fillText(`${getLocalizedSeasonName(s)} · Day ${Math.floor(day)} · Solitary Mountain`, 64, 1250);
+
+  downloadCanvas(out, `fushan-almanac-${monthLabel}.png`);
+  showToast?.(t('toastAlmanacExported'));
+}

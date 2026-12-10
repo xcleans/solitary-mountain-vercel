@@ -45,15 +45,19 @@ function normalizeLang(lang) {
   return 'zh';
 }
 
-async function callGemini(cfg, systemPrompt, userPrompt, signal) {
+async function callGemini(cfg, systemPrompt, userPrompt, history, signal) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel)}:generateContent`;
+  const contents = [
+    ...(history || []).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] })),
+    { role: 'user', parts: [{ text: userPrompt }] }
+  ];
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-goog-api-key': cfg.geminiKey },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      generationConfig: { temperature: 0.85, maxOutputTokens: 120 }
+      contents,
+      generationConfig: { temperature: 0.85, maxOutputTokens: 160 }
     }),
     signal
   });
@@ -61,21 +65,23 @@ async function callGemini(cfg, systemPrompt, userPrompt, signal) {
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
   if (!text) throw new Error('Empty Gemini response');
-  return text.replace(/^["「『“]+|["」』”]+$/g, '').slice(0, 160);
+  return text.replace(/^["「『“]+|["」』”]+$/g, '').slice(0, 180);
 }
 
-async function callOpenAi(cfg, systemPrompt, userPrompt, signal) {
+async function callOpenAi(cfg, systemPrompt, userPrompt, history, signal) {
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...(history || []).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text })),
+    { role: 'user', content: userPrompt }
+  ];
   const res = await fetch(`${cfg.openaiBaseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.openaiKey}` },
     body: JSON.stringify({
       model: cfg.openaiModel,
       temperature: 0.85,
-      max_tokens: 120,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt }
-      ]
+      max_tokens: 160,
+      messages
     }),
     signal
   });
@@ -83,10 +89,10 @@ async function callOpenAi(cfg, systemPrompt, userPrompt, signal) {
   const data = await res.json();
   const text = String(data?.choices?.[0]?.message?.content || '').trim();
   if (!text) throw new Error('Empty OpenAI response');
-  return text.replace(/^["「『“]+|["」』”]+$/g, '').slice(0, 160);
+  return text.replace(/^["「『“]+|["」』”]+$/g, '').slice(0, 180);
 }
 
-export async function generateDandelionOracle({ question, planetId, season, weather, lang = 'zh' }) {
+export async function generateDandelionOracle({ question, planetId, season, weather, lang = 'zh', history = [] }) {
   const cfg = getOracleEnv();
   const lc = normalizeLang(lang);
   const systemPrompt = SYSTEM_PROMPTS[lc];
@@ -112,8 +118,8 @@ export async function generateDandelionOracle({ question, planetId, season, weat
     try {
       const answer =
         provider === 'gemini'
-          ? await callGemini(cfg, systemPrompt, userPrompt, controller.signal)
-          : await callOpenAi(cfg, systemPrompt, userPrompt, controller.signal);
+          ? await callGemini(cfg, systemPrompt, userPrompt, history, controller.signal)
+          : await callOpenAi(cfg, systemPrompt, userPrompt, history, controller.signal);
       clearTimeout(timer);
       return { answer, source: provider, lang: lc };
     } catch {

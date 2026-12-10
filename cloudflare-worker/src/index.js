@@ -71,23 +71,30 @@ function broadcastEvent(env, ctx, event) {
   );
 }
 
-async function askWorkersAI(ai, { question, silent, season, weather, lang }) {
+async function askWorkersAI(ai, { question, silent, season, weather, lang, history }) {
   if (!ai) return '';
   const langName = lang === 'en' ? 'English' : (lang === 'ja' ? 'Japanese' : 'Simplified Chinese');
   const prompt = silent
-    ? `The traveler stands silently on a breathing floating mountain during ${season || 'autumn'} (${weather || 'clear'}). Reply in ${langName} with ONE poetic, gentle, healing sentence (under 28 words, no quotes, no explanation).`
-    : `A traveler asks the mountain wind: "${String(question || '').slice(0, 120)}". Season: ${season || 'autumn'}, weather: ${weather || 'clear'}. Reply in ${langName} with ONE poetic, gentle, healing sentence (under 28 words, no quotes, no explanation).`;
+    ? `The traveler stands silently on a breathing floating mountain during ${season || 'autumn'} (${weather || 'clear'}). Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`
+    : `A traveler asks the mountain wind: "${String(question || '').slice(0, 160)}". Season: ${season || 'autumn'}, weather: ${weather || 'clear'}. Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`;
+  const histMsgs = Array.isArray(history)
+    ? history.slice(-6).map((m) => ({
+        role: m?.role === 'assistant' ? 'assistant' : 'user',
+        content: String(m?.text || '').slice(0, 160)
+      })).filter((m) => m.content)
+    : [];
   try {
     const res = await ai.run('@cf/meta/llama-3.1-8b-instruct-fast', {
       messages: [
         { role: 'system', content: 'You are the quiet, poetic spirit of a floating solitary mountain. Always reply in a single warm, concise sentence.' },
+        ...histMsgs,
         { role: 'user', content: prompt }
       ],
-      max_tokens: 80,
+      max_tokens: 110,
       temperature: 0.78
     });
     const text = String(res?.response || '').replace(/^["「『“]+|["」』”]+$/g, '').trim();
-    return text.slice(0, 120);
+    return text.slice(0, 160);
   } catch {
     return '';
   }

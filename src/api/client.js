@@ -78,6 +78,10 @@ export class FuShanApiClient {
         signal: controller.signal
       });
       const data = await res.json();
+      if (res.status === 401 && auth) {
+        this.sessionToken = '';
+        localStorage.removeItem('fushan_session_token');
+      }
       if (!res.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${res.status}`);
       this.isLive = true;
       return data;

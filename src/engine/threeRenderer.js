@@ -1781,9 +1781,9 @@ export class ThreeWebGLRenderer {
     }
     if (this.synergyState?.halo) {
       const { mesh, mat } = this.synergyState.halo;
-      mesh.position.y = (this.peakY || 1.7) + 0.36 + (bMain - 0.5) * 0.12;
+      mesh.position.y = (this.peakY || 1.7) + 0.36 + (breathMain - 0.5) * 0.12;
       mesh.rotation.z = s.time * 0.18;
-      mat.opacity = (0.24 + bMain * 0.24) * mountainVis;
+      mat.opacity = (0.24 + breathMain * 0.24) * mountainVis;
     }
 
     // 疏朗星海 & 群山聚合层更新

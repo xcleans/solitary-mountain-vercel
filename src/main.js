@@ -377,7 +377,7 @@ function exportLanternCard({ fromPlanetId, text, day, weather }) {
   });
 }
 
-function exportOracleSignCard({ question, answer, seasonName, weatherLabel, source }) {
+function exportOracleSignCard({ question, answer, seasonName, weatherLabel, source, theme = 'night' }) {
   exportOracleSignCardImg({
     srcCanvas: renderer?.captureCanvas(),
     planetId,
@@ -387,6 +387,7 @@ function exportOracleSignCard({ question, answer, seasonName, weatherLabel, sour
     seasonName,
     weatherLabel,
     source,
+    theme,
     showToast
   });
 }
@@ -598,6 +599,14 @@ try {
       if (kind === 'pine') audio.playChime(440);
       else if (kind === 'islet') audio.playChime(659.25);
       else if (kind === 'summit') audio.playChime(528);
+    },
+    onTwinStarOpen: (pulse) => {
+      audio.unlock();
+      audio.playGuqinChord();
+      if (pulse?.at) localStorage.setItem('fushan_last_twin_at', String(pulse.at));
+      showToast(pulse?.note
+        ? t('toastTwinStarOpenedNote', { id: pulse.fromPlanetId, note: pulse.note })
+        : t('toastTwinStarOpened', { id: pulse?.fromPlanetId || '' }));
     },
     onFirstFrame: () => requestAnimationFrame(dissolveBootVeil),
     onFrameTick: (dt) => {

@@ -95,6 +95,8 @@ export class ThreeWebGLRenderer {
     this.peakRipples = [];
     this.touchParticles = [];
     this.dandelionGlowBoost = 0;
+    this.pendingTwinStar = null;
+    this.pendingTwinStarGroup = null;
     this.meteors = [];
     this.visitorStones = [];
     this.treeCanopies = [];
@@ -804,6 +806,57 @@ export class ThreeWebGLRenderer {
     this.touchParticles.push({ pts, mat, vels, life: 0, maxLife: 1.9 });
   }
 
+  setPendingTwinStar(pulse) {
+    if (this.pendingTwinStarGroup) {
+      disposeObject(this.pendingTwinStarGroup);
+      this.rootGroup.remove(this.pendingTwinStarGroup);
+      this.pendingTwinStarGroup = null;
+    }
+    this.pendingTwinStar = pulse || null;
+    if (!pulse) return;
+
+    const grp = new THREE.Group();
+    grp.position.set(1.55, (this.peakY || 1.7) + 0.72, 0.35);
+
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.11, 0),
+      new THREE.MeshBasicMaterial({ color: 0xfff6d1 })
+    );
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.particleTex,
+      color: 0xf6d58e,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.scale.setScalar(0.75);
+
+    // 悬停尾迹弧线
+    const tailPts = [];
+    for (let i = 0; i <= 14; i++) {
+      const f = i / 14;
+      tailPts.push(new THREE.Vector3(-f * 0.75, f * 0.32 - f * f * 0.12, -f * 0.25));
+    }
+    const tailLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(tailPts),
+      new THREE.LineBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.65 })
+    );
+
+    const hit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 8, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    core.userData = { touchType: 'twin_star' };
+    hit.userData = { touchType: 'twin_star' };
+
+    grp.add(core, halo, tailLine, hit);
+    grp.userData = { halo, haloMat, core };
+    this.rootGroup.add(grp);
+    this.pendingTwinStarGroup = grp;
+  }
+
   _buildSoundscapeFx() {
     // 1) 雪夜炭火：24 颗暖橘余烬火星粒子
     const emberCount = 24;
@@ -1229,11 +1282,19 @@ export class ThreeWebGLRenderer {
           return true;
         }
       }
-      // 直接触摸山巅蒲公英 / 古松 / 伴屿的即时物理微反馈
-      const touchGroups = [this.dandelionBloom, this.floraGroup, this.isletGroup].filter(Boolean);
+      // 直接触摸待拆封双生尾迹星 / 山巅蒲公英 / 古松 / 伴屿的即时物理微反馈
+      const touchGroups = [this.pendingTwinStarGroup, this.dandelionBloom, this.floraGroup, this.isletGroup].filter(Boolean);
       const tHits = this.raycaster.intersectObjects(touchGroups, true);
       if (tHits.length > 0) {
         const ud = tHits[0].object.userData;
+        if (ud?.touchType === 'twin_star' && this.pendingTwinStar) {
+          const opened = this.pendingTwinStar;
+          this.setPendingTwinStar(null);
+          this.spawnMeteorShower();
+          this.spawnPeakRipple(0xf6d58e, null, 0.9);
+          this.callbacks.onTwinStarOpen?.(opened);
+          return true;
+        }
         if (ud?.touchType === 'summit') {
           this.dandelionGlowBoost = 1.0;
           this.spawnPeakRipple(0xf6d58e, null, 0.78);
@@ -1871,6 +1932,19 @@ export class ThreeWebGLRenderer {
         disposeObject(rp.mesh);
         this.rootGroup.remove(rp.mesh);
         this.peakRipples.splice(i, 1);
+      }
+    }
+
+    // 待拆封双生尾迹星悬停脉冲动画
+    if (this.pendingTwinStarGroup) {
+      const showStar = !s.expeditionTarget && !s.gazingTarget && !s.visitingTarget && mountainVis > 0.05;
+      this.pendingTwinStarGroup.visible = showStar;
+      if (showStar) {
+        this.pendingTwinStarGroup.position.y = (this.peakY || 1.7) + 0.72 + Math.sin(s.time * 2.4) * 0.09;
+        this.pendingTwinStarGroup.userData.core.rotation.y += 0.025;
+        const pulse = 0.72 + Math.sin(s.time * 3.8) * 0.22;
+        this.pendingTwinStarGroup.userData.halo.scale.setScalar(0.68 + pulse * 0.26);
+        this.pendingTwinStarGroup.userData.haloMat.opacity = pulse * mountainVis;
       }
     }
 

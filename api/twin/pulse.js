@@ -1,5 +1,5 @@
 import { botPulse } from '../_lib/bots.js';
-import { applyCors, checkRateLimit, cleanId, KEYS, pushPulse, redis, redisConfigured, withStore } from '../_lib/vault.js';
+import { applyCors, checkRateLimit, cleanId, cleanText, KEYS, pushPulse, redis, redisConfigured, withStore } from '../_lib/vault.js';
 
 const TYPES = new Set(['meteor', 'lantern', 'fold', 'guqin']);
 
@@ -24,6 +24,7 @@ export default async function handler(req, res) {
   const pulse = {
     fromPlanetId: cleanId(req.body?.planetId) || 'FS-GUEST',
     type,
+    note: cleanText(req.body?.note, 18),
     at: Date.now(),
     clientId: cleanId(req.body?.clientId, 24)
   };

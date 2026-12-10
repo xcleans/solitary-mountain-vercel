@@ -193,6 +193,7 @@ export default {
             twinSeed: body?.twinSeed || '',
             fromPlanetId: body?.planetId || '',
             pulseType: body?.type === 'guqin' ? 'guqin' : 'meteor',
+            note: r.body?.pulse?.note || '',
             clientId: body?.clientId || ''
           });
         }

@@ -291,7 +291,7 @@ export async function handleD1TwinPulse(env, method, url, body) {
     const twinSeed = cleanId(url.searchParams.get('twinSeed'));
     if (!twinSeed) return { status: 400, body: { ok: false, error: 'Missing twinSeed' } };
     const row = await env.DB.prepare(
-      'SELECT id, twin_seed AS twinSeed, from_planet_id AS fromPlanetId, type, at FROM twin_pulses WHERE twin_seed = ? ORDER BY at DESC LIMIT 1'
+      'SELECT id, twin_seed AS twinSeed, from_planet_id AS fromPlanetId, type, note, at FROM twin_pulses WHERE twin_seed = ? ORDER BY at DESC LIMIT 1'
     ).bind(twinSeed).first();
     return { status: 200, body: { ok: true, pulse: row || null } };
   }
@@ -299,6 +299,7 @@ export async function handleD1TwinPulse(env, method, url, body) {
   const twinSeed = cleanId(body?.twinSeed);
   const fromPlanetId = cleanId(body?.planetId);
   const type = body?.type === 'guqin' ? 'guqin' : 'meteor';
+  const note = cleanText(body?.note, 18);
   if (!twinSeed || !fromPlanetId) return { status: 400, body: { ok: false, error: 'Missing twin payload' } };
 
   const pulse = {
@@ -306,11 +307,12 @@ export async function handleD1TwinPulse(env, method, url, body) {
     twinSeed,
     fromPlanetId,
     type,
+    note,
     at: Date.now()
   };
   await env.DB.prepare(
-    'INSERT INTO twin_pulses (id, twin_seed, from_planet_id, type, at) VALUES (?, ?, ?, ?, ?)'
-  ).bind(pulse.id, pulse.twinSeed, pulse.fromPlanetId, pulse.type, pulse.at).run();
+    'INSERT INTO twin_pulses (id, twin_seed, from_planet_id, type, note, at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(pulse.id, pulse.twinSeed, pulse.fromPlanetId, pulse.type, pulse.note, pulse.at).run();
   return { status: 200, body: { ok: true, pulse } };
 }
 
@@ -335,7 +337,7 @@ export async function handleD1LiveFeed(env, url) {
         : Promise.resolve({ results: [] }),
       twinSeed
         ? env.DB.prepare(
-            'SELECT id, twin_seed AS twinSeed, from_planet_id AS fromPlanetId, type, at FROM twin_pulses WHERE twin_seed = ? AND at > ? AND from_planet_id != ? ORDER BY at DESC LIMIT 5'
+            'SELECT id, twin_seed AS twinSeed, from_planet_id AS fromPlanetId, type, note, at FROM twin_pulses WHERE twin_seed = ? AND at > ? AND from_planet_id != ? ORDER BY at DESC LIMIT 5'
           ).bind(twinSeed, twinSince, planetId).all()
         : Promise.resolve({ results: [] })
     ]);

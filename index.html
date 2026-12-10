@@ -317,6 +317,7 @@
       <span class="oracle-sign-meta" id="dandelionReplySource"></span>
       <div class="dandelion-reply-actions">
         <button class="btn small glass active" id="dandelionExportBtn" type="button" data-i18n="exportSignBtn">📜 导出签图</button>
+        <button class="btn small glass active" id="dandelionExportPaperBtn" type="button" data-i18n="exportPaperSignBtn">🪶 素笺签</button>
         <button class="btn small glass active" id="dandelionContinueBtn" type="button" data-i18n="nightTalkContinueBtn">🌙 继续夜话</button>
         <button class="btn small glass" id="dandelionAgainBtn" type="button" data-i18n="askAgainBtn">🌬️ 再问一题</button>
         <button class="btn small glass" id="dandelionDismissBtn" type="button" data-i18n="dismissBtn">收起</button>
@@ -324,10 +325,11 @@
     </div>
   </div>
 
-  <!-- 3) 无遮挡双生共鸣：底部轻浮共鸣条 -->
+  <!-- 3) 无遮挡双生共鸣：底部轻浮共鸣条（支持 15 字暗号微语留星） -->
   <div id="twinDock" class="dandelion-dock glass" style="display:none">
     <div class="dandelion-dock-row">
       <input id="twinInlineInput" type="text" maxlength="32" data-i18n-placeholder="twinPh" placeholder="输入双生暗号（如：STAR-2026）" />
+      <input id="twinNoteInput" type="text" maxlength="15" data-i18n-placeholder="twinNotePh" placeholder="附一句 15 字微语（可选）" />
       <button class="btn glass active inline-action-btn" id="twinMeteorInlineBtn" type="button" data-i18n="twinMeteorShort">🌠 流星</button>
       <button class="btn glass active inline-action-btn" id="twinGuqinInlineBtn" type="button" data-i18n="twinGuqinShort">🎵 古琴</button>
       <button class="btn small glass" id="twinCopyLinkBtn" type="button" data-i18n-title="twinCopyLinkTitle" title="复制双生直达链接">🔗</button>

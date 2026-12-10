@@ -345,8 +345,14 @@ export function createRitualsUI(deps) {
     };
   }
   document.getElementById('dandelionExportBtn').onclick = () => {
-    if (lastOracleExportPayload) exportOracleSignCard(lastOracleExportPayload);
+    if (lastOracleExportPayload) exportOracleSignCard({ ...lastOracleExportPayload, theme: 'night' });
   };
+  const paperExportBtn = document.getElementById('dandelionExportPaperBtn');
+  if (paperExportBtn) {
+    paperExportBtn.onclick = () => {
+      if (lastOracleExportPayload) exportOracleSignCard({ ...lastOracleExportPayload, theme: 'paper' });
+    };
+  }
   document.getElementById('dandelionBtn').onclick = openDandelionInline;
 
   // ✨ 双生山暗号配对与双向同频共鸣
@@ -369,12 +375,16 @@ export function createRitualsUI(deps) {
   document.getElementById('twinBtn').onclick = openTwinInline;
   document.getElementById('twinCloseBtn').onclick = closeAllInlineDocks;
 
+  const twinNoteInputEl = document.getElementById('twinNoteInput');
+
   document.getElementById('twinMeteorInlineBtn').onclick = async () => {
     const code = getInlineTwinCode();
+    const note = (twinNoteInputEl?.value || '').trim().slice(0, 15);
+    if (twinNoteInputEl) twinNoteInputEl.value = '';
     closeAllInlineDocks();
     audio.playChime(587);
     getRenderer()?.spawnMeteorShower();
-    const res = await api.sendTwinPulse({ twinSeed: code, planetId: getPlanetId(), type: 'meteor', clientId });
+    const res = await api.sendTwinPulse({ twinSeed: code, planetId: getPlanetId(), type: 'meteor', note, clientId });
     if (res?.pulse?.at) {
       lastTwinPulseAt = res.pulse.at;
       localStorage.setItem('fushan_last_twin_at', String(lastTwinPulseAt));
@@ -384,9 +394,11 @@ export function createRitualsUI(deps) {
 
   document.getElementById('twinGuqinInlineBtn').onclick = async () => {
     const code = getInlineTwinCode();
+    const note = (twinNoteInputEl?.value || '').trim().slice(0, 15);
+    if (twinNoteInputEl) twinNoteInputEl.value = '';
     closeAllInlineDocks();
     audio.playGuqinChord();
-    const res = await api.sendTwinPulse({ twinSeed: code, planetId: getPlanetId(), type: 'guqin', clientId });
+    const res = await api.sendTwinPulse({ twinSeed: code, planetId: getPlanetId(), type: 'guqin', note, clientId });
     if (res?.pulse?.at) {
       lastTwinPulseAt = res.pulse.at;
       localStorage.setItem('fushan_last_twin_at', String(lastTwinPulseAt));
@@ -462,13 +474,14 @@ export function createRitualsUI(deps) {
       } else if (event.type === 'visit' && String(event.seed) === String(state.currentSeed)) {
         loadVisitorStonesFor(state.currentSeed);
       } else if (event.type === 'twin' && event.fromPlanetId !== getPlanetId()) {
+        const noteSuffix = event.note ? ` · 「${event.note}」` : '';
         if (event.pulseType === 'guqin') {
           audio.playGuqinChord();
-          showToast(t('toastTwinGuqinRecv', { id: event.fromPlanetId }));
+          showToast(t('toastTwinGuqinRecv', { id: event.fromPlanetId }) + noteSuffix);
         } else {
           audio.playChime(587);
           getRenderer()?.spawnMeteorShower();
-          showToast(t('toastTwinMeteorRecv', { id: event.fromPlanetId }));
+          showToast(t('toastTwinMeteorRecv', { id: event.fromPlanetId }) + noteSuffix);
         }
       }
     }

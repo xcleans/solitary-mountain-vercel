@@ -63,10 +63,11 @@ export function createMorningMailUI(deps) {
         ? t('morningMailTwinGuqin', { id: p.fromPlanetId })
         : t('morningMailTwinMeteor', { id: p.fromPlanetId });
       const ago = p.at ? `<span class="muted">(${escapeHtml(formatAgo(p.at))})</span> ` : '';
+      const noteHtml = p.note ? ` <span style="color:var(--gold)">「${escapeHtml(p.note)}」</span>` : '';
       rows.push(`
         <div class="mail-row">
           <span class="mail-dot">✧</span>
-          <span style="flex:1">${ago}${escapeHtml(msg)}</span>
+          <span style="flex:1">${ago}${escapeHtml(msg)}${noteHtml}</span>
           <button class="btn small glass mail-replay-btn" data-idx="${idx}" type="button">${escapeHtml(t('morningMailReplayBtn'))}</button>
         </div>
       `);
@@ -132,6 +133,10 @@ export function createMorningMailUI(deps) {
       twinPulses: Array.isArray(res.twinPulses) ? res.twinPulses : [],
       now: Number(res.now || Date.now())
     };
+    const latestTwin = pendingMail.twinPulses[0];
+    if (latestTwin) {
+      getRenderer()?.setPendingTwinStar(latestTwin);
+    }
     updatePill();
   }
 

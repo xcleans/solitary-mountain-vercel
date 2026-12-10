@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS twin_pulses (
   twin_seed TEXT NOT NULL,
   from_planet_id TEXT NOT NULL,
   type TEXT NOT NULL,
+  note TEXT DEFAULT '',
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_twin_seed_at ON twin_pulses(twin_seed, at DESC);

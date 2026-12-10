@@ -4,24 +4,45 @@ import { Redis } from '@upstash/redis';
 export const EXILE_DAYS = Number(process.env.EXILE_DAYS || 90);
 export const EXILE_MS = EXILE_DAYS * 24 * 3600 * 1000;
 
-const IS_PROD = process.env.VERCEL_ENV === 'production';
-const MASTER_KEY_HEX = process.env.FUSHAN_MASTER_KEY || (IS_PROD ? '' : '0'.repeat(64));
-const SESSION_SECRET = process.env.FUSHAN_SESSION_SECRET || (IS_PROD ? '' : 'dev_session_secret_change_me');
-if (IS_PROD && (!MASTER_KEY_HEX || !SESSION_SECRET)) {
-  throw new Error('Missing required FUSHAN_MASTER_KEY or FUSHAN_SESSION_SECRET in production');
+function getMasterKey() {
+  const isProd = process.env.VERCEL_ENV === 'production' || process.env.CF_WORKER_ENV === 'production';
+  const hex = process.env.FUSHAN_MASTER_KEY || (isProd ? '' : '0'.repeat(64));
+  if (isProd && !hex) throw new Error('Missing required FUSHAN_MASTER_KEY in production');
+  return Buffer.from(hex.slice(0, 64).padEnd(64, '0'), 'hex');
 }
-const MASTER_KEY = Buffer.from(MASTER_KEY_HEX.slice(0, 64).padEnd(64, '0'), 'hex');
 
-const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+function getSessionSecret() {
+  const isProd = process.env.VERCEL_ENV === 'production' || process.env.CF_WORKER_ENV === 'production';
+  const secret = process.env.FUSHAN_SESSION_SECRET || (isProd ? '' : 'dev_session_secret_change_me');
+  if (isProd && !secret) throw new Error('Missing required FUSHAN_SESSION_SECRET in production');
+  return secret;
+}
 
 export function redisConfigured() {
-  return Boolean(REDIS_URL && REDIS_TOKEN);
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+  return Boolean(url && token);
 }
 
-export const redis = new Redis({
-  url: REDIS_URL || 'https://unused.upstash.io',
-  token: REDIS_TOKEN || 'unused'
+let cachedRedisKey = '';
+let cachedRedisClient = null;
+function getRedisClient() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || 'https://unused.upstash.io';
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || 'unused';
+  const key = `${url}|${token}`;
+  if (!cachedRedisClient || cachedRedisKey !== key) {
+    cachedRedisKey = key;
+    cachedRedisClient = new Redis({ url, token });
+  }
+  return cachedRedisClient;
+}
+
+export const redis = new Proxy({}, {
+  get(_target, prop) {
+    const client = getRedisClient();
+    const val = client[prop];
+    return typeof val === 'function' ? val.bind(client) : val;
+  }
 });
 
 export function cleanId(value, max = 32) {
@@ -64,7 +85,7 @@ export const KEYS = {
 
 export function encryptAtRest(plainText) {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', MASTER_KEY, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getMasterKey(), iv);
   const enc = Buffer.concat([cipher.update(String(plainText), 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `${iv.toString('hex')}.${tag.toString('hex')}.${enc.toString('hex')}`;
@@ -74,7 +95,7 @@ export function decryptAtRest(payload) {
   try {
     const [ivHex, tagHex, encHex] = String(payload || '').split('.');
     if (!ivHex || !tagHex || !encHex) return '';
-    const decipher = crypto.createDecipheriv('aes-256-gcm', MASTER_KEY, Buffer.from(ivHex, 'hex'));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getMasterKey(), Buffer.from(ivHex, 'hex'));
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
     const dec = Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]);
     return dec.toString('utf8');
@@ -86,14 +107,14 @@ export function decryptAtRest(payload) {
 export function signSessionToken(ownerHash) {
   const exp = Date.now() + 30 * 24 * 3600 * 1000;
   const body = `${ownerHash}.${exp}`;
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('hex');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(body).digest('hex');
   return `${body}.${sig}`;
 }
 
 export function verifySessionToken(token) {
   const [ownerHash, expStr, sig] = String(token || '').split('.');
   if (!ownerHash || !expStr || !sig || Date.now() > Number(expStr)) return null;
-  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(`${ownerHash}.${expStr}`).digest('hex');
+  const expected = crypto.createHmac('sha256', getSessionSecret()).update(`${ownerHash}.${expStr}`).digest('hex');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length) return null;
@@ -116,7 +137,7 @@ export async function checkRateLimit(req, limit = 60, bucket = 'default') {
   const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   if (!redisUrl || !redisToken) return true;
   const rawIp = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
-  const digest = crypto.createHmac('sha256', SESSION_SECRET).update(rawIp).digest('hex').slice(0, 16);
+  const digest = crypto.createHmac('sha256', getSessionSecret()).update(rawIp).digest('hex').slice(0, 16);
   const safeBucket = cleanId(bucket, 24) || 'default';
   const key = KEYS.rate(`${safeBucket}:${digest}`);
   const count = await redis.incr(key);

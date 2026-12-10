@@ -35,10 +35,16 @@ const FALLBACK_ORACLES = {
   ]
 };
 
+const EDGE_API_ORIGIN = 'https://api.flowupx.io';
+
 export class FuShanApiClient {
   constructor() {
     this.sessionToken = localStorage.getItem('fushan_session_token') || '';
     this.isLive = false;
+    this._ws = null;
+    this._wsConnected = false;
+    this._wsPingTimer = 0;
+    this._wsReconnectTimer = 0;
     this.reloadConfig();
   }
 
@@ -234,6 +240,16 @@ export class FuShanApiClient {
       if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
         throw err;
       }
+      // 外部 AI 异常时，优先走 Cloudflare Workers AI 边缘节点免费生成诗意回响
+      try {
+        const edgeRes = await fetch(`${EDGE_API_ORIGIN}/api/dandelion/oracle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const edgeData = await edgeRes.json();
+        if (edgeRes.ok && edgeData?.ok && edgeData?.answer) return edgeData;
+      } catch {}
       const pool = FALLBACK_ORACLES[payload?.lang] || FALLBACK_ORACLES.zh;
       return {
         ok: true,
@@ -292,5 +308,71 @@ export class FuShanApiClient {
     } catch {
       return null;
     }
+  }
+
+  isSocketOpen() {
+    return Boolean(this._wsConnected && this._ws && this._ws.readyState === WebSocket.OPEN);
+  }
+
+  updateSocketMeta(meta = {}) {
+    if (!this.isSocketOpen()) return;
+    try {
+      this._ws.send(JSON.stringify({ type: 'meta', ...meta }));
+    } catch {}
+  }
+
+  connectLiveSocket({ clientId, planetId, seed, twinSeed, onEvent }) {
+    if (this.forceMock || typeof WebSocket === 'undefined') return;
+    const origin = (this.baseUrl && this.baseUrl.includes('api.flowupx.io')) ? this.baseUrl : EDGE_API_ORIGIN;
+    const wsBase = origin.replace(/^http/, 'ws');
+    let delay = 3000;
+
+    const connect = () => {
+      if (this.forceMock) return;
+      try {
+        const qs = new URLSearchParams({
+          clientId: String(clientId || ''),
+          planetId: String(planetId || ''),
+          seed: String(seed || ''),
+          twinSeed: String(twinSeed || '')
+        });
+        const ws = new WebSocket(`${wsBase}/ws/live?${qs.toString()}`);
+        this._ws = ws;
+
+        ws.onopen = () => {
+          this._wsConnected = true;
+          delay = 3000;
+          clearInterval(this._wsPingTimer);
+          this._wsPingTimer = setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              try { ws.send('{"type":"ping"}'); } catch {}
+            }
+          }, 25000);
+        };
+
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(String(ev.data || '{}'));
+            if (msg?.type && msg.type !== 'pong') onEvent?.(msg);
+          } catch {}
+        };
+
+        ws.onclose = () => {
+          this._wsConnected = false;
+          clearInterval(this._wsPingTimer);
+          clearTimeout(this._wsReconnectTimer);
+          this._wsReconnectTimer = setTimeout(connect, delay);
+          delay = Math.min(20000, Math.round(delay * 1.6));
+        };
+
+        ws.onerror = () => {
+          try { ws.close(); } catch {}
+        };
+      } catch {
+        this._wsConnected = false;
+      }
+    };
+
+    connect();
   }
 }

@@ -367,9 +367,40 @@ export function createRitualsUI(deps) {
     showToast(t('toastTwinGuqinSent', { code }));
   };
 
-  // 双生山同频轮询 (12s)
+  // Cloudflare Durable Objects WebSocket 实时星海（连通时自动暂停 4s/12s HTTP 轮询，大幅分担 Vercel 流量）
+  let liveSince = Date.now();
+  let meteorLock = 0;
+
+  api.connectLiveSocket({
+    clientId,
+    planetId: getPlanetId(),
+    seed: state.currentSeed,
+    twinSeed: localStorage.getItem('fushan_twin_code') || '',
+    onEvent: (event) => {
+      if (document.hidden) return;
+      if (event.type === 'lantern') {
+        getRenderer()?.spawnLantern();
+      } else if (event.type === 'meteor' && Date.now() - meteorLock > 8000) {
+        meteorLock = Date.now();
+        getRenderer()?.spawnMeteorShower();
+      } else if (event.type === 'visit' && String(event.seed) === String(state.currentSeed)) {
+        loadVisitorStonesFor(state.currentSeed);
+      } else if (event.type === 'twin' && event.fromPlanetId !== getPlanetId()) {
+        if (event.pulseType === 'guqin') {
+          audio.playGuqinChord();
+          showToast(t('toastTwinGuqinRecv', { id: event.fromPlanetId }));
+        } else {
+          audio.playChime(587);
+          getRenderer()?.spawnMeteorShower();
+          showToast(t('toastTwinMeteorRecv', { id: event.fromPlanetId }));
+        }
+      }
+    }
+  });
+
+  // 双生山同频轮询 (12s，WebSocket 在线时自动跳过)
   setInterval(async () => {
-    if (document.hidden) return;
+    if (document.hidden || api.isSocketOpen()) return;
     const twinCode = localStorage.getItem('fushan_twin_code');
     if (!twinCode) return;
     const pulse = await api.pollTwinPulse(twinCode);
@@ -387,11 +418,9 @@ export function createRitualsUI(deps) {
     }
   }, 12000);
 
-  // 全服实时星海动态轮询 (4s)
-  let liveSince = Date.now();
-  let meteorLock = 0;
+  // 全服实时星海动态轮询 (4s，WebSocket 在线时自动跳过)
   setInterval(async () => {
-    if (document.hidden) return;
+    if (document.hidden || api.isSocketOpen()) return;
     const feed = await api.liveFeed(liveSince, clientId);
     liveSince = feed.now || Date.now();
     for (const event of feed.events || []) {

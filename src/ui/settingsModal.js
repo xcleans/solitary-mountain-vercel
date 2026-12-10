@@ -49,6 +49,7 @@ export function createSettingsUI(deps) {
   function normalizeTab(tab) {
     if (tab === 'atmosphere' || tab === 'sky') return 'sky';
     if (tab === 'archive') return 'archive';
+    if (tab === 'studio') return 'studio';
     if (tab === 'system' || tab === 'key') return 'key';
     return 'sky';
   }
@@ -245,7 +246,93 @@ export function createSettingsUI(deps) {
       return;
     }
 
-    // activeTab === 'key' (灵魂星匙 + 留存分享 + 语言 + 测试入口)
+    if (activeTab === 'studio') {
+      const homeSeed = getHomeSeed();
+      const planetId = getPlanetId();
+      const vip = isCollectorUnlocked();
+      drawerBodyEl.innerHTML = `
+        <div class="section-title">${t('secStudioStatic')}</div>
+        <div class="card-box">
+          <div class="muted" style="margin-bottom:8px">${t('seedLabel', { seed: homeSeed })}</div>
+          <div class="studio-grid">
+            <button class="btn small glass active" id="setCardBtn">${t('cardBtn')}</button>
+            <button class="btn small glass" id="set4KPosterBtn">${vip ? '' : '✦ '}${t('poster4KBtn')}</button>
+          </div>
+        </div>
+
+        <div class="section-title">${t('secStudioMotion')}</div>
+        <div class="card-box">
+          <div class="studio-grid">
+            <button class="btn small glass active" id="setVideoBtn">${t('videoExportBtn')}</button>
+            <button class="btn small glass" id="setWallpaperBtn">${vip ? '' : '✦ '}${t('wallpaper12sBtn')}</button>
+          </div>
+        </div>
+
+        <div class="section-title">${t('secStudioShare')}</div>
+        <div class="card-box">
+          <div class="pill-row">
+            <button class="btn small glass" id="shareVisitBtn">${t('shareVisitBtn')}</button>
+            <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('setCardBtn').onclick = () => {
+        closeDrawer();
+        exportSpecimenCard();
+      };
+      const setVideoBtn = document.getElementById('setVideoBtn');
+      if (setVideoBtn) {
+        setVideoBtn.onclick = () => {
+          closeDrawer();
+          exportBreathingVideo?.((sec, total, done) => {
+            if (!setVideoBtn.isConnected) return;
+            setVideoBtn.textContent = done ? t('videoExportBtn') : t('videoRecordingBtn', { sec, total });
+            setVideoBtn.disabled = !done;
+          });
+        };
+      }
+      const set4KPosterBtn = document.getElementById('set4KPosterBtn');
+      if (set4KPosterBtn) {
+        set4KPosterBtn.onclick = () => {
+          if (!isCollectorUnlocked()) {
+            showToast(t('toastCollectorRequired'));
+            openDrawer('key');
+            return;
+          }
+          closeDrawer();
+          export4KPosterCard?.();
+        };
+      }
+      const setWallpaperBtn = document.getElementById('setWallpaperBtn');
+      if (setWallpaperBtn) {
+        setWallpaperBtn.onclick = () => {
+          if (!isCollectorUnlocked()) {
+            showToast(t('toastCollectorRequired'));
+            openDrawer('key');
+            return;
+          }
+          closeDrawer();
+          exportLiveWallpaper?.((sec, total, done) => {
+            if (!setWallpaperBtn.isConnected) return;
+            setWallpaperBtn.textContent = done ? t('wallpaper12sBtn') : t('videoRecordingBtn', { sec, total });
+            setWallpaperBtn.disabled = !done;
+          });
+        };
+      }
+      document.getElementById('shareVisitBtn').onclick = () => {
+        const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
+        navigator.clipboard?.writeText(shareUrl);
+        showToast(t('toastShareCopied'));
+      };
+      document.getElementById('rerollSeedBtn').onclick = () => {
+        closeDrawer();
+        openGenesisScreen();
+      };
+      return;
+    }
+
+    // activeTab === 'key' (灵魂星匙 + 典藏通行证 + 语言 + 矩阵 + 测试入口)
     const recoveryKey = getOrCreateRecoveryKey();
     const homeSeed = getHomeSeed();
     const planetId = getPlanetId();
@@ -271,19 +358,6 @@ export function createSettingsUI(deps) {
         <input id="restoreKeyInput" type="text" placeholder="${escapeHtml(t('keyRestorePh'))}" />
         <div class="actions">
           <button class="btn small glass active" id="restoreKeyBtn">${t('keyRestoreBtn')}</button>
-        </div>
-      </div>
-
-      <div class="section-title">${t('secShare')}</div>
-      <div class="card-box">
-        <div class="muted" style="margin-bottom:6px">${t('seedLabel', { seed: homeSeed })}</div>
-        <div class="pill-row">
-          <button class="btn small glass active" id="setCardBtn">${t('cardBtn')}</button>
-          <button class="btn small glass active" id="setVideoBtn">${t('videoExportBtn')}</button>
-          <button class="btn small glass" id="set4KPosterBtn">${isCollectorUnlocked() ? '' : '✦ '}${t('poster4KBtn')}</button>
-          <button class="btn small glass" id="setWallpaperBtn">${isCollectorUnlocked() ? '' : '✦ '}${t('wallpaper12sBtn')}</button>
-          <button class="btn small glass" id="shareVisitBtn">${t('shareVisitBtn')}</button>
-          <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
         </div>
       </div>
 
@@ -364,47 +438,6 @@ export function createSettingsUI(deps) {
     document.getElementById('restoreKeyBtn').onclick = () => {
       restoreByRecoveryKey(document.getElementById('restoreKeyInput').value.trim());
     };
-    document.getElementById('setCardBtn').onclick = () => {
-      closeDrawer();
-      exportSpecimenCard();
-    };
-    const setVideoBtn = document.getElementById('setVideoBtn');
-    if (setVideoBtn) {
-      setVideoBtn.onclick = () => {
-        closeDrawer();
-        exportBreathingVideo?.((sec, total, done) => {
-          if (!setVideoBtn.isConnected) return;
-          setVideoBtn.textContent = done ? t('videoExportBtn') : t('videoRecordingBtn', { sec, total });
-          setVideoBtn.disabled = !done;
-        });
-      };
-    }
-    const set4KPosterBtn = document.getElementById('set4KPosterBtn');
-    if (set4KPosterBtn) {
-      set4KPosterBtn.onclick = () => {
-        if (!isCollectorUnlocked()) {
-          showToast(t('toastCollectorRequired'));
-          return;
-        }
-        closeDrawer();
-        export4KPosterCard?.();
-      };
-    }
-    const setWallpaperBtn = document.getElementById('setWallpaperBtn');
-    if (setWallpaperBtn) {
-      setWallpaperBtn.onclick = () => {
-        if (!isCollectorUnlocked()) {
-          showToast(t('toastCollectorRequired'));
-          return;
-        }
-        closeDrawer();
-        exportLiveWallpaper?.((sec, total, done) => {
-          if (!setWallpaperBtn.isConnected) return;
-          setWallpaperBtn.textContent = done ? t('wallpaper12sBtn') : t('videoRecordingBtn', { sec, total });
-          setWallpaperBtn.disabled = !done;
-        });
-      };
-    }
     const activateCollectorBtn = document.getElementById('activateCollectorBtn');
     if (activateCollectorBtn) {
       activateCollectorBtn.onclick = () => {
@@ -428,15 +461,6 @@ export function createSettingsUI(deps) {
         renderDrawerBody();
       };
     }
-    document.getElementById('shareVisitBtn').onclick = () => {
-      const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
-      navigator.clipboard?.writeText(shareUrl);
-      showToast(t('toastShareCopied'));
-    };
-    document.getElementById('rerollSeedBtn').onclick = () => {
-      closeDrawer();
-      openGenesisScreen();
-    };
     drawerBodyEl.querySelectorAll('.lang-opt-btn').forEach((btn) => {
       btn.onclick = () => {
         setLang(btn.dataset.lang);

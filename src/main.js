@@ -415,6 +415,21 @@ function exportTwinInviteCard({ twinCode, inviteUrl }) {
   });
 }
 
+const recordingBarEl = document.getElementById('recordingProgressBar');
+const recordingFillEl = document.getElementById('recordingProgressFill');
+
+function updateRecordingBar(sec, total, done) {
+  if (!recordingBarEl || !recordingFillEl) return;
+  if (done) {
+    recordingBarEl.classList.remove('active');
+    recordingFillEl.style.width = '0%';
+  } else {
+    recordingBarEl.classList.add('active');
+    const pct = Math.min(100, Math.max(4, Math.round((sec / Math.max(1, total)) * 100)));
+    recordingFillEl.style.width = `${pct}%`;
+  }
+}
+
 function exportBreathingVideo(onProgress) {
   trackFunnelEvent('export_video');
   const latestQuote = archive.oracles?.[0]?.answer || archive.lanterns?.[0]?.text || '';
@@ -427,7 +442,10 @@ function exportBreathingVideo(onProgress) {
     durationSec: 8,
     getLocalizedSeasonName,
     getLocalizedWeatherLabel,
-    onProgress,
+    onProgress: (sec, total, done) => {
+      updateRecordingBar(sec, total, done);
+      onProgress?.(sec, total, done);
+    },
     showToast
   });
 }
@@ -453,7 +471,10 @@ function exportLiveWallpaper(onProgress) {
     wallpaperMode: true,
     getLocalizedSeasonName,
     getLocalizedWeatherLabel,
-    onProgress,
+    onProgress: (sec, total, done) => {
+      updateRecordingBar(sec, total, done);
+      onProgress?.(sec, total, done);
+    },
     showToast
   });
 }
@@ -555,12 +576,30 @@ try {
   };
   setTimeout(dissolveBootVeil, 1200);
 
+  const galaxyOriginPillEl = document.getElementById('galaxyOriginPill');
+  if (galaxyOriginPillEl) {
+    galaxyOriginPillEl.onclick = () => {
+      state.focusedGalaxyPlanet = null;
+      state.targetPanX = 0;
+      state.targetPanY = 0;
+      state.targetPanZ = 0;
+      audio.playChime(528);
+      showToast(t('toastOriginReturned'));
+    };
+  }
+
   renderer = new ThreeWebGLRenderer(container, state, {
     t,
     onRelicTap: galaxyNav.onRelicTap,
     onGalaxyPlanetTap: galaxyNav.onGalaxyPlanetTap,
     onFirstFrame: () => requestAnimationFrame(dissolveBootVeil),
-    onFrameTick: (dt) => gestures.stepSimulation(dt),
+    onFrameTick: (dt) => {
+      gestures.stepSimulation(dt);
+      if (galaxyOriginPillEl) {
+        const driftedFar = state.scaleLog < -1.35 && Math.hypot(state.panX, state.panZ) > 42 && !state.focusedGalaxyPlanet;
+        galaxyOriginPillEl.style.display = driftedFar ? 'block' : 'none';
+      }
+    },
     onBreathTick: (b) => {
       const depthAtt = state.scaleLog < -0.5 ? 0.55 : 1.0;
       audio.syncBreath(b, depthAtt);

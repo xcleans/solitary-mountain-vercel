@@ -971,9 +971,58 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 @media (max-width: 600px) {
-  .dandelion-dock-row { flex-wrap: wrap; }
+  .dandelion-dock-row { flex-wrap: wrap; gap: 6px; }
   .dandelion-dock input[type="text"] { flex-basis: 100%; }
   .inline-hold { flex: 1; }
+  #twinDock .inline-action-btn { flex: 1; min-width: 0; }
+  .dandelion-reply-foot { flex-direction: column; align-items: stretch; }
+  .dandelion-reply-actions { justify-content: flex-end; }
+}
+
+.studio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.recording-progress-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 2.5px;
+  z-index: 60;
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.recording-progress-bar.active { opacity: 1; }
+.recording-progress-bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--cyan), var(--gold));
+  box-shadow: 0 0 10px var(--gold);
+  transition: width 0.25s linear;
+}
+
+.galaxy-origin-pill {
+  position: fixed;
+  top: calc(68px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  letter-spacing: 0.4px;
+  color: var(--gold);
+  border: 1px solid rgba(246, 213, 142, 0.36);
+  cursor: pointer;
+  animation: floatUpIn 0.35s ease;
+}
+.galaxy-origin-pill:hover {
+  border-color: rgba(246, 213, 142, 0.72);
+  background: rgba(246, 213, 142, 0.14);
 }
 
 .genesis-lang-row {

@@ -191,14 +191,85 @@ export function initGenesisUI(deps) {
     sketchCtx.stroke();
   });
 
-  const stopSketch = () => { sketching = false; };
+  let previewDebounce = 0;
+  function previewGenesisMountain(customSeed = null) {
+    const promptVal = document.getElementById('genesisPromptInput')?.value.trim() || '';
+    const sketchSig = sketchPoints.filter((_, i) => i % 4 === 0).map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join('|');
+    const seed = customSeed || ((promptVal || sketchSig) ? hashStringToSeed(`${promptVal}::${sketchSig}`) : getHomeSeed());
+    const previewEl = document.getElementById('genesisSeedPreview');
+    if (previewEl) previewEl.textContent = makePlanetId(seed);
+    const peakEl = document.getElementById('traitPeak');
+    const forestEl = document.getElementById('traitForest');
+    const isletsEl = document.getElementById('traitIslets');
+    if (peakEl && forestEl && isletsEl) {
+      state.mountainTraits = {
+        peak: Number(peakEl.value),
+        forest: Number(forestEl.value),
+        islets: Number(isletsEl.value)
+      };
+    }
+    state.currentSeed = seed;
+    getRenderer()?.rebuildForSeed(seed, []);
+  }
+
+  const stopSketch = () => {
+    if (!sketching) return;
+    sketching = false;
+    if (sketchPoints.length > 3) previewGenesisMountain();
+  };
   sketchCanvas.addEventListener('pointerup', stopSketch);
   sketchCanvas.addEventListener('pointercancel', stopSketch);
-  document.getElementById('clearSketchBtn').onclick = resetSketch;
+  document.getElementById('clearSketchBtn').onclick = () => {
+    resetSketch();
+    previewGenesisMountain();
+  };
+
+  // 顶部与底部创世台交互：心境输入、微雕滑块、按需展开胶囊、初始伴侣实时预览
+  document.getElementById('genesisPromptInput')?.addEventListener('input', () => {
+    clearTimeout(previewDebounce);
+    previewDebounce = setTimeout(() => previewGenesisMountain(), 180);
+  });
+  ['traitPeak', 'traitForest', 'traitIslets'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', () => {
+      clearTimeout(previewDebounce);
+      previewDebounce = setTimeout(() => previewGenesisMountain(), 90);
+    });
+  });
+
+  document.querySelectorAll('.genesis-tool-chip[data-gpanel]').forEach((btn) => {
+    btn.onclick = () => {
+      const target = document.getElementById(btn.dataset.gpanel);
+      if (!target) return;
+      const wasOpen = target.classList.contains('open');
+      document.querySelectorAll('.genesis-tool-panel').forEach((p) => p.classList.remove('open'));
+      document.querySelectorAll('.genesis-tool-chip[data-gpanel]').forEach((b) => b.classList.remove('active'));
+      if (!wasOpen) {
+        target.classList.add('open');
+        btn.classList.add('active');
+      }
+    };
+  });
+
+  document.querySelectorAll('.genesis-comp-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const cid = btn.dataset.gcomp || 'traveler';
+      state.companionId = cid;
+      localStorage.setItem('fushan_companion', cid);
+      getRenderer()?.setCompanion(cid);
+      document.querySelectorAll('.genesis-comp-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      audio.playChime(587);
+    };
+  });
 
   function openGenesisScreen() {
     resetSketch();
     document.getElementById('genesisPromptInput').value = '';
+    const previewEl = document.getElementById('genesisSeedPreview');
+    if (previewEl) previewEl.textContent = getPlanetId();
+    const curComp = state.companionId || 'traveler';
+    document.querySelectorAll('.genesis-comp-btn').forEach((b) => b.classList.toggle('active', b.dataset.gcomp === curComp));
+    document.querySelectorAll('.genesis-tool-panel').forEach((p) => p.classList.remove('open'));
+    document.querySelectorAll('.genesis-tool-chip[data-gpanel]').forEach((b) => b.classList.remove('active'));
     genesisOverlay.classList.remove('hidden');
   }
 

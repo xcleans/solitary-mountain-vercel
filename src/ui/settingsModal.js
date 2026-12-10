@@ -21,6 +21,7 @@ export function createSettingsUI(deps) {
     refreshHealthStatus,
     showToast,
     renderArchiveInto,
+    startFocus,
     toggleFoldRift,
     toggleReverseEntropy,
     exportSpecimenCard,
@@ -100,6 +101,16 @@ export function createSettingsUI(deps) {
           </div>
         </div>
 
+        <div class="section-title">${t('secFocusBreath')}</div>
+        <div class="card-box">
+          <div class="muted" style="margin-bottom:6px">${t('focusDesc')}</div>
+          <div class="pill-row">
+            <button class="btn small glass focus-start-btn" data-min="5">${t('focusMinBtn', { m: 5 })}</button>
+            <button class="btn small glass focus-start-btn" data-min="15">${t('focusMinBtn', { m: 15 })}</button>
+            <button class="btn small glass focus-start-btn" data-min="25">${t('focusMinBtn', { m: 25 })}</button>
+          </div>
+        </div>
+
         <div class="section-title">${t('secQuickHub')}</div>
         <div class="card-box">
           <div class="pill-row">
@@ -148,6 +159,9 @@ export function createSettingsUI(deps) {
           updateSeasonUI();
           renderDrawerBody();
         };
+      });
+      drawerBodyEl.querySelectorAll('.focus-start-btn').forEach((btn) => {
+        btn.onclick = () => startFocus?.(Number(btn.dataset.min || 5));
       });
       document.getElementById('setFoldBtn').onclick = () => {
         toggleFoldRift();
@@ -346,7 +360,7 @@ export function createSettingsUI(deps) {
   const starPlaqueEl = document.getElementById('starPlaque');
   if (starPlaqueEl) {
     starPlaqueEl.onclick = (e) => {
-      if (e.target.closest('a')) return;
+      if (e.target.closest('a, button')) return;
       openSettingsModal('sky');
     };
   }

@@ -30,11 +30,11 @@ export default async function handler(req, res) {
     let source = 'bot';
     if (humanPool.length > 0) {
       const picked = humanPool[crypto.randomInt(0, humanPool.length)];
-      received = { fromPlanetId: picked.fromPlanetId, text: decryptAtRest(picked.textEnc), createdAt: picked.createdAt };
+      received = { id: picked.id || '', fromPlanetId: picked.fromPlanetId, text: decryptAtRest(picked.textEnc), createdAt: picked.createdAt };
       source = 'store';
     } else if (botPool.length > 0) {
       const picked = botPool[crypto.randomInt(0, botPool.length)];
-      received = { fromPlanetId: picked.fromPlanetId, text: decryptAtRest(picked.textEnc), createdAt: picked.createdAt };
+      received = { id: picked.id || '', fromPlanetId: picked.fromPlanetId, text: decryptAtRest(picked.textEnc), createdAt: picked.createdAt };
       source = 'bot';
     } else {
       const born = await persistLiveRobot();

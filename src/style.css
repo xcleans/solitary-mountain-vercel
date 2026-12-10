@@ -1153,6 +1153,141 @@ body.hud-idle .view-preset-bar.hud-auto-fade:hover {
   letter-spacing: 0.4px;
 }
 
+/* Phase 1: 晨雾来信 + 专注呼吸伴侣 */
+.star-plaque.has-mail .star-dot {
+  animation: beaconBreath 2.8s ease-in-out infinite;
+}
+.morning-mail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ley-glow);
+  background: rgba(8, 13, 24, 0.36);
+  color: var(--ley-stroke);
+  font-size: 11px;
+  font-family: inherit;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow: 0 0 12px var(--ley-glow);
+  transition: border-color 0.2s, background 0.2s;
+}
+.morning-mail-pill:hover {
+  border-color: var(--ley-stroke);
+  background: rgba(255, 255, 255, 0.08);
+}
+.morning-mail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 8px 0 4px;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+.mail-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(238, 243, 251, 0.88);
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.mail-dot {
+  color: var(--ley-stroke);
+  flex-shrink: 0;
+}
+.focus-stats-bar {
+  font-size: 11px;
+  color: var(--ley-stroke);
+  opacity: 0.85;
+  margin-bottom: 8px;
+  letter-spacing: 0.3px;
+}
+.focus-breath-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 18px;
+  z-index: 16;
+  pointer-events: auto;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
+}
+.focus-ring-wrap {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.focus-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.focus-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 2;
+}
+.focus-ring-progress {
+  fill: none;
+  stroke: var(--ley-stroke);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--ley-glow));
+  transition: stroke-dashoffset 0.25s linear;
+}
+.focus-timer {
+  font-size: 11px;
+  font-family: monospace;
+  color: var(--ley-stroke);
+  letter-spacing: 0.3px;
+}
+.focus-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.focus-phase {
+  font-size: 13px;
+  color: rgba(238, 243, 251, 0.9);
+  letter-spacing: 1px;
+}
+.focus-stop-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: rgba(238, 243, 251, 0.45);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+  transition: color 0.2s;
+}
+.focus-stop-btn:hover {
+  color: var(--ley-stroke);
+}
+body.focus-mode .hud-top {
+  opacity: 0.24;
+  transition: opacity 0.6s ease;
+}
+body.focus-mode .hud-top:hover {
+  opacity: 0.95;
+}
+
 /* 设置二级页：分段胶囊轨 + 快捷动作网格 + 隐藏开发者调试区 */
 .settings-seg-bar {
   display: grid;

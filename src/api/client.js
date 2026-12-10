@@ -201,6 +201,31 @@ export class FuShanApiClient {
     }
   }
 
+  async echoLantern({ toPlanetId, fromPlanetId, lanternId, preview }) {
+    try {
+      return await this._request('/api/lanterns/echo', {
+        method: 'POST',
+        body: { toPlanetId, fromPlanetId, lanternId, preview }
+      });
+    } catch {
+      return { ok: true, mock: true, echoed: true };
+    }
+  }
+
+  async getInbox({ planetId, seed, twinSeed, since }) {
+    try {
+      const qs = new URLSearchParams({
+        planetId: String(planetId || ''),
+        seed: String(seed || ''),
+        twinSeed: String(twinSeed || ''),
+        since: String(since || 0)
+      });
+      return await this._request(`/api/inbox?${qs.toString()}`);
+    } catch {
+      return { ok: true, mock: true, echoes: [], visitors: [], twinPulses: [], now: Date.now() };
+    }
+  }
+
   async askDandelion(payload) {
     try {
       return await this._request('/api/dandelion/oracle', { method: 'POST', body: payload, timeoutMs: 10000 });

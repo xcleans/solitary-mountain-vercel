@@ -49,6 +49,7 @@ export function createRitualsUI(deps) {
   let dandelionHoldRaf = 0;
   let dandelionReady = false;
   let lastOracleExportPayload = null;
+  let lastReceivedLantern = null;
   let lastTwinPulseAt = Number(localStorage.getItem('fushan_last_twin_at') || 0);
 
   function updateInlineHoldLabel() {
@@ -107,11 +108,26 @@ export function createRitualsUI(deps) {
     const res = await api.exchangeLantern(getPlanetId(), text, clientId);
     await new Promise((r) => setTimeout(r, 950));
     if (res.received) {
-      archive.lanterns.unshift({ fromPlanetId: res.received.fromPlanetId, text: res.received.text, ...getMomentSnapshot(), at: Date.now() });
+      const entry = {
+        id: res.received.id || '',
+        fromPlanetId: res.received.fromPlanetId,
+        text: res.received.text,
+        echoed: false,
+        ...getMomentSnapshot(),
+        at: Date.now()
+      };
+      lastReceivedLantern = entry;
+      archive.lanterns.unshift(entry);
       archive.lanterns = archive.lanterns.slice(0, 60);
       saveArchive();
       document.getElementById('lanternReplyFrom').textContent = t('archiveLanternFrom', { id: res.received.fromPlanetId });
       document.getElementById('lanternReplyText').textContent = getLang() === 'en' ? `“${res.received.text}”` : `「${res.received.text}」`;
+      const echoBtn = document.getElementById('lanternEchoBtn');
+      if (echoBtn) {
+        echoBtn.disabled = false;
+        echoBtn.classList.add('active');
+        echoBtn.textContent = t('lanternEchoBtn');
+      }
       lanternReplyCard.style.display = 'block';
       audio.playChime(659.25);
     } else {
@@ -119,6 +135,25 @@ export function createRitualsUI(deps) {
       closeAllInlineDocks();
     }
   };
+
+  const lanternEchoBtn = document.getElementById('lanternEchoBtn');
+  if (lanternEchoBtn) {
+    lanternEchoBtn.onclick = async () => {
+      if (!lastReceivedLantern || lastReceivedLantern.echoed) return;
+      lastReceivedLantern.echoed = true;
+      lanternEchoBtn.disabled = true;
+      lanternEchoBtn.textContent = t('lanternEchoedBtn');
+      audio.playChime(587);
+      saveArchive();
+      await api.echoLantern({
+        toPlanetId: lastReceivedLantern.fromPlanetId,
+        fromPlanetId: getPlanetId(),
+        lanternId: lastReceivedLantern.id || '',
+        preview: String(lastReceivedLantern.text || '').slice(0, 28)
+      });
+      showToast(t('toastLanternEchoed'));
+    };
+  }
 
   function openDandelionInline() {
     if (state.targetScaleLog < -0.35) {

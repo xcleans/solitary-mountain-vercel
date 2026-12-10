@@ -1,0 +1,19 @@
+{
+  "name": "浮山 · Solitary Mountain",
+  "short_name": "浮山",
+  "description": "低熵治愈系 3D 呼吸孤山与弱社交星海体验",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#04070e",
+  "theme_color": "#070b14",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

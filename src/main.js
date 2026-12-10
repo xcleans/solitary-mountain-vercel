@@ -13,7 +13,9 @@ import {
   exportOracleSignCard as exportOracleSignCardImg,
   exportSpecimenCard as exportSpecimenCardImg
 } from './ui/cardExport.js';
+import { createFocusBreathUI } from './ui/focusBreath.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, initGenesisUI } from './ui/genesis.js';
+import { createMorningMailUI } from './ui/morningMail.js';
 import { createRitualsUI } from './ui/rituals.js';
 import { createSettingsUI } from './ui/settingsModal.js';
 
@@ -42,10 +44,12 @@ function loadArchive() {
     return {
       relics: Array.isArray(parsed.relics) ? parsed.relics : [],
       lanterns: Array.isArray(parsed.lanterns) ? parsed.lanterns : [],
-      oracles: Array.isArray(parsed.oracles) ? parsed.oracles : []
+      oracles: Array.isArray(parsed.oracles) ? parsed.oracles : [],
+      dewdrops: Array.isArray(parsed.dewdrops) ? parsed.dewdrops : [],
+      focusMinutes: Number(parsed.focusMinutes || 0)
     };
   } catch {
-    return { relics: [], lanterns: [], oracles: [] };
+    return { relics: [], lanterns: [], oracles: [], dewdrops: [], focusMinutes: 0 };
   }
 }
 
@@ -309,7 +313,7 @@ function isAnyOverlayOpen() {
   const drawerOpen = Boolean(settingsUI?.isDrawerOpen());
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
   const lockOpen = hudBottomEl?.dataset.mode === 'lock';
-  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner', 'relicSlipCard']
+  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar']
     .some((id) => document.getElementById(id)?.style.display !== 'none');
   return modalOpen || drawerOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
 }
@@ -498,6 +502,34 @@ const archiveUI = createArchiveUI({
   wakeHud
 });
 
+const focusBreathUI = createFocusBreathUI({
+  state,
+  archive,
+  saveArchive,
+  audio,
+  hudBottomEl,
+  getRenderer: () => renderer,
+  setScaleLog: galaxyNav.setScaleLog,
+  closeDrawer: () => settingsUI?.closeDrawer(),
+  closeAllInlineDocks: () => ritualsUI?.closeAllInlineDocks(),
+  showToast,
+  wakeHud
+});
+
+const morningMailUI = createMorningMailUI({
+  api,
+  audio,
+  hudBottomEl,
+  escapeHtml,
+  getRenderer: () => renderer,
+  getHomeSeed: () => homeSeed,
+  getPlanetId: () => planetId,
+  closeAllInlineDocks: () => ritualsUI?.closeAllInlineDocks(),
+  closeDrawer: () => settingsUI?.closeDrawer(),
+  showToast,
+  wakeHud
+});
+
 settingsUI = createSettingsUI({
   state,
   archive,
@@ -515,6 +547,7 @@ settingsUI = createSettingsUI({
   refreshHealthStatus,
   showToast,
   renderArchiveInto: archiveUI.renderArchiveInto,
+  startFocus: (mins) => focusBreathUI?.startFocus(mins),
   toggleFoldRift,
   toggleReverseEntropy,
   exportSpecimenCard,
@@ -561,6 +594,8 @@ onLangChange(() => {
   const relicNameEl = document.getElementById('relicNameLive');
   if (relicNameEl && lastClaimedRelic) relicNameEl.textContent = getLocalizedRelicName(lastClaimedRelic, getLang());
   settingsUI.refreshDrawerIfOpen();
+  morningMailUI.refreshLabels();
+  focusBreathUI.refreshLabels();
 });
 refreshLangButtons();
 
@@ -578,6 +613,12 @@ refreshLangButtons();
     } else if (isOnboarded) {
       genesisUI.autoEnsureCloudBind();
     }
+    if (isOnboarded && !state.visitingTarget) {
+      morningMailUI.checkMorningMail().catch(() => {});
+    }
+  }
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   if (isOnboarded && !localStorage.getItem('fushan_zoom_hint_seen')) {
     setTimeout(() => {

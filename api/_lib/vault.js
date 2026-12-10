@@ -54,6 +54,7 @@ export const KEYS = {
   activeIndex: 'fushan:active:index',
   robotIndex: 'fushan:robots:index',
   lanterns: 'fushan:lanterns',
+  inbox: (id) => `fushan:inbox:${id}`,
   visitors: (seed) => `fushan:visitors:${seed}`,
   twinPulse: (seed) => `fushan:twin:${seed}`,
   live: 'fushan:live',

@@ -124,7 +124,7 @@ export function createArchiveUI(deps) {
             return `
             <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
-                <strong style="color:var(--ley-stroke)">${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
+                <strong style="color:var(--ley-stroke)">${l.echoed ? '✦ ' : ''}${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
               <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(l.at))}</div>
@@ -158,7 +158,14 @@ export function createArchiveUI(deps) {
         : `<p class="muted">${t('archiveOraclesEmpty')}</p>`;
     }
 
+    const dewCount = Array.isArray(archive.dewdrops) ? archive.dewdrops.length : 0;
+    const focusMins = Number(archive.focusMinutes || 0);
+    const focusHtml = dewCount > 0
+      ? `<div class="focus-stats-bar">✦ ${escapeHtml(t('focusStatsLabel', { mins: focusMins, count: dewCount }))}</div>`
+      : '';
+
     containerEl.innerHTML = `
+      ${focusHtml}
       <div class="tab-bar">
         <button class="btn small glass ${activeTab === 'relics' ? 'active' : ''}" data-tab="relics">${t('tabRelics', { n: archive.relics.length })}</button>
         <button class="btn small glass ${activeTab === 'lanterns' ? 'active' : ''}" data-tab="lanterns">${t('tabLanterns', { n: archive.lanterns.length })}</button>

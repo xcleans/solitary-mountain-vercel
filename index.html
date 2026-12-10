@@ -6,6 +6,10 @@
   <meta name="description" content="浮山 · Solitary Mountain — 凝结独一无二的3D呼吸孤山，在星海与四季风雪中放灯、问风、探寻荒芜遗珍。" />
   <link rel="canonical" href="https://mountain.flowupx.io/" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="浮山 · Solitary Mountain — Flowupx" />
   <meta property="og:description" content="凝结独一无二的3D呼吸孤山，在星海与四季风雪中放灯、问风、探寻荒芜遗珍。" />
@@ -72,6 +76,7 @@
         <a class="portal-link" href="https://flowupx.io/" title="Flowupx">Flowupx ↗</a>
       </div>
       <div id="seasonLabel" class="sub">第 4 天 · 春 · 苏醒 · 落樱微风</div>
+      <button id="morningMailBtn" class="morning-mail-pill" type="button" style="display:none">✦ 晨雾来信</button>
     </div>
 
     <div class="orbit-compass" id="orbitCompass">
@@ -267,6 +272,7 @@
     <div class="dandelion-reply-foot">
       <span class="oracle-sign-meta" data-i18n="lanternSavedHint">已自动收录至岁物图鉴</span>
       <div class="dandelion-reply-actions">
+        <button class="btn small glass active" id="lanternEchoBtn" type="button" data-i18n="lanternEchoBtn">✦ 微光共鸣</button>
         <button class="btn small glass" id="lanternAgainBtn" type="button" data-i18n="lanternAgainBtn">🏮 再放一盏</button>
         <button class="btn small glass" id="lanternDismissBtn" type="button" data-i18n="dismissBtn">收起</button>
       </div>
@@ -346,6 +352,36 @@
         <button class="btn small glass" id="relicSlipCloseBtn" type="button" data-i18n="dismissBtn">收起</button>
         <button class="btn small glass active" id="relicSlipArchiveBtn" type="button" data-i18n="drawerTabArchive">图鉴</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 晨雾来信：离线期间的微光共鸣 / 访客石 / 双生脉冲汇总 -->
+  <div id="morningMailCard" class="dandelion-reply-card relic-slip-card glass" style="display:none">
+    <div class="relic-slip-head">
+      <div class="relic-slip-title">
+        <span>✦</span>
+        <strong data-i18n="morningMailTitle">晨雾来信</strong>
+      </div>
+      <span class="oracle-sign-meta" data-i18n="morningMailSub">你暂离山中的这段时光，星海留下了一些回音</span>
+    </div>
+    <div id="morningMailList" class="morning-mail-list"></div>
+    <div class="dandelion-reply-foot" style="justify-content:flex-end;margin-top:8px">
+      <button class="btn small glass active" id="morningMailReadBtn" type="button" data-i18n="morningMailReadBtn">收下回音</button>
+    </div>
+  </div>
+
+  <!-- 静坐 · 12 秒呼吸伴侣极简计时环（与底部星轨严格互斥） -->
+  <div id="focusBreathBar" class="focus-breath-bar" style="display:none" aria-live="polite">
+    <div class="focus-ring-wrap">
+      <svg class="focus-ring-svg" viewBox="0 0 40 40" aria-hidden="true">
+        <circle class="focus-ring-bg" cx="20" cy="20" r="16" />
+        <circle class="focus-ring-progress" id="focusRingProgress" cx="20" cy="20" r="16" />
+      </svg>
+      <span class="focus-timer" id="focusBreathTimer">05:00</span>
+    </div>
+    <div class="focus-meta">
+      <span class="focus-phase" id="focusBreathPhase">缓缓吸气</span>
+      <button class="focus-stop-btn" id="focusStopBtn" type="button" data-i18n="focusStopBtn">结束静坐</button>
     </div>
   </div>
 

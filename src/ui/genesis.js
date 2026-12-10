@@ -103,7 +103,9 @@ export async function buildEncryptedSnapshot(state, archive, recoveryKey) {
     archive: {
       relics: Array.isArray(archive?.relics) ? archive.relics.slice(0, 60) : [],
       lanterns: Array.isArray(archive?.lanterns) ? archive.lanterns.slice(0, 60) : [],
-      oracles: Array.isArray(archive?.oracles) ? archive.oracles.slice(0, 60) : []
+      oracles: Array.isArray(archive?.oracles) ? archive.oracles.slice(0, 60) : [],
+      dewdrops: Array.isArray(archive?.dewdrops) ? archive.dewdrops.slice(0, 120) : [],
+      focusMinutes: Number(archive?.focusMinutes || 0)
     }
   };
   return encryptSnapshot(payload, recoveryKey);
@@ -264,6 +266,8 @@ export function initGenesisUI(deps) {
             if (Array.isArray(snap.archive.relics)) archive.relics = snap.archive.relics.slice(0, 60);
             if (Array.isArray(snap.archive.lanterns)) archive.lanterns = snap.archive.lanterns.slice(0, 60);
             if (Array.isArray(snap.archive.oracles)) archive.oracles = snap.archive.oracles.slice(0, 60);
+            if (Array.isArray(snap.archive.dewdrops)) archive.dewdrops = snap.archive.dewdrops.slice(0, 120);
+            if (Number.isFinite(Number(snap.archive.focusMinutes))) archive.focusMinutes = Number(snap.archive.focusMinutes);
             saveArchive?.(false);
           }
         }

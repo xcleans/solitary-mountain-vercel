@@ -1059,6 +1059,27 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
   50% { transform: translateY(40px) scale(1.1); opacity: 1; }
 }
 
+.timeline-track {
+  position: relative;
+  padding-left: 12px;
+  border-left: 1px solid rgba(246, 213, 142, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.timeline-node { position: relative; }
+.timeline-node::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 14px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
+
 .genesis-lang-row {
   display: flex; justify-content: center; gap: 6px; margin-bottom: 12px;
 }

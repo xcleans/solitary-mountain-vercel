@@ -275,13 +275,14 @@ export async function handleD1Visitors(env, method, seed, body) {
   if (method === 'POST') {
     const from = cleanId(body?.fromPlanetId);
     if (!from) return { status: 400, body: { ok: false, error: 'Missing visitor' } };
+    const mat = ['frost', 'amber', 'stardust', 'moss'].includes(body?.material) ? body.material : 'frost';
     await env.DB.prepare(
-      'INSERT INTO visitors (seed, from_planet_id, at) VALUES (?, ?, ?) ON CONFLICT(seed, from_planet_id) DO UPDATE SET at = excluded.at'
-    ).bind(seedKey, from, Date.now()).run();
+      'INSERT INTO visitors (seed, from_planet_id, material, at) VALUES (?, ?, ?, ?) ON CONFLICT(seed, from_planet_id) DO UPDATE SET material = excluded.material, at = excluded.at'
+    ).bind(seedKey, from, mat, Date.now()).run();
   }
 
   const res = await env.DB.prepare(
-    'SELECT from_planet_id AS fromPlanetId, at FROM visitors WHERE seed = ? ORDER BY at DESC LIMIT 7'
+    'SELECT from_planet_id AS fromPlanetId, material, at FROM visitors WHERE seed = ? ORDER BY at DESC LIMIT 7'
   ).bind(seedKey).all();
   return { status: 200, body: { ok: true, stones: res.results || [] } };
 }

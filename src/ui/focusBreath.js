@@ -63,6 +63,7 @@ export function createFocusBreathUI(deps) {
   function stopFocus(completed = false) {
     if (!active) return;
     active = false;
+    state.focusActive = false;
     clearInterval(ticker);
     ticker = 0;
     document.body.classList.remove('focus-mode');
@@ -92,6 +93,7 @@ export function createFocusBreathUI(deps) {
     closeDrawer?.();
     closeAllInlineDocks?.();
     active = true;
+    state.focusActive = true;
     durationMin = mins;
     totalSec = mins * 60;
     endAt = Date.now() + totalSec * 1000;

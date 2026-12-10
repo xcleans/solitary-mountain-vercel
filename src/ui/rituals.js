@@ -155,6 +155,17 @@ export function createRitualsUI(deps) {
         lanternId: lastReceivedLantern.id || '',
         preview: String(lastReceivedLantern.text || '').slice(0, 28)
       });
+      // 记录 24 小时星海微光共鸣连线
+      try {
+        const nowTs = Date.now();
+        const prev = JSON.parse(localStorage.getItem('fushan_resonance_links') || '[]');
+        const next = [
+          { planetId: lastReceivedLantern.fromPlanetId, at: nowTs },
+          ...prev.filter((x) => x && x.planetId !== lastReceivedLantern.fromPlanetId && nowTs - Number(x.at || 0) < 24 * 3600 * 1000)
+        ].slice(0, 12);
+        localStorage.setItem('fushan_resonance_links', JSON.stringify(next));
+        getRenderer()?.setResonanceLinks(next.map((x) => x.planetId));
+      } catch {}
       showToast(t('toastLanternEchoed'));
     };
   }

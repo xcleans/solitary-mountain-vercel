@@ -1,4 +1,5 @@
-import { t } from '../i18n/index.js';
+import { getRealCelestialInfo } from '../engine/celestial.js';
+import { getLang, t } from '../i18n/index.js';
 
 export function createMorningMailUI(deps) {
   const {
@@ -21,12 +22,13 @@ export function createMorningMailUI(deps) {
   const readBtn = document.getElementById('morningMailReadBtn');
   const starPlaqueEl = document.getElementById('starPlaque');
 
-  let pendingMail = { echoes: [], visitors: [], twinPulses: [], now: 0 };
+  let pendingMail = { echoes: [], visitors: [], twinPulses: [], diary: '', now: 0 };
 
   function totalCount() {
     return (pendingMail.echoes?.length || 0)
       + (pendingMail.visitors?.length || 0)
-      + (pendingMail.twinPulses?.length || 0);
+      + (pendingMail.twinPulses?.length || 0)
+      + (pendingMail.diary ? 1 : 0);
   }
 
   function updatePill() {
@@ -41,6 +43,10 @@ export function createMorningMailUI(deps) {
   function renderMailList() {
     if (!listEl) return;
     const rows = [];
+
+    if (pendingMail.diary) {
+      rows.push(`<div class="mail-row"><span class="mail-dot">☾</span><span style="color:var(--gold)">${escapeHtml(pendingMail.diary)}</span></div>`);
+    }
 
     for (const e of pendingMail.echoes || []) {
       const snippet = e.preview ? ` · 「${escapeHtml(e.preview)}」` : '';
@@ -107,7 +113,8 @@ export function createMorningMailUI(deps) {
     if (markRead) {
       const ts = Math.max(Date.now(), Number(pendingMail.now || 0));
       localStorage.setItem('fushan_last_inbox_at', String(ts));
-      pendingMail = { echoes: [], visitors: [], twinPulses: [], now: ts };
+      localStorage.setItem('fushan_diary_day', new Date().toISOString().slice(0, 10));
+      pendingMail = { echoes: [], visitors: [], twinPulses: [], diary: '', now: ts };
       updatePill();
     }
     wakeHud();
@@ -127,10 +134,20 @@ export function createMorningMailUI(deps) {
       since: lastAt
     });
     if (!res?.ok) return;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const diarySeenDay = localStorage.getItem('fushan_diary_day') || '';
+    let diary = '';
+    if (diarySeenDay !== todayKey) {
+      const compId = localStorage.getItem('fushan_companion') || 'traveler';
+      const cel = getRealCelestialInfo(new Date(), getLang());
+      diary = t(`diary_${compId}`, { term: cel.termName, moon: cel.moonName });
+    }
+
     pendingMail = {
       echoes: Array.isArray(res.echoes) ? res.echoes : [],
       visitors: Array.isArray(res.visitors) ? res.visitors : [],
       twinPulses: Array.isArray(res.twinPulses) ? res.twinPulses : [],
+      diary,
       now: Number(res.now || Date.now())
     };
     const latestTwin = pendingMail.twinPulses[0];

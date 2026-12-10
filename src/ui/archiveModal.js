@@ -85,6 +85,30 @@ export function createArchiveUI(deps) {
       state.reverseEntropy = preRewindSnapshot.reverseEntropy;
       preRewindSnapshot = null;
       updateSeasonUI();
+    } else if (activeTab === 'timeline') {
+      const events = [
+        ...(archive.oracles || []).map((o) => ({ kind: 'oracle', at: Number(o.at || 0), day: o.day, weather: o.weather, daytime: o.daytime, text: o.answer })),
+        ...(archive.lanterns || []).map((l) => ({ kind: 'lantern', at: Number(l.at || 0), day: l.day, weather: l.weather, daytime: l.daytime, text: l.text })),
+        ...(archive.dewdrops || []).map((d) => ({ kind: 'dew', at: Number(d.at || 0), day: state.day, weather: 'auto', daytime: 'auto', text: t('timelineDewItem', { mins: d.minutes || 5 }) }))
+      ].sort((a, b) => b.at - a.at).slice(0, 30);
+
+      listHtml = events.length
+        ? `<div class="timeline-track">${events.map((ev, idx) => {
+            const { c1, c2, season } = getSeasonStripColors(ev.day);
+            const dayNum = Math.floor(ev.day || state.day);
+            const icon = ev.kind === 'oracle' ? '🌬️' : (ev.kind === 'lantern' ? '🏮' : '💧');
+            return `
+            <div class="card-box capsule-card timeline-node" style="--cap-c1:${c1};--cap-c2:${c2}">
+              <div class="capsule-meta-row">
+                <span class="season-tag">${icon} D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
+                <span class="muted">${ev.at ? escapeHtml(fmtTime(ev.at)) : ''}</span>
+              </div>
+              <div style="margin:6px 0;color:var(--gold);font-size:12.5px">「${escapeHtml(ev.text)}」</div>
+              ${ev.kind !== 'dew' ? `<div class="actions"><button class="btn small glass active timeline-rewind-btn" data-idx="${idx}">${t('rewindBtn')}</button></div>` : ''}
+            </div>`;
+          }).join('')}</div>`
+        : `<div class="muted">${t('timelineEmpty')}</div>`;
+      containerEl._timelineEvents = events;
     } else if (activeTab === 'almanac') {
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -177,6 +201,30 @@ export function createArchiveUI(deps) {
             </div>`;
           }).join('')
         : `<p class="muted">${t('archiveLanternsEmpty')}</p>`;
+    } else if (activeTab === 'timeline') {
+      const events = [
+        ...(archive.oracles || []).map((o) => ({ kind: 'oracle', at: Number(o.at || 0), day: o.day, weather: o.weather, daytime: o.daytime, text: o.answer })),
+        ...(archive.lanterns || []).map((l) => ({ kind: 'lantern', at: Number(l.at || 0), day: l.day, weather: l.weather, daytime: l.daytime, text: l.text })),
+        ...(archive.dewdrops || []).map((d) => ({ kind: 'dew', at: Number(d.at || 0), day: state.day, weather: 'auto', daytime: 'auto', text: t('timelineDewItem', { mins: d.minutes || 5 }) }))
+      ].sort((a, b) => b.at - a.at).slice(0, 30);
+
+      listHtml = events.length
+        ? `<div class="timeline-track">${events.map((ev, idx) => {
+            const { c1, c2, season } = getSeasonStripColors(ev.day);
+            const dayNum = Math.floor(ev.day || state.day);
+            const icon = ev.kind === 'oracle' ? '🌬️' : (ev.kind === 'lantern' ? '🏮' : '💧');
+            return `
+            <div class="card-box capsule-card timeline-node" style="--cap-c1:${c1};--cap-c2:${c2}">
+              <div class="capsule-meta-row">
+                <span class="season-tag">${icon} D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
+                <span class="muted">${ev.at ? escapeHtml(fmtTime(ev.at)) : ''}</span>
+              </div>
+              <div style="margin:6px 0;color:var(--gold);font-size:12.5px">「${escapeHtml(ev.text)}」</div>
+              ${ev.kind !== 'dew' ? `<div class="actions"><button class="btn small glass active timeline-rewind-btn" data-idx="${idx}">${t('rewindBtn')}</button></div>` : ''}
+            </div>`;
+          }).join('')}</div>`
+        : `<div class="muted">${t('timelineEmpty')}</div>`;
+      containerEl._timelineEvents = events;
     } else if (activeTab === 'almanac') {
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -239,6 +287,11 @@ export function createArchiveUI(deps) {
 
     const dewCount = Array.isArray(archive.dewdrops) ? archive.dewdrops.length : 0;
     const focusMins = Number(archive.focusMinutes || 0);
+    const totalActs = (archive.oracles?.length || 0) + (archive.lanterns?.length || 0) + (archive.relics?.length || 0);
+    const ageLv = (totalActs >= 16 || focusMins >= 60) ? 3 : ((totalActs >= 8 || focusMins >= 30) ? 2 : ((totalActs >= 3 || focusMins >= 15) ? 1 : 0));
+    const ageHtml = ageLv > 0
+      ? `<div class="focus-stats-bar">⛰ ${escapeHtml(t(`ageLevel_${ageLv}`))}</div>`
+      : '';
     const focusHtml = dewCount > 0
       ? `<div class="focus-stats-bar">✦ ${escapeHtml(t('focusStatsLabel', { mins: focusMins, count: dewCount }))}</div>`
       : '';
@@ -256,12 +309,14 @@ export function createArchiveUI(deps) {
       : '';
 
     containerEl.innerHTML = `
+      ${ageHtml}
       ${focusHtml}
       ${synergyHtml}
       <div class="tab-bar">
         <button class="btn small glass ${activeTab === 'relics' ? 'active' : ''}" data-tab="relics">${t('tabRelics', { n: archive.relics.length })}</button>
         <button class="btn small glass ${activeTab === 'lanterns' ? 'active' : ''}" data-tab="lanterns">${t('tabLanterns', { n: archive.lanterns.length })}</button>
         <button class="btn small glass ${activeTab === 'oracles' ? 'active' : ''}" data-tab="oracles">${t('tabOracles', { n: archive.oracles.length })}</button>
+        <button class="btn small glass ${activeTab === 'timeline' ? 'active' : ''}" data-tab="timeline">${t('tabTimeline')}</button>
         <button class="btn small glass ${activeTab === 'almanac' ? 'active' : ''}" data-tab="almanac">${t('tabAlmanac')}</button>
       </div>
       <div>${listHtml}</div>
@@ -325,6 +380,14 @@ export function createArchiveUI(deps) {
           weatherLabel: wLabel,
           source: o.source || 'fallback'
         });
+      };
+    });
+
+    containerEl.querySelectorAll('.timeline-rewind-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const ev = containerEl._timelineEvents?.[Number(btn.dataset.idx)];
+        if (!ev) return;
+        startMemoryRewind({ day: ev.day, weather: ev.weather, daytime: ev.daytime, quoteText: ev.text });
       };
     });
 

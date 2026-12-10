@@ -29,6 +29,7 @@ CREATE INDEX IF NOT EXISTS idx_lanterns_bot_time ON lanterns(is_bot, created_at 
 CREATE TABLE IF NOT EXISTS visitors (
   seed TEXT NOT NULL,
   from_planet_id TEXT NOT NULL,
+  material TEXT DEFAULT 'frost',
   at INTEGER NOT NULL,
   PRIMARY KEY (seed, from_planet_id)
 );

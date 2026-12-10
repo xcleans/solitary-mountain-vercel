@@ -354,10 +354,18 @@ export function initGenesisUI(deps) {
     document.getElementById('visitorBadge').style.display = 'block';
   }
 
+  let selectedStoneMaterial = 'frost';
+  document.querySelectorAll('.stone-mat-btn').forEach((btn) => {
+    btn.onclick = () => {
+      selectedStoneMaterial = btn.dataset.mat || 'frost';
+      document.querySelectorAll('.stone-mat-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    };
+  });
+
   document.getElementById('leaveStoneBtn').onclick = async () => {
     if (!state.visitingTarget) return;
     audio.playChime(620);
-    const res = await api.leaveVisitorStone(state.visitingTarget.seed, getPlanetId(), clientId);
+    const res = await api.leaveVisitorStone(state.visitingTarget.seed, getPlanetId(), clientId, selectedStoneMaterial);
     if (res?.stones) getRenderer()?.setVisitorStones(res.stones);
     showToast(t('toastLeftStone'));
   };

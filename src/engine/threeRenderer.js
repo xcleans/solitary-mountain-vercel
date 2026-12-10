@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sampleBreath } from './breath.js';
 import { buildCosmicWeb, buildDynamicNebulae, buildSuperClusters } from './cosmicLayers.js';
 import { disposeObject } from './dispose.js';
+import { createMicroWorld } from './microWorld.js';
 import {
   applyMountainSeasonColors,
   buildFloatingMountainGeometry,
@@ -121,6 +122,12 @@ export class ThreeWebGLRenderer {
     this._buildAntiGravityDebris();
     this._buildWeatherParticles();
     this._buildSoundscapeFx();
+    this._buildAgeMarks();
+    this.microWorld = createMicroWorld({
+      rootGroup: this.rootGroup,
+      particleTex: this.particleTex,
+      initialCompanion: this.state.companionId || 'traveler'
+    });
     this._buildCelestialBody();
     this._buildFoldSeamRing();
     this._buildWormholeTunnel();
@@ -383,6 +390,37 @@ export class ThreeWebGLRenderer {
         phaseLag: (idx % 9) * 0.42
       });
     });
+    this._rebuildResonanceLines();
+  }
+
+  setResonanceLinks(planetIds = []) {
+    this._resonancePlanetIds = new Set((planetIds || []).filter(Boolean));
+    this._rebuildResonanceLines();
+  }
+
+  _rebuildResonanceLines() {
+    if (this.resonanceLinesGroup) {
+      disposeObject(this.resonanceLinesGroup);
+      this.galaxyGroup.remove(this.resonanceLinesGroup);
+      this.resonanceLinesGroup = null;
+      this.resonanceLineMat = null;
+    }
+    if (!this._resonancePlanetIds?.size || !this.galaxyNodes.length) return;
+    const pts = [];
+    for (const n of this.galaxyNodes) {
+      if (!n.planet.isHome && this._resonancePlanetIds.has(n.planet.planetId)) {
+        pts.push(new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(n.planet.x, (n.planet.y || 0) + 0.5, n.planet.z));
+      }
+    }
+    if (!pts.length) return;
+    this.resonanceLineMat = new THREE.LineBasicMaterial({
+      color: 0xf6d58e,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending
+    });
+    this.resonanceLinesGroup = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), this.resonanceLineMat);
+    this.galaxyGroup.add(this.resonanceLinesGroup);
   }
 
   // 第 7 层级：超星系团（由 cosmicLayers.js 构建）
@@ -857,6 +895,51 @@ export class ThreeWebGLRenderer {
     this.pendingTwinStarGroup = grp;
   }
 
+  setCompanion(id) {
+    this.microWorld?.setCompanion(id);
+  }
+
+  setAgeLevel(level = 0) {
+    this.ageLevel = Math.max(0, Math.min(3, Number(level || 0)));
+  }
+
+  _buildAgeMarks() {
+    this.ageLevel = 0;
+    // Lv.1 石缝微光青苔点
+    const mossCnt = 36;
+    const mPos = new Float32Array(mossCnt * 3);
+    for (let i = 0; i < mossCnt; i++) {
+      const a = i * 1.37;
+      const r = 0.65 + (i % 5) * 0.18;
+      mPos[i * 3] = Math.cos(a) * r;
+      mPos[i * 3 + 1] = 0.45 + (i % 4) * 0.24;
+      mPos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const mGeo = new THREE.BufferGeometry();
+    mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+    this.ageMossMat = new THREE.PointsMaterial({
+      color: 0x6ee7b7, size: 0.13, map: this.particleTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    this.ageMossPoints = new THREE.Points(mGeo, this.ageMossMat);
+    this.ageMossPoints.visible = false;
+    this.rootGroup.add(this.ageMossPoints);
+
+    // Lv.2 山巅柔和日晕环
+    this.ageSunHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xfde68a, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    this.ageSunHalo = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.54, 64), this.ageSunHaloMat);
+    this.ageSunHalo.position.set(0, 2.2, -1.2);
+    this.ageSunHalo.visible = false;
+    this.rootGroup.add(this.ageSunHalo);
+
+    // Lv.3 罕见双月伴月天体
+    this.ageTwinMoonMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0 });
+    this.ageTwinMoon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 18), this.ageTwinMoonMat);
+    this.ageTwinMoon.visible = false;
+    this.scene.add(this.ageTwinMoon);
+  }
+
   _buildSoundscapeFx() {
     // 1) 雪夜炭火：24 颗暖橘余烬火星粒子
     const emberCount = 24;
@@ -1232,10 +1315,17 @@ export class ThreeWebGLRenderer {
       this.rootGroup.remove(s.mesh);
     }
     this.visitorStones = [];
-    stones.slice(0, 7).forEach((_, i) => {
+    const STONE_COLORS = {
+      frost: 0xaef6ff,
+      amber: 0xfbbf24,
+      stardust: 0xc4b5fd,
+      moss: 0x6ee7b7
+    };
+    stones.slice(0, 7).forEach((stone, i) => {
+      const hex = STONE_COLORS[stone?.material] || 0xaef6ff;
       const mesh = new THREE.Mesh(
         new THREE.DodecahedronGeometry(0.09, 0),
-        new THREE.MeshBasicMaterial({ color: 0xaef6ff })
+        new THREE.MeshBasicMaterial({ color: hex })
       );
       const angle = (i / Math.max(1, stones.length)) * Math.PI * 2;
       this.rootGroup.add(mesh);
@@ -1282,6 +1372,30 @@ export class ThreeWebGLRenderer {
           return true;
         }
       }
+      // 优先检测微观世界伴侣 / 搬星尘蚁队 / 呼吸露珠点击
+      if (this.microWorld?.group.visible && this.microWorld.interactTargets.length) {
+        const mHits = this.raycaster.intersectObjects(this.microWorld.interactTargets, false);
+        if (mHits.length > 0) {
+          const mud = mHits[0].object.userData;
+          if (mud?.microType === 'companion') {
+            this.microWorld.triggerCompanionGreet();
+            this.spawnPeakRipple(0xf6d58e, mHits[0].point, 0.55);
+            this.callbacks.onMicroTap?.('companion', this.microWorld.getCompanion());
+            return true;
+          }
+          if (mud?.microType === 'ants') {
+            this.microWorld.scatterAntsAt(mHits[0].point);
+            this.callbacks.onMicroTap?.('ants');
+            return true;
+          }
+          if (mud?.microType === 'dewdrop') {
+            this.spawnPeakRipple(0x7be3f6, mHits[0].point, 0.65);
+            this.callbacks.onMicroTap?.('dewdrop', mud.dewIndex);
+            return true;
+          }
+        }
+      }
+
       // 直接触摸待拆封双生尾迹星 / 山巅蒲公英 / 古松 / 伴屿的即时物理微反馈
       const touchGroups = [this.pendingTwinStarGroup, this.dandelionBloom, this.floraGroup, this.isletGroup].filter(Boolean);
       const tHits = this.raycaster.intersectObjects(touchGroups, true);
@@ -1933,6 +2047,46 @@ export class ThreeWebGLRenderer {
         this.rootGroup.remove(rp.mesh);
         this.peakRipples.splice(i, 1);
       }
+    }
+
+    // 微型世界箱庭（5 位伴侣 + 搬星尘蚁队 + 夜光蘑菇 + 露珠 + 星尘蝶）
+    const isHomeNow = !s.expeditionTarget && !s.gazingTarget && !s.visitingTarget;
+    this.microWorld?.update({
+      time: s.time,
+      dir,
+      mountainVis,
+      effectiveWeather,
+      soundscapePreset: s.soundscapePreset || 'wind',
+      seasonHex: seasonA.leyHex,
+      focusActive: Boolean(s.focusActive),
+      breathMain,
+      isHome: isHomeNow
+    });
+
+    // 山体岁痕演化（Lv.1 微光青苔 / Lv.2 山巅日晕 / Lv.3 罕见双月）
+    if (this.ageMossPoints) {
+      this.ageMossPoints.visible = isHomeNow && this.ageLevel >= 1 && mountainVis > 0.05;
+      if (this.ageMossPoints.visible) {
+        this.ageMossMat.opacity = (0.35 + Math.sin(s.time * 1.8) * 0.16) * mountainVis;
+      }
+    }
+    if (this.ageSunHalo) {
+      this.ageSunHalo.visible = isHomeNow && this.ageLevel >= 2 && mountainVis > 0.05;
+      if (this.ageSunHalo.visible) {
+        this.ageSunHalo.rotation.z = s.time * 0.08 * dir;
+        this.ageSunHaloMat.opacity = (0.14 + breathMain * 0.1) * mountainVis;
+      }
+    }
+    if (this.ageTwinMoon) {
+      this.ageTwinMoon.visible = isHomeNow && this.ageLevel >= 3 && mountainVis > 0.05;
+      if (this.ageTwinMoon.visible) {
+        const mA = sunA + 1.15;
+        this.ageTwinMoon.position.set(Math.cos(mA) * 12.5, 6.2 + Math.sin(mA) * 1.8, Math.sin(mA) * 12.5 - 8);
+        this.ageTwinMoonMat.opacity = 0.78 * mountainVis;
+      }
+    }
+    if (this.resonanceLineMat) {
+      this.resonanceLineMat.opacity = (0.28 + breathMain * 0.28) * Math.max(starPointVis, clusterVis);
     }
 
     // 待拆封双生尾迹星悬停脉冲动画

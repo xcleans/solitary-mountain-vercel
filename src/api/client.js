@@ -275,16 +275,16 @@ export class FuShanApiClient {
     }
   }
 
-  async leaveVisitorStone(seed, fromPlanetId, clientId) {
+  async leaveVisitorStone(seed, fromPlanetId, clientId, material = 'frost') {
     try {
-      return await this._request(`/api/visitors/${encodeURIComponent(seed)}`, { method: 'POST', body: { fromPlanetId, clientId } });
+      return await this._request(`/api/visitors/${encodeURIComponent(seed)}`, { method: 'POST', body: { fromPlanetId, clientId, material } });
     } catch {
       return {
         ok: true,
         mock: true,
         stones: [
-          { fromPlanetId, at: Date.now() },
-          { fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }
+          { fromPlanetId, material, at: Date.now() },
+          { fromPlanetId: 'FS-26·7C1E·MIST', material: 'amber', at: Date.now() - 3600000 }
         ]
       };
     }

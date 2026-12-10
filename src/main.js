@@ -92,6 +92,8 @@ const state = {
   day: initialDay,
   mountainTraits: loadMountainTraits(),
   soundscapePreset: audio.preset || 'wind',
+  companionId: localStorage.getItem('fushan_companion') || 'traveler',
+  focusActive: false,
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,
@@ -134,8 +136,28 @@ function scheduleCloudSync() {
   }, 2500);
 }
 
+function computeAgeLevel() {
+  const focusMins = Number(archive.focusMinutes || 0);
+  const totalActs = (archive.oracles?.length || 0) + (archive.lanterns?.length || 0) + (archive.relics?.length || 0);
+  if (totalActs >= 16 || focusMins >= 60) return 3;
+  if (totalActs >= 8 || focusMins >= 30) return 2;
+  if (totalActs >= 3 || focusMins >= 15) return 1;
+  return 0;
+}
+
+function syncAgeAndResonance() {
+  renderer?.setAgeLevel(computeAgeLevel());
+  try {
+    const nowTs = Date.now();
+    const links = JSON.parse(localStorage.getItem('fushan_resonance_links') || '[]')
+      .filter((x) => x && nowTs - Number(x.at || 0) < 24 * 3600 * 1000);
+    renderer?.setResonanceLinks(links.map((x) => x.planetId));
+  } catch {}
+}
+
 function saveArchive(syncCloud = true) {
   localStorage.setItem('fushan_archive', JSON.stringify(archive));
+  syncAgeAndResonance();
   if (syncCloud) scheduleCloudSync();
 }
 
@@ -600,6 +622,22 @@ try {
       else if (kind === 'islet') audio.playChime(659.25);
       else if (kind === 'summit') audio.playChime(528);
     },
+    onMicroTap: (type, payload) => {
+      audio.unlock();
+      if (type === 'companion') {
+        audio.playChime(587);
+        showToast(t(`companionGreet_${payload || 'traveler'}`));
+      } else if (type === 'ants') {
+        audio.playChime(784);
+        showToast(t('toastMicroAnts'));
+      } else if (type === 'dewdrop') {
+        audio.playChime(659.25);
+        const latestDew = archive.dewdrops?.[Number(payload || 0)] || archive.dewdrops?.[0];
+        showToast(latestDew
+          ? t('toastMicroDewMemory', { mins: latestDew.minutes || 5 })
+          : t('toastMicroDewDefault'));
+      }
+    },
     onTwinStarOpen: (pulse) => {
       audio.unlock();
       audio.playGuqinChord();
@@ -706,6 +744,11 @@ settingsUI = createSettingsUI({
   showToast,
   renderArchiveInto: archiveUI.renderArchiveInto,
   startFocus: (mins) => focusBreathUI?.startFocus(mins),
+  setCompanion: (cid) => {
+    state.companionId = cid;
+    localStorage.setItem('fushan_companion', cid);
+    renderer?.setCompanion(cid);
+  },
   toggleFoldRift,
   toggleReverseEntropy,
   exportSpecimenCard,
@@ -802,6 +845,7 @@ refreshLangButtons();
   }
 
   syncPlacedRelicsToMountain();
+  syncAgeAndResonance();
   loadVisitorStonesFor(state.currentSeed).catch(() => {});
   galaxyNav.refreshGalaxyOverview().catch((err) => console.warn('[galaxy] overview failed', err));
   const health = await refreshHealthStatus();

@@ -1,6 +1,7 @@
 import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
+import { COMPANION_LIST } from '../engine/microWorld.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, setLang, SUPPORTED_LANGS, t } from '../i18n/index.js';
@@ -26,6 +27,7 @@ export function createSettingsUI(deps) {
     showToast,
     renderArchiveInto,
     startFocus,
+    setCompanion,
     toggleFoldRift,
     toggleReverseEntropy,
     exportSpecimenCard,
@@ -115,6 +117,19 @@ export function createSettingsUI(deps) {
           </div>
         </div>
 
+        <div class="section-title">${t('secCompanion')}</div>
+        <div class="card-box">
+          <div class="muted" style="margin-bottom:6px">${t('companionDesc')}</div>
+          <div class="pill-row">
+            ${COMPANION_LIST.map((c) => {
+              const mins = Number(archive.focusMinutes || 0);
+              const unlocked = isCollectorUnlocked() || (!c.collectorOnly && mins >= c.unlockMins);
+              const active = (state.companionId || 'traveler') === c.id;
+              return `<button class="btn small glass companion-btn ${active ? 'active' : ''}" data-cid="${c.id}">${unlocked ? '' : '🔒 '}${t(`companion_${c.id}`)}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
         <div class="section-title">${t('secFocusBreath')}</div>
         <div class="card-box">
           <div class="muted" style="margin-bottom:6px">${t('focusDesc')}</div>
@@ -194,6 +209,24 @@ export function createSettingsUI(deps) {
           state.timeOfDayOverride = btn.dataset.t;
           localStorage.setItem('fushan_daytime', state.timeOfDayOverride);
           updateSeasonUI();
+          renderDrawerBody();
+        };
+      });
+      drawerBodyEl.querySelectorAll('.companion-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const cid = btn.dataset.cid;
+          const meta = COMPANION_LIST.find((c) => c.id === cid);
+          const mins = Number(archive.focusMinutes || 0);
+          const unlocked = isCollectorUnlocked() || (!meta?.collectorOnly && mins >= (meta?.unlockMins || 0));
+          if (!unlocked) {
+            showToast(meta?.collectorOnly
+              ? t('toastCollectorRequired')
+              : t('toastCompanionLocked', { mins: meta?.unlockMins || 15 }));
+            if (meta?.collectorOnly) openDrawer('key');
+            return;
+          }
+          setCompanion?.(cid);
+          showToast(t('toastCompanionSwitched', { name: t(`companion_${cid}`) }));
           renderDrawerBody();
         };
       });

@@ -344,7 +344,7 @@ export function exportTwinInviteCard({
 
   ctx.fillStyle = 'rgba(238, 243, 251, 0.5)';
   ctx.font = `19px ${FONT_STACK}`;
-  ctx.fillText(`${seasonName} · Day ${Math.floor(day)} · Solitary Mountain`, 64, 1106);
+  ctx.fillText(`${t('modalSeasonDay', { day: Math.floor(day), season: seasonName })} · Solitary Mountain`, 64, 1106);
 
   downloadCanvas(out, `fushan-twin-${twinCode.replace(/[^a-zA-Z0-9_-]/g, '')}.png`);
   showToast?.(t('toastTwinCardExported'));
@@ -482,7 +482,7 @@ export function exportMonthlyAlmanacCard({
 
   ctx.fillStyle = 'rgba(238, 243, 251, 0.5)';
   ctx.font = `19px ${FONT_STACK}`;
-  ctx.fillText(`${getLocalizedSeasonName(s)} · Day ${Math.floor(day)} · Solitary Mountain`, 64, 1250);
+  ctx.fillText(`${t('modalSeasonDay', { day: Math.floor(day), season: getLocalizedSeasonName(s) })} · Solitary Mountain`, 64, 1250);
 
   downloadCanvas(out, `fushan-almanac-${monthLabel}.png`);
   showToast?.(t('toastAlmanacExported'));

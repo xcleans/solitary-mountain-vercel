@@ -408,9 +408,9 @@ export function createSettingsUI(deps) {
         </label>
         <input id="customApiInput" type="text" value="${escapeHtml(customUrl)}" placeholder="${escapeHtml(t('customApiPh'))}" />
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center">
-          <span class="muted">遗珍增生率：</span>
+          <span class="muted">${t('relicChanceLabel')}</span>
           <input id="relicChanceInput" type="number" min="0" max="1" step="0.05" value="${getRelicSpawnConfig().irregularChance}" style="width:70px" />
-          <span class="muted">冷却(秒)：</span>
+          <span class="muted">${t('relicCooldownLabel')}</span>
           <input id="relicIntervalInput" type="number" min="5" max="3600" step="5" value="${Math.round(getRelicSpawnConfig().minIntervalMs / 1000)}" style="width:76px" />
         </div>
         <div class="actions">

@@ -103,7 +103,7 @@ export function createArchiveUI(deps) {
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
             <strong style="color:var(--ley-stroke)">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
-            <span class="season-tag">${unlocked ? '✦ VIP' : 'PREVIEW'}</span>
+            <span class="season-tag">${unlocked ? t('almanacBadgeVip') : t('almanacBadgePreview')}</span>
           </div>
           <div class="muted" style="line-height:1.8">
             ${escapeHtml(t('almanacSummaryLine', {
@@ -195,7 +195,7 @@ export function createArchiveUI(deps) {
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
             <strong style="color:var(--ley-stroke)">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
-            <span class="season-tag">${unlocked ? '✦ VIP' : 'PREVIEW'}</span>
+            <span class="season-tag">${unlocked ? t('almanacBadgeVip') : t('almanacBadgePreview')}</span>
           </div>
           <div class="muted" style="line-height:1.8">
             ${escapeHtml(t('almanacSummaryLine', {

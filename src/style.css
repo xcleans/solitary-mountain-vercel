@@ -99,6 +99,18 @@ html, body {
   transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1), transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
 }
 .genesis-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; transform: scale(1.02); }
+body.in-genesis .hud-top,
+body.in-genesis .hud-bottom,
+body.in-genesis #starlightDock,
+body.in-genesis #viewPresetBar,
+body.in-genesis #galaxyOriginPill,
+body.in-genesis #galaxyLabels,
+body.in-genesis .context-banners,
+body.in-genesis #zoomGuideHalo {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
 .genesis-sky-sketch {
   position: fixed;
   top: calc(56px + env(safe-area-inset-top, 0px));

@@ -498,15 +498,112 @@ export function initGenesisUI(deps) {
     };
   });
 
+  let preGenesisBackup = null;
+
+  function renderProfileOnPad(profile) {
+    if (!Array.isArray(profile) || profile.length < 4) return;
+    const pts = profile.map((v, i) => ({
+      x: (i / (profile.length - 1)) * sketchCanvas.width,
+      y: (1 - Math.max(0.05, Math.min(1, Number(v) || 0))) * sketchCanvas.height
+    }));
+    renderNormalizedPadPreview(pts, sketchCanvas.width, sketchCanvas.height);
+  }
+
+  function closeGenesisScreen() {
+    if (!getIsOnboarded()) return;
+    if (preGenesisBackup) {
+      state.currentSeed = preGenesisBackup.currentSeed;
+      state.mountainTraits = preGenesisBackup.mountainTraits;
+      state.companionId = preGenesisBackup.companionId;
+      state.expeditionTarget = preGenesisBackup.expeditionTarget;
+      state.gazingTarget = preGenesisBackup.gazingTarget;
+      state.scaleLog = preGenesisBackup.scaleLog;
+      state.targetScaleLog = preGenesisBackup.targetScaleLog;
+      state.panX = preGenesisBackup.panX;
+      state.panY = preGenesisBackup.panY;
+      state.panZ = preGenesisBackup.panZ;
+      state.targetPanX = preGenesisBackup.targetPanX;
+      state.targetPanY = preGenesisBackup.targetPanY;
+      state.targetPanZ = preGenesisBackup.targetPanZ;
+      localStorage.setItem('fushan_companion', state.companionId || 'traveler');
+      getRenderer()?.setCompanion(state.companionId || 'traveler');
+      getRenderer()?.rebuildForSeed(state.currentSeed, state.expeditionTarget?.relics || []);
+      syncPlacedRelicsToMountain();
+      refreshIdentityUI();
+      updateSeasonUI?.();
+      syncDockMode?.();
+      preGenesisBackup = null;
+    }
+    document.getElementById('genesisRestoreBox').style.display = 'none';
+    document.body.classList.remove('in-genesis');
+    genesisOverlay.classList.add('hidden');
+    showToast(t('toastGenesisCancelled'));
+  }
+
   function openGenesisScreen() {
+    if (getIsOnboarded()) {
+      preGenesisBackup = {
+        currentSeed: state.currentSeed,
+        mountainTraits: state.mountainTraits ? JSON.parse(JSON.stringify(state.mountainTraits)) : { peak: 0.5, forest: 0.5, islets: 0.5 },
+        companionId: state.companionId || 'traveler',
+        expeditionTarget: state.expeditionTarget,
+        gazingTarget: state.gazingTarget,
+        scaleLog: state.scaleLog,
+        targetScaleLog: state.targetScaleLog,
+        panX: state.panX,
+        panY: state.panY,
+        panZ: state.panZ,
+        targetPanX: state.targetPanX,
+        targetPanY: state.targetPanY,
+        targetPanZ: state.targetPanZ
+      };
+      // 从星海或他星点击重铸时，平滑切回母星中心视角以便实时预览
+      state.expeditionTarget = null;
+      state.gazingTarget = null;
+      state.currentSeed = getHomeSeed();
+      state.scaleLog = 0;
+      state.targetScaleLog = 0;
+      state.panX = 0; state.panY = 0; state.panZ = 0;
+      state.targetPanX = 0; state.targetPanY = 0; state.targetPanZ = 0;
+      getRenderer()?.rebuildForSeed(state.currentSeed, []);
+    } else {
+      preGenesisBackup = null;
+    }
+
+    const savedProfile = Array.isArray(state.mountainTraits?.ridgeProfile) && state.mountainTraits.ridgeProfile.length >= 4
+      ? [...state.mountainTraits.ridgeProfile]
+      : null;
     resetSketch();
+    if (savedProfile) {
+      activeRidgeProfile = savedProfile;
+      if (!state.mountainTraits) state.mountainTraits = { peak: 0.5, forest: 0.5, islets: 0.5 };
+      state.mountainTraits.ridgeProfile = savedProfile;
+      renderProfileOnPad(savedProfile);
+      if (skyWhisperEl) skyWhisperEl.textContent = t('sketchAppliedBadge');
+      if (sketchChipBtn) sketchChipBtn.textContent = `${t('genesisChipSketch')} ✓`;
+      getRenderer()?.rebuildForSeed(state.currentSeed, []);
+    }
+
+    const traits = state.mountainTraits || { peak: 0.5, forest: 0.5, islets: 0.5 };
+    const peakEl = document.getElementById('traitPeak');
+    const forestEl = document.getElementById('traitForest');
+    const isletsEl = document.getElementById('traitIslets');
+    if (peakEl) peakEl.value = String(traits.peak ?? 0.5);
+    if (forestEl) forestEl.value = String(traits.forest ?? 0.5);
+    if (isletsEl) isletsEl.value = String(traits.islets ?? 0.5);
+
     document.getElementById('genesisPromptInput').value = '';
+    document.getElementById('genesisRestoreBox').style.display = 'none';
+    const cancelBtn = document.getElementById('genesisCancelBtn');
+    if (cancelBtn) cancelBtn.style.display = getIsOnboarded() ? 'inline-block' : 'none';
+
     const previewEl = document.getElementById('genesisSeedPreview');
     if (previewEl) previewEl.textContent = getPlanetId();
     const curComp = state.companionId || 'traveler';
     document.querySelectorAll('.genesis-comp-btn').forEach((b) => b.classList.toggle('active', b.dataset.gcomp === curComp));
     document.querySelectorAll('.genesis-tool-panel').forEach((p) => p.classList.remove('open'));
     document.querySelectorAll('.genesis-tool-chip[data-gpanel]').forEach((b) => b.classList.remove('active'));
+    document.body.classList.add('in-genesis');
     genesisOverlay.classList.remove('hidden');
     requestAnimationFrame(resizeSkySketch);
   }
@@ -555,6 +652,8 @@ export function initGenesisUI(deps) {
     renderer?.spawnPeakRipple(0xf6d58e, null, 0.95);
     if (activeRidgeProfile) renderer?.spawnMeteorShower();
     syncPlacedRelicsToMountain();
+    preGenesisBackup = null;
+    document.body.classList.remove('in-genesis');
     genesisOverlay.classList.add('hidden');
     audio.playGuqinChord();
     trackFunnelEvent('genesis_complete');
@@ -625,6 +724,8 @@ export function initGenesisUI(deps) {
         refreshIdentityUI();
         updateSeasonUI?.();
         syncDockMode?.();
+        preGenesisBackup = null;
+        document.body.classList.remove('in-genesis');
         genesisOverlay.classList.add('hidden');
         getRenderer()?.rebuildForSeed(seed, []);
         syncPlacedRelicsToMountain();
@@ -648,8 +749,16 @@ export function initGenesisUI(deps) {
   };
 
   document.getElementById('genesisRandomBtn').onclick = () => {
+    resetSketch();
     completeGenesis(100000 + Math.floor(Math.random() * 899999));
   };
+
+  document.getElementById('genesisCancelBtn')?.addEventListener('click', closeGenesisScreen);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !genesisOverlay.classList.contains('hidden') && getIsOnboarded()) {
+      closeGenesisScreen();
+    }
+  });
 
   document.getElementById('genesisRestoreToggle').onclick = () => {
     const box = document.getElementById('genesisRestoreBox');
@@ -661,7 +770,10 @@ export function initGenesisUI(deps) {
   };
 
   if (getIsOnboarded() || state.visitingTarget) {
+    document.body.classList.remove('in-genesis');
     genesisOverlay.classList.add('hidden');
+  } else {
+    document.body.classList.add('in-genesis');
   }
 
   if (state.visitingTarget) {

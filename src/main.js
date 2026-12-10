@@ -8,7 +8,7 @@ import { getRealCelestialInfo } from './engine/celestial.js';
 import { FLOWUPX_GIFT_RELICS, getLocalizedRelicName } from './engine/relics.js';
 import { getSeasonProfile } from './engine/seasons.js';
 import { ThreeWebGLRenderer } from './engine/threeRenderer.js';
-import { applyStaticI18n, cycleLang, getLang, getLangMeta, onLangChange, setLang, t } from './i18n/index.js';
+import { applyStaticI18n, getLang, onLangChange, t } from './i18n/index.js';
 import { createArchiveUI } from './ui/archiveModal.js';
 import {
   export4KPosterCard as export4KPosterCardImg,
@@ -314,29 +314,6 @@ function updateSeasonUI() {
   }
 }
 updateSeasonUI();
-
-function refreshLangButtons() {
-  const meta = getLangMeta();
-  const langBtn = document.getElementById('langBtn');
-  if (langBtn) {
-    langBtn.textContent = meta.code === 'zh' ? '中' : (meta.code === 'ja' ? '日' : 'EN');
-    langBtn.title = `${t('langTitle')} (${meta.full})`;
-  }
-  document.querySelectorAll('.genesis-lang-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.lang === meta.code);
-  });
-}
-
-document.getElementById('langBtn').onclick = () => {
-  cycleLang();
-  showToast(t('toastLangSwitched'));
-};
-document.querySelectorAll('.genesis-lang-btn').forEach((btn) => {
-  btn.onclick = () => {
-    setLang(btn.dataset.lang);
-    showToast(t('toastLangSwitched'));
-  };
-});
 
 // 全局首次交互解锁环境声景
 const unlockAudioOnce = () => {
@@ -808,9 +785,8 @@ ritualsUI = createRitualsUI({
   wakeHud
 });
 
-// 切换语言时实时刷新所有动态 UI
+// 系统语言变化时实时刷新动态 UI
 onLangChange(() => {
-  refreshLangButtons();
   refreshMuteBtn();
   updateSeasonUI();
   galaxyNav.refreshScaleLabelUI();
@@ -823,7 +799,6 @@ onLangChange(() => {
   morningMailUI.refreshLabels();
   focusBreathUI.refreshLabels();
 });
-refreshLangButtons();
 
 // 启动瞬间先行呈现山体与遗珍，再非阻塞同步联机状态与星海总图
 (async () => {

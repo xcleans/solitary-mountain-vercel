@@ -1384,17 +1384,26 @@ const DICTS = {
   }
 };
 
-function detectInitialLang() {
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('fushan_lang') : null;
-  if (saved && DICTS[saved]) return saved;
+function detectSystemLang() {
   const nav = (typeof navigator !== 'undefined' ? (navigator.language || '') : '').toLowerCase();
   if (nav.startsWith('zh')) return 'zh';
   if (nav.startsWith('ja')) return 'ja';
   return 'en';
 }
 
-let currentLang = detectInitialLang();
+let currentLang = detectSystemLang();
 const listeners = new Set();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('languagechange', () => {
+    const next = detectSystemLang();
+    if (next !== currentLang) {
+      currentLang = next;
+      applyStaticI18n();
+      listeners.forEach((fn) => fn(next));
+    }
+  });
+}
 
 export function getLang() {
   return currentLang;

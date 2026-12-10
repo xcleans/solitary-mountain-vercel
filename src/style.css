@@ -113,12 +113,12 @@ body.in-genesis #zoomGuideHalo {
 }
 .genesis-sky-sketch {
   position: fixed;
-  top: calc(56px + env(safe-area-inset-top, 0px));
+  top: calc(52px + env(safe-area-inset-top, 0px));
   left: 0; right: 0;
-  bottom: 270px;
+  bottom: 146px;
   width: 100%;
-  height: calc(100dvh - 326px - env(safe-area-inset-top, 0px));
-  min-height: 160px;
+  height: calc(100dvh - 198px - env(safe-area-inset-top, 0px));
+  min-height: 220px;
   pointer-events: auto;
   touch-action: none;
   cursor: crosshair;
@@ -161,7 +161,6 @@ body.in-genesis #zoomGuideHalo {
   display: flex; align-items: center; gap: 8px;
 }
 .genesis-overlay.recast-mode .genesis-brand,
-.genesis-overlay.recast-mode .genesis-lang-row,
 .genesis-overlay.recast-mode #genesisRestoreToggle,
 .genesis-overlay.recast-mode #skySketchWhisper {
   display: none !important;
@@ -169,7 +168,6 @@ body.in-genesis #zoomGuideHalo {
 .genesis-overlay.recast-mode .genesis-top {
   justify-content: flex-end;
 }
-.genesis-lang-row { display: flex; align-items: center; gap: 4px; margin: 0; }
 .genesis-ghost-btn {
   background: none; border: none; color: var(--muted); font-size: 12px; cursor: pointer;
   padding: 4px 7px; font-family: inherit; transition: color 0.2s ease;
@@ -194,80 +192,13 @@ body.in-genesis #zoomGuideHalo {
   pointer-events: auto;
   position: fixed; left: 0; right: 0; bottom: 0;
   z-index: 3;
-  padding: 36px 18px calc(22px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(to top, rgba(5, 9, 18, 0.92) 0%, rgba(5, 9, 18, 0.62) 64%, rgba(5, 9, 18, 0) 100%);
+  padding: 28px 18px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, rgba(5, 9, 18, 0.88) 0%, rgba(5, 9, 18, 0.45) 62%, rgba(5, 9, 18, 0) 100%);
   display: flex; flex-direction: column; align-items: center;
 }
-.genesis-stage-inner { width: min(460px, 94vw); text-align: center; }
-.genesis-stage h1 {
-  margin: 0 0 6px; font-size: 21px; font-weight: 500; color: var(--gold); letter-spacing: 1.8px;
-  text-shadow: 0 2px 16px rgba(246, 213, 142, 0.25);
-}
-.genesis-desc { margin: 0 0 12px; font-size: 12px; color: var(--muted); line-height: 1.6; }
-.genesis-whisper-input {
-  width: 100%; background: transparent; border: none;
-  border-bottom: 1px solid rgba(246, 213, 142, 0.36);
-  color: var(--text); text-align: center; padding: 8px 6px; font-size: 13.5px;
-  outline: none; font-family: inherit; transition: border-color 0.25s;
-}
-.genesis-whisper-input:focus { border-bottom-color: var(--gold); }
-.genesis-whisper-input::placeholder { color: rgba(238, 243, 251, 0.38); }
-.genesis-tool-tabs {
-  display: flex; justify-content: center; gap: 8px; margin: 12px 0 8px; flex-wrap: wrap;
-}
-.genesis-tool-chip {
-  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.13);
-  color: var(--muted); border-radius: 999px; padding: 5px 12px; font-size: 11.5px;
-  cursor: pointer; transition: all 0.22s; font-family: inherit;
-}
-.genesis-tool-chip:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.28); }
-.genesis-tool-chip.active {
-  color: var(--gold); border-color: rgba(246, 213, 142, 0.56);
-  background: rgba(246, 213, 142, 0.12);
-}
-.genesis-tool-panel {
-  display: none; margin: 4px 0 12px; padding: 10px 12px; border-radius: 14px;
-  background: rgba(9, 16, 30, 0.62); border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(8px);
-}
-.genesis-tool-panel.open { display: block; animation: floatUpIn 0.2s ease; }
-.genesis-pad-wrap {
-  position: relative; border-radius: 10px; overflow: hidden;
-  border: 1px dashed rgba(123, 227, 246, 0.34);
-  background: rgba(6, 11, 22, 0.55);
-}
-#genesisSketch { display: block; width: 100%; height: 96px; touch-action: none; cursor: crosshair; }
-.pad-hint {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-size: 11.5px; color: rgba(238,243,251,0.42); pointer-events: none;
-}
-.pad-clear { position: absolute; right: 6px; top: 6px; opacity: 0.85; }
-.trait-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  text-align: left;
-}
-.trait-grid label {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  align-items: center;
-  gap: 10px;
-  font-size: 11.5px;
-  color: rgba(238, 243, 251, 0.78);
-}
-.trait-grid input[type="range"] { width: 100%; accent-color: var(--gold); }
-.genesis-comp-row { display: flex; gap: 10px; justify-content: center; }
-.genesis-comp-btn {
-  flex: 1; padding: 8px 10px; border-radius: 12px; cursor: pointer;
-  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--muted); font-size: 12px; font-family: inherit; transition: all 0.2s;
-}
-.genesis-comp-btn.active {
-  border-color: rgba(246, 213, 142, 0.6); color: var(--gold);
-  background: rgba(246, 213, 142, 0.12);
-}
-.genesis-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; }
+.genesis-stage-inner { width: min(440px, 94vw); text-align: center; }
+.genesis-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.genesis-sub-actions { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .genesis-cta-primary {
   width: min(260px, 82vw); padding: 11px 22px; border-radius: 999px;
   background: radial-gradient(circle at 50% 0%, rgba(246, 213, 142, 0.28), rgba(246, 213, 142, 0.08));
@@ -439,18 +370,14 @@ body.on-exiled .star-dot {
   opacity: 1;
   pointer-events: auto;
 }
-/* 三颗卫星按钮沿左下象限弧线优雅展开，绝不超出屏幕右/上边界 */
+/* 两颗卫星按钮沿左下象限弧线优雅展开，绝不超出屏幕右/上边界 */
 .orbit-compass.open .orbit-sat[data-slot="0"] {
-  transform: translate(-56px, 4px) scale(1);
+  transform: translate(-48px, 12px) scale(1);
   transition-delay: 0.02s;
 }
 .orbit-compass.open .orbit-sat[data-slot="1"] {
-  transform: translate(-42px, 44px) scale(1);
-  transition-delay: 0.06s;
-}
-.orbit-compass.open .orbit-sat[data-slot="2"] {
-  transform: translate(-2px, 58px) scale(1);
-  transition-delay: 0.1s;
+  transform: translate(-12px, 48px) scale(1);
+  transition-delay: 0.07s;
 }
 
 .context-banners {
@@ -1266,10 +1193,6 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-}
-
-.genesis-lang-row {
-  display: flex; justify-content: center; gap: 6px; margin-bottom: 12px;
 }
 
 /* 手机端 & PC 端深度适配：安全区、输入框可选、长按防系统菜单、单行横滑底栏 */

@@ -33,7 +33,8 @@ async function checkLocalContract() {
     'relicSlipCard',
     'morningMailCard',
     'focusBreathBar',
-    'traitPeak',
+    'genesisSkySketch',
+    'genesisCancelBtn',
     'twinCopyLinkBtn',
     'twinInviteCardBtn'
   ];
@@ -72,7 +73,7 @@ async function checkLiveEndpoints() {
   try {
     const sRes = await fetch(`${SITE_URL}/`);
     const html = await sRes.text();
-    if (sRes.ok && html.includes('id="starlightDock"') && html.includes('id="traitPeak"')) {
+    if (sRes.ok && html.includes('id="starlightDock"') && html.includes('id="genesisSkySketch"')) {
       pass(`Site ${SITE_URL}/ HTTP ${sRes.status} with latest HUD & Phase 2/3 DOM`);
     } else {
       fail(`Site ${SITE_URL}/ HTTP ${sRes.status} missing expected DOM markers`);

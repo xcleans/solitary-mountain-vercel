@@ -30,7 +30,7 @@
   <div id="stage-container"></div>
   <div id="galaxyLabels" class="galaxy-labels"></div>
 
-  <!-- 初始创世生成界面（去弹窗化 · 通透星幕底台，支持星空一笔成山与实时 3D 演化） -->
+  <!-- 初始创世生成界面（极致极简：仅保留星空一笔手势与凝结仪式） -->
   <div id="genesisOverlay" class="genesis-overlay">
     <canvas id="genesisSkySketch" class="genesis-sky-sketch" aria-label="轻划星空一笔成山"></canvas>
     <div id="skySketchWhisper" class="genesis-sky-whisper" data-i18n="skySketchWhisper">✦ 轻划上方星幕，一笔凝结山势</div>
@@ -41,11 +41,6 @@
         <div class="genesis-seed-preview" id="genesisSeedPreview">FS-26·AURORA</div>
       </div>
       <div class="genesis-top-right">
-        <div class="genesis-lang-row">
-          <button class="genesis-ghost-btn genesis-lang-btn" data-lang="zh" type="button">中</button>
-          <button class="genesis-ghost-btn genesis-lang-btn" data-lang="en" type="button">EN</button>
-          <button class="genesis-ghost-btn genesis-lang-btn" data-lang="ja" type="button">日</button>
-        </div>
         <button class="genesis-ghost-btn" id="genesisRestoreToggle" type="button" data-i18n="genesisRestoreShort">🔑 唤醒旧山</button>
         <button class="genesis-ghost-btn" id="genesisCancelBtn" type="button" style="display:none" data-i18n="genesisCancelBtn">✕ 返回旧山</button>
       </div>
@@ -58,43 +53,12 @@
 
     <div class="genesis-stage">
       <div class="genesis-stage-inner">
-        <h1 data-i18n="genesisTitle">凝结属于你的浮山</h1>
-        <p class="genesis-desc" data-i18n="genesisDesc">写下一句此刻的心境，或在下方星幕中轻划一笔山势轮廓，星海将为你凝结独一无二的孤山基因。</p>
-
-        <input id="genesisPromptInput" class="genesis-whisper-input" type="text" maxlength="60" data-i18n-placeholder="genesisPromptPh" placeholder="此刻心境（如：山风慢一点、星夜独行…，可留空）" />
-
-        <div class="genesis-tool-tabs">
-          <button class="genesis-tool-chip" data-gpanel="genesisPanelSketch" type="button" data-i18n="genesisChipSketch">✍ 轻划山势</button>
-          <button class="genesis-tool-chip" data-gpanel="genesisPanelTraits" type="button" data-i18n="genesisChipTraits">⛰ 气质微雕</button>
-          <button class="genesis-tool-chip" data-gpanel="genesisPanelComp" type="button" data-i18n="genesisChipCompanion">🐾 初始伴侣</button>
-        </div>
-
-        <div class="genesis-tool-panel" id="genesisPanelSketch">
-          <div class="genesis-pad-wrap">
-            <canvas id="genesisSketch" width="420" height="96"></canvas>
-            <div class="pad-hint" id="sketchHint" data-i18n="sketchHint">在此轻划一笔山脉轮廓（可选）</div>
-            <button class="btn small glass pad-clear" id="clearSketchBtn" type="button" data-i18n="clearSketch">清空笔迹</button>
-          </div>
-        </div>
-
-        <div class="genesis-tool-panel" id="genesisPanelTraits">
-          <div class="trait-grid">
-            <label><span data-i18n="traitPeak">山势（平缓 ↔ 孤峭）</span><input id="traitPeak" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
-            <label><span data-i18n="traitForest">松林（疏松 ↔ 繁林）</span><input id="traitForest" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
-            <label><span data-i18n="traitIslets">伴屿（独峰 ↔ 群屿）</span><input id="traitIslets" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
-          </div>
-        </div>
-
-        <div class="genesis-tool-panel" id="genesisPanelComp">
-          <div class="genesis-comp-row">
-            <button class="genesis-comp-btn active" data-gcomp="traveler" type="button" data-i18n="companion_traveler">🧥 斗篷小旅人</button>
-            <button class="genesis-comp-btn" data-gcomp="cat" type="button" data-i18n="companion_cat">🐱 浮山云猫</button>
-          </div>
-        </div>
-
         <div class="genesis-actions">
           <button class="genesis-cta-primary" id="genesisCreateBtn" type="button" data-i18n="genesisCreate">✨ 凝结我的浮山</button>
-          <button class="genesis-ghost-btn" id="genesisRandomBtn" type="button" data-i18n="genesisRandom">顺应星海随机生成</button>
+          <div class="genesis-sub-actions">
+            <button class="genesis-ghost-btn" id="genesisRandomBtn" type="button" data-i18n="genesisRandom">顺应星海随机生成</button>
+            <button class="genesis-ghost-btn" id="clearSketchBtn" type="button" style="display:none" data-i18n="clearSketch">清空笔迹</button>
+          </div>
         </div>
       </div>
     </div>
@@ -118,9 +82,8 @@
         <span class="orbit-ring"></span>
         <span class="orbit-glyph">✦</span>
       </button>
-      <button class="orbit-sat" id="langBtn" data-slot="0" data-i18n-title="langTitle" title="切换界面与山灵语言">中</button>
-      <button class="orbit-sat" id="muteBtn" data-slot="1" data-i18n-title="muteTitle" title="开关山风环境声与音效" aria-label="声音"></button>
-      <button class="orbit-sat" id="settingsBtn" data-slot="2" data-i18n-title="settingsTitle" title="天象、图鉴与灵魂星匙" aria-label="星幕抽屉">
+      <button class="orbit-sat" id="muteBtn" data-slot="0" data-i18n-title="muteTitle" title="开关山风环境声与音效" aria-label="声音"></button>
+      <button class="orbit-sat" id="settingsBtn" data-slot="1" data-i18n-title="settingsTitle" title="天象、图鉴与灵魂星匙" aria-label="星幕抽屉">
         <svg class="sat-svg" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="3.2" />
           <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />

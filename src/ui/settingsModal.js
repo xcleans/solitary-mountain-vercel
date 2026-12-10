@@ -4,7 +4,7 @@ import { getRealCelestialInfo } from '../engine/celestial.js';
 import { COMPANION_LIST } from '../engine/microWorld.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
-import { getLang, setLang, SUPPORTED_LANGS, t } from '../i18n/index.js';
+import { t } from '../i18n/index.js';
 import { activateCollectorCode, isCollectorUnlocked, setCollectorUnlocked } from './collector.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
 
@@ -366,11 +366,10 @@ export function createSettingsUI(deps) {
       return;
     }
 
-    // activeTab === 'key' (灵魂星匙 + 典藏通行证 + 语言 + 矩阵 + 测试入口)
+    // activeTab === 'key' (灵魂星匙 + 典藏通行证 + 矩阵 + 测试入口)
     const recoveryKey = getOrCreateRecoveryKey();
     const homeSeed = getHomeSeed();
     const planetId = getPlanetId();
-    const curLang = getLang();
     const customUrl = localStorage.getItem('fushan_custom_api_url') || '';
     const forceMock = localStorage.getItem('fushan_force_mock') === '1';
     const testUnlocked = isTestEntryUnlocked();
@@ -421,15 +420,6 @@ export function createSettingsUI(deps) {
           <a class="btn small glass" href="https://flowupx.io/" target="_blank" rel="noopener">${t('matrixPortal')}</a>
           <a class="btn small glass" href="https://leaves.flowupx.io/" target="_blank" rel="noopener">${t('matrixLeaves')}</a>
           <a class="btn small glass" href="https://bird.flowupx.io/" target="_blank" rel="noopener">${t('matrixBird')}</a>
-        </div>
-      </div>
-
-      <div class="section-title">${t('secLang')}</div>
-      <div class="card-box">
-        <div class="pill-row">
-          ${SUPPORTED_LANGS.map((l) =>
-            `<button class="btn small glass lang-opt-btn ${curLang === l.code ? 'active' : ''}" data-lang="${l.code}">${l.full}</button>`
-          ).join('')}
         </div>
       </div>
 
@@ -495,13 +485,6 @@ export function createSettingsUI(deps) {
         renderDrawerBody();
       };
     }
-    drawerBodyEl.querySelectorAll('.lang-opt-btn').forEach((btn) => {
-      btn.onclick = () => {
-        setLang(btn.dataset.lang);
-        showToast(t('toastLangSwitched'));
-        renderDrawerBody();
-      };
-    });
     if (testUnlocked) {
       document.getElementById('lockTestBtn').onclick = () => {
         setTestEntryUnlocked(false);

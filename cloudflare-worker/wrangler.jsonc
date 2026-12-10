@@ -40,5 +40,18 @@
   ],
   "ai": {
     "binding": "AI"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fushan-db",
+      "database_id": "1e15f230-2578-44f1-9d3f-4f9e5bd18ecf"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE",
+      "id": "30e7f311620442879565e456e15f7d41"
+    }
+  ]
 }

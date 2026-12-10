@@ -620,6 +620,14 @@ refreshLangButtons();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
+  if (!sessionStorage.getItem('fushan_hit_sent') && location.hostname === 'mountain.flowupx.io') {
+    sessionStorage.setItem('fushan_hit_sent', '1');
+    fetch('https://api.flowupx.io/api/analytics/hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ site: 'mountain', event: 'visit' })
+    }).catch(() => {});
+  }
   if (isOnboarded && !localStorage.getItem('fushan_zoom_hint_seen')) {
     setTimeout(() => {
       if (!isAnyOverlayOpen()) {

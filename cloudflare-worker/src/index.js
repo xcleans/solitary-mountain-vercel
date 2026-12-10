@@ -1,15 +1,17 @@
-import healthHandler from '../../api/health.js';
-import galaxyOverviewHandler from '../../api/galaxy/overview.js';
-import planetBindHandler from '../../api/planet/bind.js';
-import planetSyncHandler from '../../api/planet/sync.js';
-import wildernessScanHandler from '../../api/wilderness/scan.js';
-import wildernessClaimHandler from '../../api/wilderness/claim.js';
-import lanternExchangeHandler from '../../api/lanterns/exchange.js';
 import dandelionOracleHandler from '../../api/dandelion/oracle.js';
-import twinPulseHandler from '../../api/twin/pulse.js';
-import visitorsHandler from '../../api/visitors/[seed].js';
-import liveFeedHandler from '../../api/live/feed.js';
-import { runExileSweep } from '../../api/_lib/vault.js';
+import {
+  handleD1Analytics,
+  handleD1GalaxyOverview,
+  handleD1Health,
+  handleD1LanternExchange,
+  handleD1LiveFeed,
+  handleD1PlanetBind,
+  handleD1PlanetSync,
+  handleD1TwinPulse,
+  handleD1Visitors,
+  handleD1WildernessClaim,
+  runD1ExileSweep
+} from './d1Store.js';
 
 export { LiveHub } from './liveHub.js';
 
@@ -17,8 +19,6 @@ const ENV_KEYS = [
   'CF_WORKER_ENV',
   'CORS_ORIGIN',
   'EXILE_DAYS',
-  'UPSTASH_REDIS_REST_URL',
-  'UPSTASH_REDIS_REST_TOKEN',
   'FUSHAN_MASTER_KEY',
   'FUSHAN_SESSION_SECRET',
   'FUSHAN_AI_PROVIDER',
@@ -37,6 +37,26 @@ function syncProcessEnv(env) {
   for (const k of ENV_KEYS) {
     if (typeof env?.[k] === 'string') process.env[k] = env[k];
   }
+}
+
+function corsHeaders(env) {
+  return {
+    'Access-Control-Allow-Origin': env?.CORS_ORIGIN || '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'X-Edge-Runtime': 'cloudflare-workers-d1'
+  };
+}
+
+function jsonResponse(env, status, body, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders(env),
+      ...extraHeaders
+    }
+  });
 }
 
 function broadcastEvent(env, ctx, event) {
@@ -73,52 +93,14 @@ async function askWorkersAI(ai, { question, silent, season, weather, lang }) {
   }
 }
 
-async function runHandler(handler, request, url, extraQuery = {}) {
-  const headers = {};
-  request.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
-  if (!headers['x-forwarded-for'] && headers['cf-connecting-ip']) {
-    headers['x-forwarded-for'] = headers['cf-connecting-ip'];
+async function readJsonBody(request) {
+  if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'PATCH') return {};
+  try {
+    const txt = await request.text();
+    return txt ? JSON.parse(txt) : {};
+  } catch {
+    return {};
   }
-
-  const query = { ...extraQuery };
-  for (const [k, v] of url.searchParams.entries()) query[k] = v;
-
-  let body = {};
-  if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
-    try {
-      const txt = await request.text();
-      body = txt ? JSON.parse(txt) : {};
-    } catch {
-      body = {};
-    }
-  }
-
-  const req = { method: request.method, headers, query, body, url: url.pathname + url.search };
-
-  let statusCode = 200;
-  const outHeaders = new Headers();
-  let responseBody = null;
-  let ended = false;
-
-  const res = {
-    get writableEnded() { return ended; },
-    setHeader(k, v) { outHeaders.set(k, String(v)); },
-    status(code) { statusCode = code; return this; },
-    json(data) {
-      outHeaders.set('Content-Type', 'application/json; charset=utf-8');
-      responseBody = JSON.stringify(data);
-      ended = true;
-      return this;
-    },
-    end(txt = '') {
-      responseBody = txt || null;
-      ended = true;
-      return this;
-    }
-  };
-
-  await handler(req, res);
-  return { statusCode, headers: outHeaders, bodyText: responseBody, reqBody: body };
 }
 
 export default {
@@ -127,112 +109,115 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(env) });
+    }
+
     // 1) WebSocket 实时星海（Durable Objects Hibernation）
     if (path === '/ws/live') {
       const stub = env.LIVE_HUB.get(env.LIVE_HUB.idFromName('global'));
       return stub.fetch(request);
     }
 
-    // 2) 路由分发至共享的 api/* 处理器
-    let handler = null;
-    let extraQuery = {};
-    let edgeCache = '';
-
-    if (path === '/api/health' || path === '/') {
-      handler = healthHandler;
-      edgeCache = 'public, max-age=10, s-maxage=15';
-    } else if (path === '/api/galaxy/overview') {
-      handler = galaxyOverviewHandler;
-      edgeCache = 'public, max-age=15, s-maxage=20, stale-while-revalidate=30';
-    } else if (path === '/api/planet/bind') {
-      handler = planetBindHandler;
-    } else if (path === '/api/planet/sync') {
-      handler = planetSyncHandler;
-    } else if (path === '/api/wilderness/scan') {
-      handler = wildernessScanHandler;
-    } else if (path === '/api/wilderness/claim') {
-      handler = wildernessClaimHandler;
-    } else if (path === '/api/lanterns/exchange') {
-      handler = lanternExchangeHandler;
-    } else if (path === '/api/dandelion/oracle') {
-      handler = dandelionOracleHandler;
-    } else if (path === '/api/twin/pulse') {
-      handler = twinPulseHandler;
-    } else if (path === '/api/live/feed') {
-      handler = liveFeedHandler;
-    } else if (path.startsWith('/api/visitors/')) {
-      handler = visitorsHandler;
-      extraQuery = { seed: decodeURIComponent(path.slice('/api/visitors/'.length)) };
-    }
-
-    if (!handler) {
-      return new Response(JSON.stringify({ ok: false, error: 'Not Found' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' }
-      });
-    }
-
-    const result = await runHandler(handler, request, url, extraQuery);
-
-    // 3) 答案蒲公英：若外部 AI 未配置或降级，自动由 Cloudflare Workers AI 免费边缘生成诗意回响
-    if (path === '/api/dandelion/oracle' && request.method === 'POST' && result.statusCode === 200 && result.bodyText) {
-      try {
-        const parsed = JSON.parse(result.bodyText);
-        if (parsed.source === 'fallback' && env.AI) {
-          const cfAnswer = await askWorkersAI(env.AI, result.reqBody || {});
-          if (cfAnswer) {
-            parsed.answer = cfAnswer;
-            parsed.source = 'cf-workers-ai';
-            result.bodyText = JSON.stringify(parsed);
-          }
+    // 2) 答案蒲公英：优先 OpenAI 兼容接口 → Gemini → Cloudflare Workers AI 免费边缘兜底
+    if (path === '/api/dandelion/oracle') {
+      if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+      const body = await readJsonBody(request);
+      const headers = {};
+      request.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
+      if (!headers['x-forwarded-for'] && headers['cf-connecting-ip']) headers['x-forwarded-for'] = headers['cf-connecting-ip'];
+      let status = 200;
+      let data = null;
+      await dandelionOracleHandler(
+        { method: 'POST', headers, query: {}, body },
+        { setHeader() {}, status(c) { status = c; return this; }, json(d) { data = d; return this; }, end() { return this; } }
+      );
+      if (status === 200 && data?.source === 'fallback' && env.AI) {
+        const cfAnswer = await askWorkersAI(env.AI, body);
+        if (cfAnswer) {
+          data.answer = cfAnswer;
+          data.source = 'cf-workers-ai';
         }
-      } catch {}
-    }
-
-    // 4) 成功写入事件后实时广播至 WebSocket 星海（替代 4s / 12s 轮询）
-    if (request.method === 'POST' && result.statusCode === 200) {
-      if (path === '/api/lanterns/exchange' && result.reqBody?.action !== 'echo') {
-        broadcastEvent(env, ctx, {
-          type: 'lantern',
-          fromPlanetId: result.reqBody?.fromPlanetId || '',
-          clientId: result.reqBody?.clientId || ''
-        });
-      } else if (path === '/api/twin/pulse') {
-        broadcastEvent(env, ctx, {
-          type: 'meteor',
-          fromPlanetId: result.reqBody?.planetId || '',
-          clientId: result.reqBody?.clientId || ''
-        });
-        broadcastEvent(env, ctx, {
-          type: 'twin',
-          twinSeed: result.reqBody?.twinSeed || '',
-          fromPlanetId: result.reqBody?.planetId || '',
-          pulseType: result.reqBody?.type === 'guqin' ? 'guqin' : 'meteor',
-          clientId: result.reqBody?.clientId || ''
-        });
-      } else if (path.startsWith('/api/visitors/')) {
-        broadcastEvent(env, ctx, {
-          type: 'visit',
-          seed: extraQuery.seed || '',
-          fromPlanetId: result.reqBody?.fromPlanetId || '',
-          clientId: result.reqBody?.clientId || ''
-        });
       }
+      return jsonResponse(env, status, data || { ok: false, error: 'Oracle error' });
     }
 
-    if (edgeCache && request.method === 'GET' && result.statusCode === 200) {
-      result.headers.set('Cache-Control', edgeCache);
-    }
-    result.headers.set('X-Edge-Runtime', 'cloudflare-workers');
+    // 3) 全部持久化与实时接口由 Cloudflare D1 + KV 承接（零 Upstash Redis 消耗）
+    try {
+      if (path === '/api/health' || path === '/') {
+        const r = await handleD1Health(env);
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'public, max-age=10, s-maxage=15' });
+      }
+      if (path === '/api/galaxy/overview' || path === '/api/wilderness/scan') {
+        const r = await handleD1GalaxyOverview(env, url);
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'public, max-age=15, s-maxage=20, stale-while-revalidate=30' });
+      }
+      if (path === '/api/planet/bind') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1PlanetBind(env, await readJsonBody(request));
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/planet/sync') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1PlanetSync(env, request.headers.get('authorization'), await readJsonBody(request));
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/wilderness/claim') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1WildernessClaim(env, await readJsonBody(request));
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/lanterns/exchange') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const body = await readJsonBody(request);
+        const r = await handleD1LanternExchange(env, body);
+        if (r.status === 200 && body?.action !== 'echo') {
+          broadcastEvent(env, ctx, { type: 'lantern', fromPlanetId: body?.fromPlanetId || '', clientId: body?.clientId || '' });
+        }
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/twin/pulse') {
+        const body = await readJsonBody(request);
+        const r = await handleD1TwinPulse(env, request.method, url, body);
+        if (request.method === 'POST' && r.status === 200) {
+          broadcastEvent(env, ctx, { type: 'meteor', fromPlanetId: body?.planetId || '', clientId: body?.clientId || '' });
+          broadcastEvent(env, ctx, {
+            type: 'twin',
+            twinSeed: body?.twinSeed || '',
+            fromPlanetId: body?.planetId || '',
+            pulseType: body?.type === 'guqin' ? 'guqin' : 'meteor',
+            clientId: body?.clientId || ''
+          });
+        }
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path.startsWith('/api/visitors/')) {
+        const seed = decodeURIComponent(path.slice('/api/visitors/'.length));
+        const body = await readJsonBody(request);
+        const r = await handleD1Visitors(env, request.method, seed, body);
+        if (request.method === 'POST' && r.status === 200) {
+          broadcastEvent(env, ctx, { type: 'visit', seed, fromPlanetId: body?.fromPlanetId || '', clientId: body?.clientId || '' });
+        }
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/live/feed') {
+        const r = await handleD1LiveFeed(env, url);
+        return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/analytics/hit' || path === '/api/analytics/summary') {
+        const body = await readJsonBody(request);
+        const r = await handleD1Analytics(env, request.method, body);
+        return jsonResponse(env, r.status, r.body);
+      }
 
-    return new Response(result.bodyText, {
-      status: result.statusCode,
-      headers: result.headers
-    });
+      return jsonResponse(env, 404, { ok: false, error: 'Not Found' });
+    } catch (err) {
+      return jsonResponse(env, 503, { ok: false, error: err?.message || 'Store unavailable' });
+    }
   },
 
   async scheduled(_event, env) {
     syncProcessEnv(env);
-    await runExileSweep();
+    await runD1ExileSweep(env);
   }
 };

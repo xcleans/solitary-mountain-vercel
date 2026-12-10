@@ -5,12 +5,6 @@
   "rewrites": [
     { "source": "/((?!api/|assets/|robots\\.txt$|sitemap\\.xml$|favicon\\.svg$|manifest\\.webmanifest$|sw\\.js$).*)", "destination": "/index.html" }
   ],
-  "crons": [
-    {
-      "path": "/api/cron/exile-sweep",
-      "schedule": "0 3 * * *"
-    }
-  ],
   "headers": [
     {
       "source": "/assets/(.*)",

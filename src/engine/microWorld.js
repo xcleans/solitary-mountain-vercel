@@ -17,7 +17,9 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
   const interactTargets = [];
   const rand = mulberry32(202612);
 
+  let customSurfaceSampler = null;
   function slopeY(r, angle) {
+    if (customSurfaceSampler) return customSurfaceSampler(r, angle);
     const base = 1.48 - r * 0.62 + Math.sin(angle * 3 + 0.5) * 0.08;
     return Math.max(0.28, base);
   }
@@ -231,7 +233,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     const blade = new THREE.Mesh(new THREE.ConeGeometry(0.014, h, 4), grassMat);
     blade.position.set(Math.cos(a) * r, slopeY(r, a) + h * 0.4, Math.sin(a) * r);
     group.add(blade);
-    grassMeshes.push({ mesh: blade, phase: rand() * Math.PI * 2 });
+    grassMeshes.push({ mesh: blade, r, a, h, phase: rand() * Math.PI * 2 });
   }
 
   // 4) 雨后夜光小蘑菇（6 朵）
@@ -254,7 +256,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     mg.add(stem, cap, glow);
     mg.position.set(Math.cos(a) * r, slopeY(r, a), Math.sin(a) * r);
     group.add(mg);
-    mushrooms.push({ group: mg, glow, baseScale: 0.75 + (i % 3) * 0.22 });
+    mushrooms.push({ group: mg, glow, r, a, baseScale: 0.75 + (i % 3) * 0.22 });
   }
   let mushroomGrowth = 0.35;
 
@@ -277,7 +279,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     const baseY = slopeY(r, a) + 0.12;
     dg.position.set(Math.cos(a) * r, baseY, Math.sin(a) * r);
     group.add(dg);
-    dewdrops.push({ group: dg, baseY, phase: i * 1.3 });
+    dewdrops.push({ group: dg, r, a, baseY, phase: i * 1.3 });
   }
 
   // 6) 星尘蝶（3 只晴昼振翅飞舞）
@@ -400,10 +402,25 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     }
   }
 
+  function setSurfaceSampler(fn) {
+    customSurfaceSampler = typeof fn === 'function' ? fn : null;
+    for (const g of grassMeshes) {
+      g.mesh.position.y = slopeY(g.r, g.a) + g.h * 0.4;
+    }
+    for (const m of mushrooms) {
+      m.group.position.y = slopeY(m.r, m.a);
+    }
+    for (const d of dewdrops) {
+      d.baseY = slopeY(d.r, d.a) + 0.12;
+      d.group.position.y = d.baseY;
+    }
+  }
+
   return {
     group,
     interactTargets,
     setCompanion,
+    setSurfaceSampler,
     getCompanion: () => activeCompanion,
     triggerCompanionGreet,
     scatterAntsAt,

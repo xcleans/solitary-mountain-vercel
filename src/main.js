@@ -98,6 +98,7 @@ const state = {
   soundscapePreset: audio.preset || 'wind',
   companionId: localStorage.getItem('fushan_companion') || 'traveler',
   focusActive: false,
+  artStyle: localStorage.getItem('fushan_art_style') || 'ethereal',
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,
@@ -188,7 +189,8 @@ function getMomentSnapshot() {
     day: Number(state.day.toFixed(1)),
     seasonId: s.id,
     weather: state.weatherOverride,
-    daytime: state.timeOfDayOverride
+    daytime: state.timeOfDayOverride,
+    artStyle: state.artStyle || 'ethereal'
   };
 }
 

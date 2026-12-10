@@ -1611,3 +1611,30 @@ body.focus-mode .hud-top:hover {
   border-color: rgba(246, 213, 142, 0.45);
   color: var(--gold);
 }
+
+/* 浅色宣纸水墨 / 晴空日漫模式下的无框 HUD 高可读性适配 */
+body[data-art-style="inkWash"] .star-plaque {
+  border-left-color: #1c4552;
+  color: #162228;
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.68);
+}
+body[data-art-style="inkWash"] .star-plaque .sub,
+body[data-art-style="inkWash"] .portal-link,
+body[data-art-style="inkWash"] .beacon-text {
+  color: #263840;
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.72);
+}
+body[data-art-style="inkWash"] #planetIdText {
+  color: #183d4a !important;
+}
+body[data-art-style="inkWash"] .beacon-orb {
+  background: rgba(20, 34, 42, 0.74);
+  border-color: rgba(20, 34, 42, 0.35);
+}
+body[data-art-style="animeScenic"] .star-plaque,
+body[data-art-style="animeScenic"] .beacon-text {
+  text-shadow: 0 2px 10px rgba(8, 32, 68, 0.85);
+}
+body[data-art-style="animeScenic"] .beacon-orb {
+  background: rgba(10, 28, 56, 0.62);
+}

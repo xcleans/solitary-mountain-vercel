@@ -1,9 +1,21 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { sampleBreath } from './breath.js';
 import { getRealCelestialInfo } from './celestial.js';
 import { buildCosmicWeb, buildDynamicNebulae, buildSuperClusters } from './cosmicLayers.js';
 import { disposeObject } from './dispose.js';
 import { createMicroWorld } from './microWorld.js';
+import {
+  ART_STYLE_PRESETS,
+  buildErodedIsletGeometry,
+  createEtherealMountainMaterial,
+  createMountainEcosystem,
+  createSharedEcologyUniforms,
+  createStyleSkyDome
+} from './mountainEcology.js';
 import {
   applyMountainSeasonColors,
   buildFloatingMountainGeometry,
@@ -25,7 +37,7 @@ export class ThreeWebGLRenderer {
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x0b1829, 0.01);
-    this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 24000);
+    this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 32000);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     const isMobileViewport = Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 640;
     this._maxDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.75 : 2);
@@ -50,6 +62,25 @@ export class ThreeWebGLRenderer {
     this.cloudTex = createNebulaCloudTexture();
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
+
+    this.shaderUniforms = createSharedEcologyUniforms();
+    this.mountainMaterial = createEtherealMountainMaterial(this.shaderUniforms);
+    this.styleSkyDome = createStyleSkyDome(this.shaderUniforms);
+    this.scene.add(this.styleSkyDome);
+
+    this.composer = new EffectComposer(
+      this.renderer,
+      new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
+        type: THREE.HalfFloatType,
+        samples: this.renderer.capabilities.isWebGL2 ? 4 : 0
+      })
+    );
+    this.composer.setPixelRatio(this._currentDpr);
+    this.composer.setSize(innerWidth, innerHeight);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.45, 0.78);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
 
     // 灯光系统
     this.hemiLight = new THREE.HemisphereLight(0xaad8ff, 0x1b263b, 1.05);
@@ -130,6 +161,10 @@ export class ThreeWebGLRenderer {
       particleTex: this.particleTex,
       initialCompanion: this.state.companionId || 'traveler'
     });
+    if (this._activeField) {
+      const f = this._activeField;
+      this.microWorld.setSurfaceSampler((r, a) => f.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
+    }
     this._buildCelestialBody();
     this._buildPeriodicComet();
     this._buildFoldSeamRing();
@@ -577,142 +612,47 @@ export class ThreeWebGLRenderer {
 
   _buildMountain(seed) {
     if (this.mountainMesh) {
-      disposeObject(this.mountainMesh);
+      this.mountainMesh.geometry?.dispose();
       this.rootGroup.remove(this.mountainMesh);
+      this.mountainMesh = null;
     }
-    if (this.floraGroup) {
-      disposeObject(this.floraGroup);
-      this.rootGroup.remove(this.floraGroup);
+    if (this.ecologySystem) {
+      this.ecologySystem.dispose();
+      this.rootGroup.remove(this.ecologySystem.group);
+      this.ecologySystem = null;
+      this.floraGroup = null;
     }
 
     const traits = this._getActiveTraits();
-    const { geo, surfaceSpots, peakY } = buildFloatingMountainGeometry(seed, 'high', traits);
+    const { geo, peakY, peakPos, field } = buildFloatingMountainGeometry(seed, 'high', traits);
+    this._activeField = field;
     this.peakY = peakY;
+    this.peakPos = peakPos || { x: 0, y: peakY, z: 0 };
     if (this.dandelionBloom) {
-      this.dandelionBloom.position.set(0, this.peakY - 0.04, 0);
+      this.dandelionBloom.position.set(this.peakPos.x, this.peakPos.y - 0.04, this.peakPos.z);
+    }
+    if (this.microWorld && field) {
+      this.microWorld.setSurfaceSampler((r, a) => field.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
     }
 
-    this.shaderUniforms = {
-      uTopColorA: { value: new THREE.Color(0x7bc994) },
-      uMidColorA: { value: new THREE.Color(0x52807a) },
-      uRockColorA: { value: new THREE.Color(0x3b4d63) },
-      uTopColorB: { value: new THREE.Color(0xe2eefc) },
-      uMidColorB: { value: new THREE.Color(0x8ca6c4) },
-      uRockColorB: { value: new THREE.Color(0x3e4f68) },
-      uFoldActive: { value: 0.0 },
-      uTime: { value: 0.0 },
-      uBreath: { value: 0.0 }
-    };
-
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.78,
-      metalness: 0.08,
-      flatShading: true
-    });
-
-    mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.shaderUniforms);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vLocalPos;`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLocalPos = position;`);
-
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          varying vec3 vLocalPos;
-          uniform vec3 uTopColorA;
-          uniform vec3 uMidColorA;
-          uniform vec3 uRockColorA;
-          uniform vec3 uTopColorB;
-          uniform vec3 uMidColorB;
-          uniform vec3 uRockColorB;
-          uniform float uFoldActive;
-          uniform float uTime;
-          uniform float uBreath;`
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          float h = vLocalPos.y;
-          vec3 colA = mix(uRockColorA, uMidColorA, smoothstep(-0.6, 0.25, h));
-          colA = mix(colA, uTopColorA, smoothstep(0.2, 1.15, h));
-
-          vec3 colB = mix(uRockColorB, uMidColorB, smoothstep(-0.6, 0.25, h));
-          colB = mix(colB, uTopColorB, smoothstep(0.2, 1.15, h));
-
-          float seamCoord = vLocalPos.x + sin(vLocalPos.y * 2.2 + uTime * 1.4) * 0.06;
-          float foldMask = smoothstep(-0.04, 0.04, seamCoord) * uFoldActive;
-          vec3 baseCol = mix(colA, colB, foldMask);
-
-          float ao = smoothstep(-2.7, 0.4, h) * 0.45 + 0.55;
-          baseCol *= ao * (0.97 + uBreath * 0.08);
-
-          float seamGlow = exp(-abs(seamCoord) * 26.0) * uFoldActive;
-          baseCol += vec3(1.0, 0.84, 0.48) * seamGlow * 1.35;
-
-          diffuseColor.rgb = baseCol;`
-        );
-    };
-
-    this.mountainMesh = new THREE.Mesh(geo, mat);
+    this.mountainMesh = new THREE.Mesh(geo, this.mountainMaterial);
     this.rootGroup.add(this.mountainMesh);
 
-    const wireMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.055
+    this.ecologySystem = createMountainEcosystem({
+      seed,
+      field,
+      traits,
+      sharedUniforms: this.shaderUniforms
     });
-    this.mountainWire = new THREE.Mesh(geo, wireMat);
-    this.mountainMesh.add(this.mountainWire);
-
-    this.floraGroup = new THREE.Group();
-    this.treeCanopies = [];
-    const rand = mulberry32(seed + 313);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4638, roughness: 0.9, flatShading: true });
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9aa8b8, roughness: 0.75, flatShading: true });
-
-    const forestVal = traits && Number.isFinite(Number(traits.forest)) ? Math.max(0, Math.min(1, Number(traits.forest))) : 0.5;
-    const desiredTrees = Math.round(9 + forestVal * 18);
-    const treeCount = Math.min(desiredTrees, surfaceSpots.length);
-    for (let i = 0; i < treeCount; i++) {
-      const spot = surfaceSpots[Math.floor(rand() * surfaceSpots.length)];
-      if (!spot) continue;
-      if (i < 2) {
-        const monolith = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24 + rand() * 0.14, 0.04), stoneMat);
-        monolith.position.set(spot.x, spot.y + 0.08, spot.z);
-        monolith.rotation.set((rand() - 0.5) * 0.2, rand() * Math.PI, (rand() - 0.5) * 0.2);
-        this.floraGroup.add(monolith);
-      } else {
-        const tree = new THREE.Group();
-        const scale = 0.65 + rand() * 0.75;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.026, 0.12, 5), trunkMat);
-        trunk.position.y = 0.05;
-        const canopyMat = new THREE.MeshStandardMaterial({ color: 0x4ca87a, roughness: 0.85, flatShading: true });
-        const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.24, 6), canopyMat);
-        cone1.position.y = 0.19;
-        const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.18, 6), canopyMat);
-        cone2.position.y = 0.30;
-        const treeIdx = this.treeCanopies.length;
-        trunk.userData = { touchType: 'pine', treeIdx };
-        cone1.userData = { touchType: 'pine', treeIdx };
-        cone2.userData = { touchType: 'pine', treeIdx };
-        tree.add(trunk, cone1, cone2);
-        tree.position.set(spot.x, spot.y - 0.02, spot.z);
-        tree.scale.setScalar(scale);
-        this.floraGroup.add(tree);
-        this.treeCanopies.push({ tree, mat: canopyMat, baseScale: scale, growDay: 1 + (i % 10) * 0.8, shake: 0 });
-      }
-    }
-    this.rootGroup.add(this.floraGroup);
+    this.floraGroup = this.ecologySystem.hitGroup;
+    this.rootGroup.add(this.ecologySystem.group);
   }
 
   // 山顶凝结的 3D 微光蒲公英（用于无弹窗问风与蓄力微颤）
   _buildDandelionBloom() {
     this.dandelionBloom = new THREE.Group();
-    this.dandelionBloom.position.set(0, this.peakY - 0.04, 0);
+    const p = this.peakPos || { x: 0, y: this.peakY, z: 0 };
+    this.dandelionBloom.position.set(p.x, p.y - 0.04, p.z);
 
     const stem = new THREE.Mesh(
       new THREE.CylinderGeometry(0.008, 0.012, 0.48, 6),
@@ -1073,7 +1013,9 @@ export class ThreeWebGLRenderer {
 
   _buildCompanionIslets(seed) {
     if (this.isletGroup) {
-      disposeObject(this.isletGroup);
+      this.isletGroup.traverse((c) => {
+        if (c.geometry) c.geometry.dispose();
+      });
       this.rootGroup.remove(this.isletGroup);
     }
     this.isletGroup = new THREE.Group();
@@ -1081,27 +1023,15 @@ export class ThreeWebGLRenderer {
     const rand = mulberry32(seed + 77);
     const traits = this._getActiveTraits();
     const isletVal = traits && Number.isFinite(Number(traits.islets)) ? Math.max(0, Math.min(1, Number(traits.islets))) : 0.5;
-    const isletCount = Math.max(2, Math.min(8, Math.round(2 + isletVal * 5)));
+    const isletCount = Math.max(2, Math.min(7, Math.round(2 + isletVal * 4)));
 
     for (let i = 0; i < isletCount; i++) {
-      const radius = 0.22 + rand() * 0.18;
-      const geo = new THREE.OctahedronGeometry(radius, 1);
-      const pos = geo.attributes.position;
-      for (let v = 0; v < pos.count; v++) {
-        const y = pos.getY(v);
-        pos.setY(v, y < 0 ? y * 1.7 : y * 0.75);
-      }
-      geo.computeVertexNormals();
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x5c728a,
-        roughness: 0.82,
-        metalness: 0.1,
-        flatShading: true
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      const orbitR = 2.4 + (i % 5) * 0.45 + Math.floor(i / 5) * 0.35;
+      const radius = 0.15 + rand() * 0.11;
+      const geo = buildErodedIsletGeometry((seed + i * 41 + 9) >>> 0, radius);
+      const mesh = new THREE.Mesh(geo, this.mountainMaterial);
+      const orbitR = 2.68 + (i % 4) * 0.46 + Math.floor(i / 4) * 0.34;
       const angle = (i / isletCount) * Math.PI * 2 + rand();
-      const baseY = -0.35 + (rand() - 0.5) * 1.25;
+      const baseY = -0.35 + (rand() - 0.5) * 1.1;
       mesh.position.set(Math.cos(angle) * orbitR, baseY, Math.sin(angle) * orbitR);
       mesh.userData = { touchType: 'islet', isletIdx: i };
       this.isletGroup.add(mesh);
@@ -1111,7 +1041,7 @@ export class ThreeWebGLRenderer {
         angle,
         baseY,
         lag: 0.3 + (i % 5) * 0.14,
-        speed: (0.12 + rand() * 0.1) * (i % 2 ? 1 : -1),
+        speed: (0.08 + rand() * 0.08) * (i % 2 ? 1 : -1),
         spinBoost: 0
       });
     }
@@ -1585,11 +1515,11 @@ export class ThreeWebGLRenderer {
           return true;
         }
         if (ud?.touchType === 'pine') {
-          const tc = this.treeCanopies[ud.treeIdx];
-          if (tc) {
-            tc.shake = 1.0;
+          const slot = this.ecologySystem?.treeSlots?.[ud.treeIdx];
+          if (slot) {
+            slot.shake = 1.0;
             const sProf = getSeasonProfile(this.state.day);
-            this._spawnTouchLeaves(tc.tree.position, sProf.particleHex || 0xfbcfe8);
+            this._spawnTouchLeaves(new THREE.Vector3(slot.x, slot.y + 0.3, slot.z), sProf.particleHex || 0xfbcfe8);
             this.callbacks.onMountainTouch?.('pine');
             return true;
           }
@@ -1751,6 +1681,7 @@ export class ThreeWebGLRenderer {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
+    this.composer?.setSize(innerWidth, innerHeight);
   }
 
   captureCanvas() {
@@ -1767,6 +1698,7 @@ export class ThreeWebGLRenderer {
       if (this._lowFpsFrames >= 90 && this._currentDpr > 0.85) {
         this._currentDpr = Math.max(0.85, Number((this._currentDpr - 0.25).toFixed(2)));
         this.renderer.setPixelRatio(this._currentDpr);
+        this.composer?.setPixelRatio(this._currentDpr);
         this._lowFpsFrames = 0;
       }
     } else if (this._emaFps > 55) {
@@ -1775,6 +1707,7 @@ export class ThreeWebGLRenderer {
       if (this._highFpsFrames >= 240 && this._currentDpr < this._maxDpr) {
         this._currentDpr = Math.min(this._maxDpr, Number((this._currentDpr + 0.25).toFixed(2)));
         this.renderer.setPixelRatio(this._currentDpr);
+        this.composer?.setPixelRatio(this._currentDpr);
         this._highFpsFrames = 0;
       }
     } else {
@@ -1831,6 +1764,14 @@ export class ThreeWebGLRenderer {
     const cosmicWebVis = smoothstep(-5.85, -6.75, sl);
 
     const deepSpaceBlend = smoothstep(-0.75, -2.25, sl);
+    const styleKey = s.artStyle && ART_STYLE_PRESETS[s.artStyle] ? s.artStyle : 'ethereal';
+    const stylePreset = ART_STYLE_PRESETS[styleKey];
+    const effectiveHudStyle = deepSpaceBlend > 0.55 ? 'ethereal' : styleKey;
+    if (this._lastHudArtStyle !== effectiveHudStyle) {
+      this._lastHudArtStyle = effectiveHudStyle;
+      document.body.dataset.artStyle = effectiveHudStyle;
+    }
+
     const nextBg = deepSpaceBlend > 0.65
       ? `radial-gradient(circle at 50% 42%, #0c162b 0%, #050914 55%, #020308 100%)`
       : `radial-gradient(circle at 50% 35%, ${tod.skyBot} 0%, ${tod.skyMid} 45%, ${tod.skyTop} 100%)`;
@@ -1839,56 +1780,90 @@ export class ThreeWebGLRenderer {
       document.body.style.background = nextBg;
     }
 
-    const fogBase = effectiveWeather === 'fog' ? 0.052 : (effectiveWeather === 'rain' ? 0.025 : 0.01);
+    const fogBase = styleKey !== 'ethereal'
+      ? 0.0035
+      : (effectiveWeather === 'fog' ? 0.036 : (effectiveWeather === 'rain' ? 0.020 : 0.009));
     const fogTarget = fogBase * (1 - deepSpaceBlend * 0.96);
     this.scene.fog.density += (fogTarget - this.scene.fog.density) * 0.06;
-    this.scene.fog.color.set(deepSpaceBlend > 0.5 ? '#040710' : tod.skyMid);
+    if (deepSpaceBlend > 0.5) {
+      this.scene.fog.color.set('#040710');
+    } else if (styleKey !== 'ethereal') {
+      this.scene.fog.color.setHex(stylePreset.fogCol);
+    } else {
+      this.scene.fog.color.set(tod.skyMid);
+    }
 
-    const auroraTarget = ((effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night') ? 0.24 : 0.0) * mountainVis;
+    const auroraTarget = (styleKey === 'ethereal' && (effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night') ? 0.24 : 0.0) * mountainVis;
     this.auroraMat.opacity += (auroraTarget - this.auroraMat.opacity) * 0.04;
     this.auroraMesh.position.x = Math.sin(s.time * 0.2) * 1.4;
 
     if (this.shaderUniforms) {
-      this.shaderUniforms.uTopColorA.value.setHex(seasonA.topHex);
-      this.shaderUniforms.uMidColorA.value.setHex(seasonA.midHex);
-      this.shaderUniforms.uRockColorA.value.setHex(seasonA.rockHex);
-      this.shaderUniforms.uTopColorB.value.setHex(seasonB.topHex);
-      this.shaderUniforms.uMidColorB.value.setHex(seasonB.midHex);
-      this.shaderUniforms.uRockColorB.value.setHex(seasonB.rockHex);
-      this.shaderUniforms.uFoldActive.value += ((s.foldActive ? 1 : 0) - this.shaderUniforms.uFoldActive.value) * 0.1;
-      this.shaderUniforms.uTime.value = s.time;
-      this.shaderUniforms.uBreath.value = breathMain;
-    }
+      const u = this.shaderUniforms;
+      u.uStyleMode.value = stylePreset.mode;
+      u.uMountainVis.value = mountainVis;
+      u.uDeepSpaceBlend.value = deepSpaceBlend;
+      u.uTopColorA.value.setHex(seasonA.topHex);
+      u.uMidColorA.value.setHex(stylePreset.meadow || seasonA.midHex);
+      u.uRockColorA.value.setHex(seasonA.rockHex);
+      u.uTopColorB.value.setHex(seasonB.topHex);
+      u.uMidColorB.value.setHex(seasonB.midHex);
+      u.uRockColorB.value.setHex(seasonB.rockHex);
+      u.uFoldActive.value += ((s.foldActive ? 1 : 0) - u.uFoldActive.value) * 0.1;
+      u.uTime.value = s.time;
+      u.uBreath.value = breathMain;
 
-    for (const tc of this.treeCanopies) {
-      tc.mat.color.setHex(seasonA.treeHex);
-      const growth = Math.max(0.45, Math.min(1.15, (s.day + 4) / (tc.growDay + 5)));
-      tc.tree.scale.setScalar(tc.baseScale * growth);
-      if (tc.shake > 0.005) {
-        tc.shake *= 0.91;
-        tc.tree.rotation.z = Math.sin(s.time * 28) * tc.shake * 0.22;
-        tc.tree.rotation.x = Math.cos(s.time * 24) * tc.shake * 0.14;
+      if (styleKey === 'ethereal') {
+        u.uSkyZenith.value.set(tod.skyTop);
+        u.uSkyMid.value.set(tod.skyMid);
+        u.uSkyHorizon.value.set(tod.skyBot);
+        u.uTreeColA.value.setHex(seasonA.midHex).multiplyScalar(0.68);
+        u.uTreeColB.value.setHex(seasonA.treeHex);
+        u.uGrassTipCol.value.setHex(seasonA.treeHex).lerp(new THREE.Color(0xb8f5c8), 0.32);
+        u.uFlowerCol.value.setHex(seasonA.particleHex || 0x9bf6ff);
+        u.uVeinCol.value.setHex(seasonA.leyHex);
+        u.uRimCol.value.setHex(seasonA.leyHex);
+        u.uWaterDeepCol.value.setHex(0x0f5169);
+        u.uWaterFoamCol.value.setHex(0xc8f7ff);
+        u.uMistColA.value.setHex(seasonA.topHex);
+        u.uMistColB.value.set(tod.skyBot);
       } else {
-        tc.tree.rotation.z = 0;
-        tc.tree.rotation.x = 0;
+        u.uSkyZenith.value.setHex(stylePreset.zenith);
+        u.uSkyMid.value.setHex(stylePreset.mid);
+        u.uSkyHorizon.value.setHex(stylePreset.horizon);
+        u.uGrassTipCol.value.setHex(stylePreset.grassTip);
+        u.uFlowerCol.value.setHex(stylePreset.flower);
+        u.uWaterDeepCol.value.setHex(stylePreset.waterDeep);
+        u.uWaterFoamCol.value.setHex(stylePreset.waterFoam);
+        u.uMistColA.value.setHex(stylePreset.mistA);
+        u.uMistColB.value.setHex(stylePreset.mistB);
       }
     }
 
-    this.hemiLight.color.setHex(seasonA.ambientHex);
-    this.sunLight.color.setHex(tod.sunHex);
-    this.sunLight.intensity = tod.sunInt * (0.95 + breathMain * 0.1);
-    this.starMat.opacity = Math.max(tod.starOpacity, 0.58 + deepSpaceBlend * 0.38);
+    this.ecologySystem?.update({
+      time: s.time,
+      dir,
+      mountainVis,
+      stylePreset,
+      flowerHex: seasonA.particleHex || 0x9bf6ff
+    });
+
+    this.hemiLight.color.setHex(styleKey === 'ethereal' ? seasonA.ambientHex : 0xeaf4ff);
+    this.sunLight.color.setHex(styleKey === 'ethereal' ? tod.sunHex : 0xfff5e4);
+    this.sunLight.intensity = (styleKey === 'ethereal' ? tod.sunInt : 2.15) * (0.95 + breathMain * 0.08);
+    const baseStarOp = Math.max(tod.starOpacity, 0.58 + deepSpaceBlend * 0.38);
+    this.starMat.opacity = styleKey === 'ethereal' ? baseStarOp : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
     this.leyMat.color.setHex(seasonA.leyHex);
-    this.leyMat.opacity = (0.22 + breathMain * 0.26) * mountainVis;
-    this.voidHaloMat.opacity = (0.06 + breathHalo * 0.12) * mountainVis;
+    const techVis = styleKey === 'ethereal' ? 1 : 0;
+    this.leyMat.opacity = (0.20 + breathMain * 0.24) * mountainVis * techVis;
+    this.voidHaloMat.opacity = (0.05 + breathHalo * 0.10) * mountainVis * techVis;
     if (this.celestialUniforms) {
       this.celestialUniforms.uColor.value.setHex(tod.sunHex);
       const fullness = 1 - Math.abs(this.celestialUniforms.uPhase.value - 0.5) * 2;
       this.celestialHaloMat.color.setHex(tod.sunHex);
-      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis;
+      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * techVis;
       this.celestialHalo.scale.setScalar(2.1 + fullness * 1.15);
     }
-    this.celestial.visible = mountainVis > 0.05;
+    this.celestial.visible = mountainVis > 0.05 && styleKey === 'ethereal';
 
     // 28 天周期「浮山长尾彗星」轨道运行（近地点 12..18 日最明亮，星海与孤山皆可见）
     if (this.cometGroup) {
@@ -2372,8 +2347,20 @@ export class ThreeWebGLRenderer {
       this.wormholeMat.opacity = wf * 0.9;
     }
 
+    if (this.styleSkyDome) {
+      this.styleSkyDome.position.copy(this.camera.position);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.strength = stylePreset.bloomStrength * (0.42 + 0.58 * mountainVis) + wf * 0.38;
+    }
+    this.renderer.toneMappingExposure = stylePreset.exposure;
+
     this.starField.rotation.y += 0.00025 * dir;
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     if (!this._firstFrameFired) {
       this._firstFrameFired = true;
       this.callbacks.onFirstFrame?.();
@@ -2385,6 +2372,9 @@ export class ThreeWebGLRenderer {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
+    this.ecologySystem?.dispose();
+    this.mountainMaterial?.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }

@@ -2,9 +2,10 @@ import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
 import { COMPANION_LIST } from '../engine/microWorld.js';
+import { ART_STYLE_LIST } from '../engine/mountainEcology.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
-import { t } from '../i18n/index.js';
+import { getLang, t } from '../i18n/index.js';
 import { activateCollectorCode, isCollectorUnlocked, setCollectorUnlocked } from './collector.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
 
@@ -81,7 +82,18 @@ export function createSettingsUI(deps) {
       const s = getSeasonProfile(state.day);
       const cel = getRealCelestialInfo(new Date(), getLang());
       const syncRealSky = localStorage.getItem('fushan_sync_real_sky') === '1';
+      const curStyle = state.artStyle || 'ethereal';
       drawerBodyEl.innerHTML = `
+        <div class="section-title">${t('secArtStyle')}</div>
+        <div class="card-box">
+          <div class="muted" style="margin-bottom:6px">${t('artStyleDesc')}</div>
+          <div class="pill-row">
+            ${ART_STYLE_LIST.map((st) =>
+              `<button class="btn small glass art-style-btn ${curStyle === st.id ? 'active' : ''}" data-style="${st.id}">${t(`style_${st.id}`)}</button>`
+            ).join('')}
+          </div>
+        </div>
+
         <div class="section-title">${t('secCalendar')}</div>
         <div class="card-box">
           <div style="display:flex;justify-content:space-between;margin-bottom:4px">
@@ -189,6 +201,15 @@ export function createSettingsUI(deps) {
           renderDrawerBody();
         };
       }
+      drawerBodyEl.querySelectorAll('.art-style-btn').forEach((btn) => {
+        btn.onclick = () => {
+          state.artStyle = btn.dataset.style || 'ethereal';
+          localStorage.setItem('fushan_art_style', state.artStyle);
+          updateSeasonUI();
+          showToast(t('toastStyleSwitched', { name: t(`style_${state.artStyle}`) }));
+          renderDrawerBody();
+        };
+      });
       drawerBodyEl.querySelectorAll('.season-jump').forEach((btn) => {
         btn.onclick = () => {
           slider.value = btn.dataset.day;

@@ -6,6 +6,57 @@ export function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+export function hash3(x, y, z, seed) {
+  const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + (seed % 9973) * 19.19) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+export function noise3(x, y, z, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+
+  const c000 = hash3(ix, iy, iz, seed);
+  const c100 = hash3(ix + 1, iy, iz, seed);
+  const c010 = hash3(ix, iy + 1, iz, seed);
+  const c110 = hash3(ix + 1, iy + 1, iz, seed);
+  const c001 = hash3(ix, iy, iz + 1, seed);
+  const c101 = hash3(ix + 1, iy, iz + 1, seed);
+  const c011 = hash3(ix, iy + 1, iz + 1, seed);
+  const c111 = hash3(ix + 1, iy + 1, iz + 1, seed);
+
+  const x00 = c000 + (c100 - c000) * ux;
+  const x10 = c010 + (c110 - c010) * ux;
+  const x01 = c001 + (c101 - c001) * ux;
+  const x11 = c011 + (c111 - c011) * ux;
+  return ((x00 + (x10 - x00) * uy) * (1 - uz) + (x01 + (x11 - x01) * uy) * uz) * 2 - 1;
+}
+
+export function fbm3(x, y, z, seed, octaves = 5) {
+  let val = 0, amp = 0.5, freq = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * noise3(x * freq, y * freq, z * freq, seed + i * 17.3);
+    freq *= 2.05;
+    amp *= 0.5;
+  }
+  return val;
+}
+
+export function ridgedFbm(x, y, z, seed, octaves = 5) {
+  let sum = 0, amp = 0.54, freq = 1.0, weight = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    let n = 1.0 - Math.abs(noise3(x * freq, y * freq, z * freq, seed + i * 31.7));
+    n = n * n * weight;
+    weight = Math.max(0.12, Math.min(1.0, n * 1.9));
+    sum += n * amp;
+    freq *= 2.15;
+    amp *= 0.48;
+  }
+  return sum;
+}
+
 // 锐利柔光星点贴图
 export function createSoftParticleTexture() {
   const size = 64;
@@ -45,161 +96,325 @@ export function createNebulaCloudTexture() {
   return tex;
 }
 
-// 与网格分辨率无关的连续谐波地形生成，支持创世手绘山脊曲线 ridgeProfile 真实塑形
-export function buildFloatingMountainGeometry(seed, detail = 'high', traits = null) {
-  const rand = mulberry32(seed);
+// 6 大山体地貌原型（双峰夹谷 / 独尊剑峰 / 山顶天池 / 断崖裂谷 / 层台叠嶂 / 群峰簇立）+ 水系溪谷统一数学场
+export function createMountainField(seed, traits = null) {
+  const safeSeed = Math.abs(Number(seed) || 202612) >>> 0;
+  const rand = mulberry32(safeSeed);
   const peakFactor = traits && Number.isFinite(Number(traits.peak))
-    ? 0.78 + Math.max(0, Math.min(1, Number(traits.peak))) * 0.48
+    ? 0.8 + Math.max(0, Math.min(1, Number(traits.peak))) * 0.46
     : 1.0;
   const ridgeProfile = Array.isArray(traits?.ridgeProfile) && traits.ridgeProfile.length >= 4
     ? traits.ridgeProfile.map((v) => Math.max(0.02, Math.min(1, Number(v) || 0)))
     : null;
-  const rings = detail === 'high' ? 9 : 6;
-  const segs = detail === 'high' ? 28 : 16;
-  const positions = [];
-  const uvs = [];
-  const heightAttr = [];
-  const indices = [];
-  const surfaceSpots = [];
 
-  const peaks = Array.from({ length: 4 }, (_, i) => ({
-    angle: rand() * Math.PI * 2,
-    dist: i === 0 ? 0.12 : 0.42 + rand() * 0.48,
-    height: (i === 0 ? 1.55 + rand() * 0.4 : 0.65 + rand() * 0.55) * peakFactor,
-    width: 0.45 + rand() * 0.35
-  }));
+  const archetype = safeSeed % 6;
+  const swirlSign = rand() > 0.5 ? 1 : -1;
+  const rotAngle = (rand() - 0.5) * 0.85;
+  const cosR = Math.cos(rotAngle), sinR = Math.sin(rotAngle);
+  const maxRadius = 2.08;
+  const springZ = archetype === 2 ? -0.25 : -0.80;
+  const cliffZ = 1.52;
 
-  const ph1 = rand() * Math.PI * 2;
-  const ph2 = rand() * Math.PI * 2;
-  const ph3 = rand() * Math.PI * 2;
-  const botTipX = (rand() - 0.5) * 0.14;
-  const botTipY = -2.55 - rand() * 0.25;
-  const botTipZ = (rand() - 0.5) * 0.14;
-
-  function sampleRadialNoise(a, t) {
-    return (
-      Math.sin(a * 3 + ph1 + t * 1.4) * 0.065 +
-      Math.cos(a * 5 + ph2 - t * 1.1) * 0.045 +
-      Math.sin(a * 2 + ph3) * 0.03
-    );
+  function toLocal(x, z) {
+    return { lx: x * cosR - z * sinR, lz: x * sinR + z * cosR };
+  }
+  function toWorld(lx, lz) {
+    return { x: lx * cosR + lz * sinR, z: -lx * sinR + lz * cosR };
   }
 
-  function sampleRidgeProfile(x) {
-    if (!ridgeProfile) return 0;
-    const u = Math.max(0, Math.min(1, (x / 1.55 + 1) * 0.5));
+  function streamCenterLX(lz) {
+    const u = Math.max(0, Math.min(1, (lz - springZ) / (cliffZ - springZ)));
+    return (-0.22 + u * 0.78 + Math.sin(u * Math.PI * 2.2) * 0.25) * swirlSign;
+  }
+
+  function streamHalfWidth(lz) {
+    const u = Math.max(0, Math.min(1, (lz - springZ) / (cliffZ - springZ)));
+    const pool1 = Math.exp(-Math.pow((u - 0.52) / 0.11, 2)) * 0.10;
+    const pool2 = Math.exp(-Math.pow((u - 0.89) / 0.09, 2)) * 0.12;
+    const craterLake = archetype === 2 ? Math.exp(-Math.pow(u / 0.22, 2)) * 0.26 : 0;
+    return 0.066 + u * 0.062 + pool1 + pool2 + craterLake;
+  }
+
+  function distanceToStream(x, z) {
+    const { lx, lz } = toLocal(x, z);
+    if (lz < springZ - 0.15 || lz > cliffZ + 0.15) return 99;
+    return Math.abs(lx - streamCenterLX(lz));
+  }
+
+  const pavLocal = { lx: -0.86 * swirlSign, lz: 0.72 };
+  const pavilionSpot = toWorld(pavLocal.lx, pavLocal.lz);
+
+  let peaks = [];
+  if (archetype === 1) {
+    // 独尊剑峰
+    peaks = [
+      { x: -0.12 * swirlSign, z: -0.45, h: 2.15 + rand() * 0.3, r: 0.58, sharp: 1.55 },
+      { x: 0.78 * swirlSign, z: -0.18, h: 0.92 + rand() * 0.2, r: 0.55, sharp: 1.2 },
+      { x: -0.82 * swirlSign, z: 0.22, h: 0.86 + rand() * 0.2, r: 0.58, sharp: 1.15 },
+      { x: 0.08 * swirlSign, z: 0.36, h: 0.38, r: 1.15, sharp: 0.9 }
+    ];
+  } else if (archetype === 2) {
+    // 碧玉天池环峰
+    peaks = [
+      { x: -0.58, z: -0.56, h: 1.62 + rand() * 0.22, r: 0.62, sharp: 1.3 },
+      { x: 0.58, z: -0.52, h: 1.56 + rand() * 0.24, r: 0.60, sharp: 1.3 },
+      { x: 0.0, z: -0.86, h: 1.75 + rand() * 0.22, r: 0.64, sharp: 1.35 },
+      { x: -0.88 * swirlSign, z: 0.18, h: 1.05, r: 0.56, sharp: 1.15 },
+      { x: 0.1, z: 0.3, h: 0.44, r: 1.16, sharp: 0.9 }
+    ];
+  } else if (archetype === 3) {
+    // 断崖一线峡
+    peaks = [
+      { x: -0.68, z: -0.42, h: 1.82 + rand() * 0.25, r: 0.66, sharp: 1.4 },
+      { x: 0.72, z: -0.36, h: 1.74 + rand() * 0.25, r: 0.64, sharp: 1.4 },
+      { x: -0.85, z: 0.35, h: 1.08, r: 0.56, sharp: 1.2 },
+      { x: 0.85, z: 0.32, h: 1.02, r: 0.54, sharp: 1.2 }
+    ];
+  } else if (archetype === 4) {
+    // 层台叠嶂
+    peaks = [
+      { x: -0.28 * swirlSign, z: -0.68, h: 1.58 + rand() * 0.22, r: 0.86, sharp: 1.05 },
+      { x: 0.68 * swirlSign, z: -0.35, h: 1.22 + rand() * 0.2, r: 0.76, sharp: 1.0 },
+      { x: -0.75 * swirlSign, z: 0.22, h: 0.96, r: 0.78, sharp: 0.95 },
+      { x: 0.12 * swirlSign, z: 0.42, h: 0.52, r: 1.22, sharp: 0.85 }
+    ];
+  } else if (archetype === 5) {
+    // 群峰浮簇
+    peaks = Array.from({ length: 6 }, (_, k) => {
+      const a = (k / 5) * Math.PI * 1.4 - Math.PI * 1.15;
+      const d = k === 0 ? 0.22 : 0.68 + (k % 2) * 0.24;
+      return {
+        x: Math.cos(a) * d,
+        z: Math.sin(a) * d - 0.18,
+        h: (k === 0 ? 1.88 : 1.05 + rand() * 0.42),
+        r: k === 0 ? 0.62 : 0.48,
+        sharp: 1.38
+      };
+    });
+  } else {
+    // 双峰夹谷（经典）
+    peaks = [
+      { x: -0.34 * swirlSign, z: -0.72, h: 1.82 + rand() * 0.26, r: 0.72, sharp: 1.35 },
+      { x: 0.44 * swirlSign, z: -0.78, h: 1.36 + rand() * 0.22, r: 0.54, sharp: 1.4 },
+      { x: 0.92 * swirlSign, z: -0.22, h: 1.14 + rand() * 0.2, r: 0.58, sharp: 1.25 },
+      { x: -0.96 * swirlSign, z: 0.10, h: 0.98 + rand() * 0.2, r: 0.58, sharp: 1.2 },
+      { x: 0.08 * swirlSign, z: 0.34, h: 0.42, r: 1.16, sharp: 0.9 }
+    ];
+  }
+
+  function sampleRidge(x) {
+    if (!ridgeProfile) return null;
+    const u = Math.max(0, Math.min(1, (x / 1.9 + 1) * 0.5));
     const f = u * (ridgeProfile.length - 1);
     const i0 = Math.floor(f);
     const i1 = Math.min(ridgeProfile.length - 1, i0 + 1);
-    const frac = f - i0;
-    return ridgeProfile[i0] * (1 - frac) + ridgeProfile[i1] * frac;
+    return ridgeProfile[i0] * (1 - (f - i0)) + ridgeProfile[i1] * (f - i0);
   }
 
-  function sampleTopHeight(x, z) {
-    let h = 0.25;
+  function sampleElevation(x, z, octaves = 5) {
+    const { lx, lz } = toLocal(x, z);
+    const wx = lx + fbm3(lx * 0.92, 0.2, lz * 0.92, safeSeed, Math.min(3, octaves)) * 0.31;
+    const wz = lz + fbm3(lx * 0.92 + 5.2, 0.7, lz * 0.92 + 1.3, safeSeed, Math.min(3, octaves)) * 0.31;
+
+    let h = 0.2;
     for (const p of peaks) {
-      const px = Math.cos(p.angle) * p.dist;
-      const pz = Math.sin(p.angle) * p.dist;
-      const d2 = (x - px) ** 2 + (z - pz) ** 2;
-      h += p.height * Math.exp(-d2 / (p.width * p.width));
+      const dx = wx - p.x;
+      const dz = wz - p.z;
+      const distNorm = Math.pow((dx * dx + dz * dz) / (p.r * p.r), p.sharp * 0.5);
+      h += p.h * peakFactor * Math.exp(-distNorm);
     }
-    const ridge = Math.sin(x * 3.8 + seed * 0.01) * Math.cos(z * 3.5) * 0.14;
-    if (ridgeProfile) {
-      const drawn = 0.24 + sampleRidgeProfile(x) * 2.15 * peakFactor;
-      const spineWeight = Math.exp(-(z * z) / 0.92);
-      const blend = 0.84 * spineWeight;
-      h = h * (1 - blend) + drawn * blend + ridge * 0.55;
-      return h;
+
+    const ridge = ridgedFbm(wx * 1.32, 0.4, wz * 1.32, safeSeed + 101, octaves);
+    const crag = octaves > 3 ? ridgedFbm(wx * 2.65, 1.1, wz * 2.65, safeSeed + 211, 3) : 0;
+    h += (ridge * 0.68 + crag * 0.15 * smoothstep(0.45, 1.5, h)) * (0.85 + peakFactor * 0.15);
+
+    const step = archetype === 4 ? 0.22 : 0.27;
+    const terraceMix = archetype === 4 ? 0.44 : 0.24;
+    const terraced = Math.floor(h / step) * step + Math.pow((h % step) / step, 1.75) * step;
+    h = h * (1 - terraceMix) + terraced * terraceMix;
+
+    const drawn = sampleRidge(x);
+    if (drawn !== null) {
+      const targetH = (0.28 + drawn * 1.95) * peakFactor + ridge * 0.45;
+      const spineMask = Math.exp(-(z * z) / 0.84);
+      h = h * (1 - spineMask * 0.82) + targetH * (spineMask * 0.82);
     }
-    return h + ridge;
+
+    const pd2 = (lx - pavLocal.lx) ** 2 + (lz - pavLocal.lz) ** 2;
+    if (pd2 < 0.18) {
+      const pMask = Math.exp(-pd2 / 0.045);
+      h = h * (1 - pMask * 0.72) + 0.65 * (pMask * 0.72);
+    }
+
+    const u = (lz - springZ) / (cliffZ - springZ);
+    if (u >= -0.08 && u <= 1.06) {
+      const uc = Math.max(0, Math.min(1, u));
+      const d = Math.abs(lx - streamCenterLX(lz));
+      const hw = streamHalfWidth(lz);
+      const channelMask = Math.exp(-(d * d) / (hw * hw * 2.35));
+      const bankMask = Math.exp(-(d * d) / (archetype === 3 ? 0.34 : 0.22));
+      const targetStreamBed = 0.90 * (1 - smoothstep(0, 1, uc) * 0.7) + 0.14;
+      h = h * (1 - bankMask * 0.58) + (targetStreamBed + 0.085) * (bankMask * 0.58);
+      h = h * (1 - channelMask * 0.92) + (targetStreamBed - 0.03) * (channelMask * 0.92);
+    }
+
+    return h;
   }
 
-  const topCenterY = sampleTopHeight(0, 0);
-  let maxPeakY = topCenterY;
-  positions.push(0, topCenterY, 0);
-  uvs.push(0.5, 0.5);
-  heightAttr.push(topCenterY);
+  function sampleSurfaceY(x, z, octaves = 5) {
+    const rad = Math.hypot(x, z);
+    const t = Math.min(1, rad / maxRadius);
+    const falloff = 1.0 - Math.pow(t, 1.8) * 0.5;
+    const edgeDrop = Math.pow(t, 4.5) * 0.46;
+    return sampleElevation(x, z, octaves) * falloff - edgeDrop;
+  }
 
-  const topRings = detail === 'high' ? 5 : 3;
+  return {
+    seed: safeSeed,
+    archetype,
+    maxRadius,
+    springZ,
+    cliffZ,
+    swirlSign,
+    cosR,
+    sinR,
+    toLocal,
+    toWorld,
+    pavilionSpot,
+    streamCenterLX,
+    streamHalfWidth,
+    distanceToStream,
+    sampleElevation,
+    sampleSurfaceY
+  };
+}
+
+export function buildFloatingMountainGeometry(seed, detail = 'high', traits = null) {
+  const safeSeed = Math.abs(Number(seed) || 202612) >>> 0;
+  const rand = mulberry32(safeSeed);
+  const field = createMountainField(safeSeed, traits);
+  const isHigh = detail === 'high';
+  const octaves = isHigh ? 5 : 3;
+  const topRings = isHigh ? 44 : 8;
+  const cliffRings = isHigh ? 26 : 5;
+  const totalRings = topRings + cliffRings;
+  const segs = isHigh ? 116 : 26;
+  const maxRadius = field.maxRadius;
+
+  const positions = [];
+  const uvs = [];
+  const heightAttr = [];
+  const streamWeights = [];
+  const indices = [];
+  const surfaceSpots = [];
+
+  const cY = field.sampleElevation(0, 0, octaves);
+  let maxPeakY = cY;
+  let peakPos = { x: 0, y: cY, z: 0 };
+
+  positions.push(0, cY, 0);
+  uvs.push(0.5, 0.5);
+  heightAttr.push(cY);
+  streamWeights.push(field.distanceToStream(0, 0) < 0.18 ? 1 : 0);
+
   for (let r = 1; r <= topRings; r++) {
     const t = r / topRings;
+    const edgeDrop = Math.pow(t, 4.5) * 0.46;
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      const jitter = 1.0 + sampleRadialNoise(a, t);
-      const rad = t * 1.65 * jitter;
-      const x = Math.cos(a) * rad;
-      const z = Math.sin(a) * rad;
-      const edgeDrop = t === 1 ? -0.05 : 0;
-      const y = sampleTopHeight(x, z) * (1 - t * 0.42) + edgeDrop + Math.sin(a * 4 + ph2) * 0.04;
-      if (y > maxPeakY) maxPeakY = y;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const rimWarp = 1.0 + fbm3(ca * 1.6, t * 1.2, sa * 1.6, safeSeed + 7, Math.min(4, octaves)) * 0.22 * Math.pow(t, 0.72);
+      const rad = t * maxRadius * rimWarp;
+      const x = ca * rad;
+      const z = sa * rad;
+      const falloff = 1.0 - Math.pow(t, 1.8) * 0.5;
+      let y = field.sampleElevation(x, z, octaves) * falloff - edgeDrop;
+      if (t > 0.9) y -= (t - 0.9) * 3.7 * (0.52 + Math.abs(noise3(x * 2.1, 1.0, z * 2.1, safeSeed)));
+      if (y > maxPeakY) {
+        maxPeakY = y;
+        peakPos = { x, y, z };
+      }
       positions.push(x, y, z);
-      uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
+      uvs.push(0.5 + x * 0.22, 0.5 + z * 0.22);
       heightAttr.push(y);
-      if (detail === 'high' && r >= 2 && r <= 4 && y > 0.2) {
+      const { lz } = field.toLocal(x, z);
+      const sd = field.distanceToStream(x, z);
+      const hw = field.streamHalfWidth(lz);
+      streamWeights.push(Math.max(0, 1 - sd / (hw * 2.3)));
+
+      if (isHigh && r >= 6 && r <= 36 && i % 3 === 0 && y > 0.08 && sd > hw + 0.16) {
         surfaceSpots.push({ x, y, z });
       }
     }
   }
 
-  const botRings = rings - topRings;
-  for (let r = 1; r <= botRings; r++) {
-    const t = r / botRings;
-    const taper = Math.pow(1 - t, 0.78);
+  for (let r = 1; r <= cliffRings; r++) {
+    const t = r / cliffRings;
+    const taper = Math.pow(1.0 - t, 0.72);
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2 + t * 0.18;
-      const jitter = 1.0 + sampleRadialNoise(a, t + 1.2) * 1.25;
-      const rad = Math.max(0.14, 1.58 * taper * jitter);
-      const x = Math.cos(a) * rad;
-      const z = Math.sin(a) * rad;
-      const y = -0.18 - t * 2.15 + Math.cos(a * 3 + ph1) * 0.06;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const flute = ridgedFbm(ca * 2.5, t * 2.1, sa * 2.5, safeSeed + 55, Math.min(4, octaves));
+      const ledge = Math.sin(t * 15.0 + flute * 3.0) * 0.038 * (1 - t);
+      const rad = Math.max(0.07, maxRadius * taper * (0.72 + flute * 0.58) + ledge);
+      const x = ca * rad + fbm3(0.5, t * 3.0, a, safeSeed, 2) * 0.12 * t;
+      const z = sa * rad + fbm3(1.5, t * 3.0, a, safeSeed + 9, 2) * 0.12 * t;
+      const spireDip = Math.pow(Math.max(0, Math.sin(a * 3.0 + safeSeed) * 0.5 + 0.5), 2.1) * 0.44 * t;
+      const y = -0.32 - t * 2.82 - spireDip + flute * 0.2;
       positions.push(x, y, z);
-      uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
+      uvs.push(0.5 + x * 0.22, 0.5 + z * 0.22);
       heightAttr.push(y);
+      streamWeights.push(0);
     }
   }
 
   const bottomIdx = positions.length / 3;
-  positions.push(botTipX, botTipY, botTipZ);
+  const botTipY = -3.42 - rand() * 0.18;
+  positions.push((rand() - 0.5) * 0.14, botTipY, (rand() - 0.5) * 0.14);
   uvs.push(0.5, 0.5);
-  heightAttr.push(-2.6);
+  heightAttr.push(botTipY);
+  streamWeights.push(0);
 
   for (let i = 0; i < segs; i++) indices.push(0, 1 + ((i + 1) % segs), 1 + i);
-  for (let r = 0; r < rings - 1; r++) {
+  for (let r = 0; r < totalRings - 1; r++) {
     const base = 1 + r * segs;
     const next = 1 + (r + 1) * segs;
     for (let i = 0; i < segs; i++) {
       const i2 = (i + 1) % segs;
-      indices.push(base + i, base + i2, next + i2);
-      indices.push(base + i, next + i2, next + i);
+      indices.push(base + i, base + i2, next + i2, base + i, next + i2, next + i);
     }
   }
-  const lastBase = 1 + (rings - 1) * segs;
+  const lastBase = 1 + (totalRings - 1) * segs;
   for (let i = 0; i < segs; i++) indices.push(lastBase + i, lastBase + ((i + 1) % segs), bottomIdx);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heightAttr, 1));
+  geo.setAttribute('aStream', new THREE.Float32BufferAttribute(streamWeights, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return { geo, surfaceSpots, peakY: maxPeakY };
+  return { geo, surfaceSpots, peakY: maxPeakY, peakPos, field };
 }
 
-// 与登岛着色器同源的三段海拔分层顶点色（岩底 → 山腰 → 峰顶 + AO）
+// 星海远景低模三段海拔分层顶点色（岩底 → 山腰 → 峰顶 + AO）
 export function applyMountainSeasonColors(geo, season) {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const cRock = new THREE.Color(season.rockHex);
-  const cMid = new THREE.Color(season.midHex);
-  const cTop = new THREE.Color(season.topHex);
-  const tmp = new THREE.Color();
+  const rock = new THREE.Color(season.rockHex);
+  const mid = new THREE.Color(season.midHex);
+  const top = new THREE.Color(season.topHex);
+  const c = new THREE.Color();
+
   for (let i = 0; i < pos.count; i++) {
     const h = pos.getY(i);
-    tmp.copy(cRock).lerp(cMid, smoothstep(-0.6, 0.25, h));
-    tmp.lerp(cTop, smoothstep(0.2, 1.15, h));
-    const ao = smoothstep(-2.7, 0.4, h) * 0.45 + 0.55;
-    colors[i * 3] = tmp.r * ao;
-    colors[i * 3 + 1] = tmp.g * ao;
-    colors[i * 3 + 2] = tmp.b * ao;
+    c.copy(rock).lerp(mid, smoothstep(-0.6, 0.35, h));
+    c.lerp(top, smoothstep(0.4, 1.55, h));
+    const ao = smoothstep(-3.2, 0.4, h) * 0.45 + 0.55;
+    c.multiplyScalar(ao);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }

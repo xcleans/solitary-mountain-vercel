@@ -101,6 +101,7 @@ export async function buildEncryptedSnapshot(state, archive, recoveryKey) {
     day: Number(Number(state.day || 4).toFixed(2)),
     weatherOverride: state.weatherOverride || 'auto',
     timeOfDayOverride: state.timeOfDayOverride || 'auto',
+    artStyle: state.artStyle || 'ethereal',
     mountainTraits: state.mountainTraits || { peak: 0.5, forest: 0.5, islets: 0.5 },
     archive: {
       relics: Array.isArray(archive?.relics) ? archive.relics.slice(0, 60) : [],
@@ -630,6 +631,10 @@ export function initGenesisUI(deps) {
                 : {})
             };
             localStorage.setItem('fushan_traits', JSON.stringify(state.mountainTraits));
+          }
+          if (typeof snap.artStyle === 'string') {
+            state.artStyle = snap.artStyle;
+            localStorage.setItem('fushan_art_style', snap.artStyle);
           }
           if (snap.archive && archive) {
             if (Array.isArray(snap.archive.relics)) archive.relics = snap.archive.relics.slice(0, 60);

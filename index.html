@@ -30,8 +30,11 @@
   <div id="stage-container"></div>
   <div id="galaxyLabels" class="galaxy-labels"></div>
 
-  <!-- 初始创世生成界面（去弹窗化 · 通透星幕底台，露出 70% 实时 3D 呼吸浮山） -->
+  <!-- 初始创世生成界面（去弹窗化 · 通透星幕底台，支持星空一笔成山与实时 3D 演化） -->
   <div id="genesisOverlay" class="genesis-overlay">
+    <canvas id="genesisSkySketch" class="genesis-sky-sketch" aria-label="轻划星空一笔成山"></canvas>
+    <div id="skySketchWhisper" class="genesis-sky-whisper" data-i18n="skySketchWhisper">✦ 轻划上方星幕，一笔凝结山势</div>
+
     <div class="genesis-top">
       <div class="genesis-brand">
         <div class="genesis-kicker" data-i18n="genesisKicker">SOLITARY MOUNTAIN · 创世星海</div>

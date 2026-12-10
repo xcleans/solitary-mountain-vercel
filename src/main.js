@@ -73,10 +73,14 @@ const TEST_PASSCODES = new Set(['FUSHAN-DEV', 'FUSHAN-TEST', '浮山测试']);
 function loadMountainTraits() {
   try {
     const raw = JSON.parse(localStorage.getItem('fushan_traits') || '{}');
+    const ridge = Array.isArray(raw.ridgeProfile) && raw.ridgeProfile.length >= 4
+      ? raw.ridgeProfile.slice(0, 24).map((v) => Math.max(0, Math.min(1, Number(v) || 0)))
+      : null;
     return {
       peak: Math.max(0, Math.min(1, Number(raw.peak ?? 0.5))),
       forest: Math.max(0, Math.min(1, Number(raw.forest ?? 0.5))),
-      islets: Math.max(0, Math.min(1, Number(raw.islets ?? 0.5)))
+      islets: Math.max(0, Math.min(1, Number(raw.islets ?? 0.5))),
+      ...(ridge ? { ridgeProfile: ridge } : {})
     };
   } catch {
     return { peak: 0.5, forest: 0.5, islets: 0.5 };

@@ -99,6 +99,34 @@ html, body {
   transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1), transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
 }
 .genesis-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; transform: scale(1.02); }
+.genesis-sky-sketch {
+  position: fixed;
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  left: 0; right: 0;
+  bottom: 270px;
+  width: 100%;
+  height: calc(100dvh - 326px - env(safe-area-inset-top, 0px));
+  min-height: 160px;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+  z-index: 1;
+}
+.genesis-overlay.hidden .genesis-sky-sketch { pointer-events: none; }
+.genesis-sky-whisper {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font-size: 11.5px;
+  letter-spacing: 0.9px;
+  color: rgba(246, 213, 142, 0.72);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.45s ease;
+}
 .genesis-top {
   position: fixed;
   top: calc(14px + env(safe-area-inset-top, 0px));
@@ -106,6 +134,7 @@ html, body {
   right: max(16px, env(safe-area-inset-right, 16px));
   display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
   pointer-events: none;
+  z-index: 4;
 }
 .genesis-brand {
   pointer-events: auto;
@@ -143,6 +172,7 @@ html, body {
 .genesis-stage {
   pointer-events: auto;
   position: fixed; left: 0; right: 0; bottom: 0;
+  z-index: 3;
   padding: 36px 18px calc(22px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, rgba(5, 9, 18, 0.92) 0%, rgba(5, 9, 18, 0.62) 64%, rgba(5, 9, 18, 0) 100%);
   display: flex; flex-direction: column; align-items: center;

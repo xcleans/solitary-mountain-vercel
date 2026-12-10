@@ -151,45 +151,261 @@ export function initGenesisUI(deps) {
   const genesisOverlay = document.getElementById('genesisOverlay');
   const sketchCanvas = document.getElementById('genesisSketch');
   const sketchCtx = sketchCanvas.getContext('2d');
+  const skySketchCanvas = document.getElementById('genesisSkySketch');
+  const skySketchCtx = skySketchCanvas?.getContext('2d') || null;
+  const skyWhisperEl = document.getElementById('skySketchWhisper');
+  const sketchChipBtn = document.querySelector('.genesis-tool-chip[data-gpanel="genesisPanelSketch"]');
+
   let sketchPoints = [];
   let sketching = false;
+  let activeRidgeProfile = null;
+  let skySparks = [];
+  let skyTrail = [];
+  let skyDissolve = 0;
+  let skyAnimRaf = 0;
+
+  function resizeSkySketch() {
+    if (!skySketchCanvas) return;
+    const rect = skySketchCanvas.getBoundingClientRect();
+    const w = Math.max(300, Math.round(rect.width || window.innerWidth));
+    const h = Math.max(160, Math.round(rect.height || 260));
+    if (skySketchCanvas.width !== w || skySketchCanvas.height !== h) {
+      skySketchCanvas.width = w;
+      skySketchCanvas.height = h;
+    }
+  }
+  resizeSkySketch();
+  window.addEventListener('resize', resizeSkySketch);
+
+  // 将任意画板笔迹归一化为 16 点连续山脊高度曲线 [0.08..1.0]
+  function extractRidgeProfile(pts, width, height) {
+    if (!pts || pts.length < 4 || width <= 0 || height <= 0) return null;
+    const bins = 16;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const spanX = Math.max(24, maxX - minX);
+    const spanY = Math.max(18, maxY - minY);
+    const sum = new Array(bins).fill(0);
+    const cnt = new Array(bins).fill(0);
+    for (const p of pts) {
+      const nx = Math.max(0, Math.min(0.999, (p.x - minX) / spanX));
+      const bi = Math.floor(nx * bins);
+      // 垂直落差主要看相对笔迹最高点与最低点
+      const ny = 1 - Math.max(0, Math.min(1, (p.y - minY) / spanY));
+      sum[bi] += 0.18 + ny * 0.82;
+      cnt[bi] += 1;
+    }
+    // 线性插值空缺格子
+    const raw = new Array(bins).fill(null);
+    for (let i = 0; i < bins; i++) {
+      if (cnt[i] > 0) raw[i] = sum[i] / cnt[i];
+    }
+    let lastVal = 0.35;
+    for (let i = 0; i < bins; i++) {
+      if (raw[i] === null) {
+        let nextIdx = i + 1;
+        while (nextIdx < bins && raw[nextIdx] === null) nextIdx++;
+        if (nextIdx < bins) {
+          const frac = 1 / (nextIdx - i + 1);
+          raw[i] = lastVal * (1 - frac) + raw[nextIdx] * frac;
+        } else {
+          raw[i] = lastVal;
+        }
+      }
+      lastVal = raw[i];
+    }
+    // 轻度三点平滑 + 两端自然收势
+    return raw.map((v, idx) => {
+      const prev = raw[Math.max(0, idx - 1)];
+      const next = raw[Math.min(bins - 1, idx + 1)];
+      const edgeTaper = idx === 0 || idx === bins - 1 ? 0.72 : 1;
+      return Number(Math.max(0.08, Math.min(1, ((prev + v * 2 + next) / 4) * edgeTaper)).toFixed(3));
+    });
+  }
+
+  function renderNormalizedPadPreview(pts, srcW, srcH) {
+    sketchCtx.clearRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+    if (!pts || pts.length < 2) return;
+    document.getElementById('sketchHint').style.display = 'none';
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const sw = Math.max(12, maxX - minX);
+    const sh = Math.max(12, maxY - minY);
+    const pad = 14;
+    sketchCtx.save();
+    sketchCtx.beginPath();
+    pts.forEach((p, idx) => {
+      const tx = pad + ((p.x - minX) / sw) * (sketchCanvas.width - pad * 2);
+      const ty = pad + ((p.y - minY) / sh) * (sketchCanvas.height - pad * 2);
+      if (idx === 0) sketchCtx.moveTo(tx, ty);
+      else sketchCtx.lineTo(tx, ty);
+    });
+    sketchCtx.strokeStyle = '#f6d58e';
+    sketchCtx.lineWidth = 2.6;
+    sketchCtx.lineCap = 'round';
+    sketchCtx.lineJoin = 'round';
+    sketchCtx.shadowColor = '#f6d58e';
+    sketchCtx.shadowBlur = 10;
+    sketchCtx.stroke();
+    sketchCtx.restore();
+  }
+
+  function stepSkyInk() {
+    if (!skySketchCtx || !skySketchCanvas) return;
+    skySketchCtx.clearRect(0, 0, skySketchCanvas.width, skySketchCanvas.height);
+
+    if (skyTrail.length > 1 && skyDissolve > 0.02) {
+      skySketchCtx.save();
+      skySketchCtx.globalAlpha = skyDissolve;
+      skySketchCtx.strokeStyle = '#f6d58e';
+      skySketchCtx.lineWidth = 3.2;
+      skySketchCtx.lineCap = 'round';
+      skySketchCtx.lineJoin = 'round';
+      skySketchCtx.shadowColor = '#7be3f6';
+      skySketchCtx.shadowBlur = 14;
+      skySketchCtx.beginPath();
+      skyTrail.forEach((p, i) => (i === 0 ? skySketchCtx.moveTo(p.x, p.y) : skySketchCtx.lineTo(p.x, p.y)));
+      skySketchCtx.stroke();
+      skySketchCtx.restore();
+      if (!sketching) skyDissolve *= 0.94;
+    }
+
+    for (let i = skySparks.length - 1; i >= 0; i--) {
+      const sp = skySparks[i];
+      sp.x += sp.vx;
+      sp.y += sp.vy;
+      sp.vy -= 0.025;
+      sp.life -= 0.024;
+      if (sp.life <= 0) {
+        skySparks.splice(i, 1);
+        continue;
+      }
+      skySketchCtx.fillStyle = sp.color;
+      skySketchCtx.globalAlpha = sp.life;
+      skySketchCtx.beginPath();
+      skySketchCtx.arc(sp.x, sp.y, sp.r * sp.life, 0, Math.PI * 2);
+      skySketchCtx.fill();
+    }
+    skySketchCtx.globalAlpha = 1;
+
+    if (sketching || skyDissolve > 0.03 || skySparks.length > 0) {
+      skyAnimRaf = requestAnimationFrame(stepSkyInk);
+    } else {
+      skyAnimRaf = 0;
+    }
+  }
+
+  function ensureSkyInkLoop() {
+    if (!skyAnimRaf) skyAnimRaf = requestAnimationFrame(stepSkyInk);
+  }
+
+  function spawnInkSparks(x, y, count = 3) {
+    for (let i = 0; i < count; i++) {
+      skySparks.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: y + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 1.1,
+        vy: -0.3 - Math.random() * 0.9,
+        r: 1.5 + Math.random() * 2.1,
+        life: 1,
+        color: i % 2 ? '#7be3f6' : '#f6d58e'
+      });
+    }
+  }
 
   function resetSketch() {
     sketchPoints = [];
+    activeRidgeProfile = null;
+    skyTrail = [];
+    skySparks = [];
+    skyDissolve = 0;
+    if (state.mountainTraits) delete state.mountainTraits.ridgeProfile;
     sketchCtx.clearRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+    if (skySketchCtx && skySketchCanvas) skySketchCtx.clearRect(0, 0, skySketchCanvas.width, skySketchCanvas.height);
     document.getElementById('sketchHint').style.display = 'flex';
+    if (skyWhisperEl) {
+      skyWhisperEl.textContent = t('skySketchWhisper');
+      skyWhisperEl.style.opacity = '1';
+    }
+    if (sketchChipBtn) sketchChipBtn.textContent = t('genesisChipSketch');
   }
 
-  function getSketchXY(e) {
-    const rect = sketchCanvas.getBoundingClientRect();
+  function getCanvasXY(canvasEl, e) {
+    const rect = canvasEl.getBoundingClientRect();
     return {
-      x: ((e.clientX - rect.left) / rect.width) * sketchCanvas.width,
-      y: ((e.clientY - rect.top) / rect.height) * sketchCanvas.height
+      x: ((e.clientX - rect.left) / Math.max(1, rect.width)) * canvasEl.width,
+      y: ((e.clientY - rect.top) / Math.max(1, rect.height)) * canvasEl.height
     };
   }
 
+  let sketchSource = 'pad'; // 'pad' | 'sky'
   sketchCanvas.addEventListener('pointerdown', (e) => {
     sketching = true;
+    sketchSource = 'pad';
+    sketchPoints = [];
     sketchCanvas.setPointerCapture(e.pointerId);
     document.getElementById('sketchHint').style.display = 'none';
-    const pt = getSketchXY(e);
+    sketchCtx.clearRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+    const pt = getCanvasXY(sketchCanvas, e);
     sketchPoints.push(pt);
+    audio.unlock();
+    audio.playChime(440);
     sketchCtx.beginPath();
     sketchCtx.moveTo(pt.x, pt.y);
     sketchCtx.strokeStyle = '#f6d58e';
-    sketchCtx.lineWidth = 2.5;
+    sketchCtx.lineWidth = 2.6;
     sketchCtx.lineCap = 'round';
     sketchCtx.shadowColor = '#f6d58e';
     sketchCtx.shadowBlur = 10;
   });
 
   sketchCanvas.addEventListener('pointermove', (e) => {
-    if (!sketching) return;
-    const pt = getSketchXY(e);
+    if (!sketching || sketchSource !== 'pad') return;
+    const pt = getCanvasXY(sketchCanvas, e);
     sketchPoints.push(pt);
     sketchCtx.lineTo(pt.x, pt.y);
     sketchCtx.stroke();
   });
+
+  if (skySketchCanvas) {
+    skySketchCanvas.addEventListener('pointerdown', (e) => {
+      if (genesisOverlay.classList.contains('hidden')) return;
+      resizeSkySketch();
+      sketching = true;
+      sketchSource = 'sky';
+      sketchPoints = [];
+      skyTrail = [];
+      skyDissolve = 1;
+      skySketchCanvas.setPointerCapture(e.pointerId);
+      const pt = getCanvasXY(skySketchCanvas, e);
+      sketchPoints.push(pt);
+      skyTrail.push(pt);
+      spawnInkSparks(pt.x, pt.y, 6);
+      ensureSkyInkLoop();
+      audio.unlock();
+      audio.playChime(440);
+      if (skyWhisperEl) skyWhisperEl.style.opacity = '0.35';
+    });
+
+    skySketchCanvas.addEventListener('pointermove', (e) => {
+      if (!sketching || sketchSource !== 'sky') return;
+      const pt = getCanvasXY(skySketchCanvas, e);
+      sketchPoints.push(pt);
+      skyTrail.push(pt);
+      if (sketchPoints.length % 2 === 0) spawnInkSparks(pt.x, pt.y, 2);
+      ensureSkyInkLoop();
+    });
+  }
 
   let previewDebounce = 0;
   function previewGenesisMountain(customSeed = null) {
@@ -205,7 +421,8 @@ export function initGenesisUI(deps) {
       state.mountainTraits = {
         peak: Number(peakEl.value),
         forest: Number(forestEl.value),
-        islets: Number(isletsEl.value)
+        islets: Number(isletsEl.value),
+        ...(activeRidgeProfile ? { ridgeProfile: activeRidgeProfile } : {})
       };
     }
     state.currentSeed = seed;
@@ -215,10 +432,30 @@ export function initGenesisUI(deps) {
   const stopSketch = () => {
     if (!sketching) return;
     sketching = false;
-    if (sketchPoints.length > 3) previewGenesisMountain();
+    if (sketchPoints.length > 3) {
+      const srcEl = sketchSource === 'sky' && skySketchCanvas ? skySketchCanvas : sketchCanvas;
+      activeRidgeProfile = extractRidgeProfile(sketchPoints, srcEl.width, srcEl.height);
+      if (sketchSource === 'sky') {
+        renderNormalizedPadPreview(sketchPoints, srcEl.width, srcEl.height);
+        for (let i = 0; i < skyTrail.length; i += 4) {
+          spawnInkSparks(skyTrail[i].x, skyTrail[i].y, 2);
+        }
+        ensureSkyInkLoop();
+      }
+      if (skyWhisperEl) {
+        skyWhisperEl.textContent = t('sketchAppliedBadge');
+        skyWhisperEl.style.opacity = '0.9';
+      }
+      if (sketchChipBtn) sketchChipBtn.textContent = `${t('genesisChipSketch')} ✓`;
+      previewGenesisMountain();
+      audio.playChime(659.25);
+      getRenderer()?.spawnPeakRipple(0xf6d58e, null, 0.85);
+    }
   };
   sketchCanvas.addEventListener('pointerup', stopSketch);
   sketchCanvas.addEventListener('pointercancel', stopSketch);
+  skySketchCanvas?.addEventListener('pointerup', stopSketch);
+  skySketchCanvas?.addEventListener('pointercancel', stopSketch);
   document.getElementById('clearSketchBtn').onclick = () => {
     resetSketch();
     previewGenesisMountain();
@@ -271,6 +508,7 @@ export function initGenesisUI(deps) {
     document.querySelectorAll('.genesis-tool-panel').forEach((p) => p.classList.remove('open'));
     document.querySelectorAll('.genesis-tool-chip[data-gpanel]').forEach((b) => b.classList.remove('active'));
     genesisOverlay.classList.remove('hidden');
+    requestAnimationFrame(resizeSkySketch);
   }
 
   async function autoEnsureCloudBind() {
@@ -298,7 +536,8 @@ export function initGenesisUI(deps) {
       state.mountainTraits = {
         peak: Number(peakEl.value),
         forest: Number(forestEl.value),
-        islets: Number(isletsEl.value)
+        islets: Number(isletsEl.value),
+        ...(activeRidgeProfile ? { ridgeProfile: activeRidgeProfile } : {})
       };
       localStorage.setItem('fushan_traits', JSON.stringify(state.mountainTraits));
     }
@@ -313,6 +552,8 @@ export function initGenesisUI(deps) {
     const renderer = getRenderer();
     renderer?.rebuildForSeed(seed, []);
     renderer?.triggerEntryGlide();
+    renderer?.spawnPeakRipple(0xf6d58e, null, 0.95);
+    if (activeRidgeProfile) renderer?.spawnMeteorShower();
     syncPlacedRelicsToMountain();
     genesisOverlay.classList.add('hidden');
     audio.playGuqinChord();
@@ -324,7 +565,7 @@ export function initGenesisUI(deps) {
         setTimeout(() => guideEl.classList.remove('active'), 4000);
       }
     }
-    showToast(t('toastGenesisDone', { id }));
+    showToast(activeRidgeProfile ? t('toastGenesisSketchDone', { id }) : t('toastGenesisDone', { id }));
     loadVisitorStonesFor(seed);
     refreshGalaxyOverview();
     autoEnsureCloudBind();
@@ -358,7 +599,10 @@ export function initGenesisUI(deps) {
             state.mountainTraits = {
               peak: Number(snap.mountainTraits.peak ?? 0.5),
               forest: Number(snap.mountainTraits.forest ?? 0.5),
-              islets: Number(snap.mountainTraits.islets ?? 0.5)
+              islets: Number(snap.mountainTraits.islets ?? 0.5),
+              ...(Array.isArray(snap.mountainTraits.ridgeProfile) && snap.mountainTraits.ridgeProfile.length >= 4
+                ? { ridgeProfile: snap.mountainTraits.ridgeProfile.slice(0, 24).map((v) => Number(v) || 0) }
+                : {})
             };
             localStorage.setItem('fushan_traits', JSON.stringify(state.mountainTraits));
           }

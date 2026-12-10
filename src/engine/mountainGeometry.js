@@ -45,12 +45,15 @@ export function createNebulaCloudTexture() {
   return tex;
 }
 
-// 与网格分辨率无关的连续谐波地形生成，确保星海低模预览与登岛高模轮廓完全一致
+// 与网格分辨率无关的连续谐波地形生成，支持创世手绘山脊曲线 ridgeProfile 真实塑形
 export function buildFloatingMountainGeometry(seed, detail = 'high', traits = null) {
   const rand = mulberry32(seed);
   const peakFactor = traits && Number.isFinite(Number(traits.peak))
     ? 0.78 + Math.max(0, Math.min(1, Number(traits.peak))) * 0.48
     : 1.0;
+  const ridgeProfile = Array.isArray(traits?.ridgeProfile) && traits.ridgeProfile.length >= 4
+    ? traits.ridgeProfile.map((v) => Math.max(0.02, Math.min(1, Number(v) || 0)))
+    : null;
   const rings = detail === 'high' ? 9 : 6;
   const segs = detail === 'high' ? 28 : 16;
   const positions = [];
@@ -81,6 +84,16 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
     );
   }
 
+  function sampleRidgeProfile(x) {
+    if (!ridgeProfile) return 0;
+    const u = Math.max(0, Math.min(1, (x / 1.55 + 1) * 0.5));
+    const f = u * (ridgeProfile.length - 1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(ridgeProfile.length - 1, i0 + 1);
+    const frac = f - i0;
+    return ridgeProfile[i0] * (1 - frac) + ridgeProfile[i1] * frac;
+  }
+
   function sampleTopHeight(x, z) {
     let h = 0.25;
     for (const p of peaks) {
@@ -90,10 +103,18 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       h += p.height * Math.exp(-d2 / (p.width * p.width));
     }
     const ridge = Math.sin(x * 3.8 + seed * 0.01) * Math.cos(z * 3.5) * 0.14;
+    if (ridgeProfile) {
+      const drawn = 0.24 + sampleRidgeProfile(x) * 2.15 * peakFactor;
+      const spineWeight = Math.exp(-(z * z) / 0.92);
+      const blend = 0.84 * spineWeight;
+      h = h * (1 - blend) + drawn * blend + ridge * 0.55;
+      return h;
+    }
     return h + ridge;
   }
 
   const topCenterY = sampleTopHeight(0, 0);
+  let maxPeakY = topCenterY;
   positions.push(0, topCenterY, 0);
   uvs.push(0.5, 0.5);
   heightAttr.push(topCenterY);
@@ -109,6 +130,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       const z = Math.sin(a) * rad;
       const edgeDrop = t === 1 ? -0.05 : 0;
       const y = sampleTopHeight(x, z) * (1 - t * 0.42) + edgeDrop + Math.sin(a * 4 + ph2) * 0.04;
+      if (y > maxPeakY) maxPeakY = y;
       positions.push(x, y, z);
       uvs.push(0.5 + x * 0.25, 0.5 + z * 0.25);
       heightAttr.push(y);
@@ -159,7 +181,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heightAttr, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return { geo, surfaceSpots, peakY: topCenterY };
+  return { geo, surfaceSpots, peakY: maxPeakY };
 }
 
 // 与登岛着色器同源的三段海拔分层顶点色（岩底 → 山腰 → 峰顶 + AO）

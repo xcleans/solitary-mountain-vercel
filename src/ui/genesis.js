@@ -594,8 +594,10 @@ export function initGenesisUI(deps) {
 
     document.getElementById('genesisPromptInput').value = '';
     document.getElementById('genesisRestoreBox').style.display = 'none';
+    const onboardedNow = getIsOnboarded();
+    genesisOverlay.classList.toggle('recast-mode', onboardedNow);
     const cancelBtn = document.getElementById('genesisCancelBtn');
-    if (cancelBtn) cancelBtn.style.display = getIsOnboarded() ? 'inline-block' : 'none';
+    if (cancelBtn) cancelBtn.style.display = onboardedNow ? 'inline-block' : 'none';
 
     const previewEl = document.getElementById('genesisSeedPreview');
     if (previewEl) previewEl.textContent = getPlanetId();

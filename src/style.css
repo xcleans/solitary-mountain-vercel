@@ -160,6 +160,15 @@ body.in-genesis #zoomGuideHalo {
   pointer-events: auto;
   display: flex; align-items: center; gap: 8px;
 }
+.genesis-overlay.recast-mode .genesis-brand,
+.genesis-overlay.recast-mode .genesis-lang-row,
+.genesis-overlay.recast-mode #genesisRestoreToggle,
+.genesis-overlay.recast-mode #skySketchWhisper {
+  display: none !important;
+}
+.genesis-overlay.recast-mode .genesis-top {
+  justify-content: flex-end;
+}
 .genesis-lang-row { display: flex; align-items: center; gap: 4px; margin: 0; }
 .genesis-ghost-btn {
   background: none; border: none; color: var(--muted); font-size: 12px; cursor: pointer;

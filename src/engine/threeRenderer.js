@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sampleBreath } from './breath.js';
+import { getRealCelestialInfo } from './celestial.js';
 import { buildCosmicWeb, buildDynamicNebulae, buildSuperClusters } from './cosmicLayers.js';
 import { disposeObject } from './dispose.js';
 import { createMicroWorld } from './microWorld.js';
@@ -129,6 +130,7 @@ export class ThreeWebGLRenderer {
       initialCompanion: this.state.companionId || 'traveler'
     });
     this._buildCelestialBody();
+    this._buildPeriodicComet();
     this._buildFoldSeamRing();
     this._buildWormholeTunnel();
 
@@ -391,11 +393,79 @@ export class ThreeWebGLRenderer {
       });
     });
     this._rebuildResonanceLines();
+    this._rebuildConstellationTrail();
+  }
+
+  setConstellationTrail(planetIds = [], visible = true) {
+    this._constellationIds = Array.isArray(planetIds) ? planetIds.filter(Boolean) : [];
+    this._constellationVisible = Boolean(visible);
+    this._rebuildConstellationTrail();
+  }
+
+  _rebuildConstellationTrail() {
+    if (this.constellationLine) {
+      disposeObject(this.constellationLine);
+      this.galaxyGroup.remove(this.constellationLine);
+      this.constellationLine = null;
+      this.constellationMat = null;
+    }
+    if (!this._constellationVisible || !this._constellationIds?.length || !this.galaxyNodes.length) return;
+    const byId = new Map(this.galaxyNodes.map((n) => [n.planet.planetId, n]));
+    const pts = [new THREE.Vector3(0, 0.7, 0)];
+    for (const pid of this._constellationIds) {
+      const node = byId.get(pid);
+      if (node && !node.planet.isHome) {
+        pts.push(new THREE.Vector3(node.planet.x, (node.planet.y || 0) + 0.7, node.planet.z));
+      }
+    }
+    if (pts.length < 2) return;
+    this.constellationMat = new THREE.LineBasicMaterial({
+      color: 0x7be3f6,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending
+    });
+    this.constellationLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.constellationMat);
+    this.galaxyGroup.add(this.constellationLine);
   }
 
   setResonanceLinks(planetIds = []) {
     this._resonancePlanetIds = new Set((planetIds || []).filter(Boolean));
     this._rebuildResonanceLines();
+    this._rebuildConstellationTrail();
+  }
+
+  setConstellationTrail(planetIds = [], visible = true) {
+    this._constellationIds = Array.isArray(planetIds) ? planetIds.filter(Boolean) : [];
+    this._constellationVisible = Boolean(visible);
+    this._rebuildConstellationTrail();
+  }
+
+  _rebuildConstellationTrail() {
+    if (this.constellationLine) {
+      disposeObject(this.constellationLine);
+      this.galaxyGroup.remove(this.constellationLine);
+      this.constellationLine = null;
+      this.constellationMat = null;
+    }
+    if (!this._constellationVisible || !this._constellationIds?.length || !this.galaxyNodes.length) return;
+    const byId = new Map(this.galaxyNodes.map((n) => [n.planet.planetId, n]));
+    const pts = [new THREE.Vector3(0, 0.7, 0)];
+    for (const pid of this._constellationIds) {
+      const node = byId.get(pid);
+      if (node && !node.planet.isHome) {
+        pts.push(new THREE.Vector3(node.planet.x, (node.planet.y || 0) + 0.7, node.planet.z));
+      }
+    }
+    if (pts.length < 2) return;
+    this.constellationMat = new THREE.LineBasicMaterial({
+      color: 0x7be3f6,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending
+    });
+    this.constellationLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.constellationMat);
+    this.galaxyGroup.add(this.constellationLine);
   }
 
   _rebuildResonanceLines() {
@@ -1099,10 +1169,103 @@ export class ThreeWebGLRenderer {
   }
 
   _buildCelestialBody() {
-    const geo = new THREE.SphereGeometry(0.42, 24, 24);
-    this.celestialMat = new THREE.MeshBasicMaterial({ color: 0xffe6b8 });
+    const geo = new THREE.SphereGeometry(0.48, 32, 32);
+    const cel = getRealCelestialInfo(new Date(), 'zh');
+    this.celestialUniforms = {
+      uColor: { value: new THREE.Color(0xffe6b8) },
+      uPhase: { value: cel.phase } // 0=新月, 0.5=满月, 1=新月
+    };
+    this.celestialMat = new THREE.ShaderMaterial({
+      uniforms: this.celestialUniforms,
+      vertexShader: `
+        varying vec3 vNormal;
+        void main() {
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uPhase;
+        varying vec3 vNormal;
+        void main() {
+          float angle = uPhase * 6.2831853;
+          vec3 lightDir = normalize(vec3(sin(angle), 0.12, -cos(angle)));
+          float ndl = dot(normalize(vNormal), lightDir);
+          float lit = smoothstep(-0.08, 0.14, ndl);
+          float maria = 0.9 + 0.1 * sin(vNormal.x * 7.0 + vNormal.y * 5.0) * cos(vNormal.z * 6.0);
+          vec3 darkSide = uColor * 0.08;
+          vec3 col = mix(darkSide, uColor * maria, lit);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
     this.celestial = new THREE.Mesh(geo, this.celestialMat);
+    this.celestialHaloMat = new THREE.SpriteMaterial({
+      map: this.particleTex,
+      color: 0xffe6b8,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.celestialHalo = new THREE.Sprite(this.celestialHaloMat);
+    this.celestialHalo.scale.setScalar(2.6);
+    this.celestial.add(this.celestialHalo);
     this.scene.add(this.celestial);
+  }
+
+  // 28 天周期「浮山长尾彗星」过境（孤山远空与星海总图均可见）
+  _buildPeriodicComet() {
+    this.cometGroup = new THREE.Group();
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xe0f7ff })
+    );
+    const comaMat = new THREE.SpriteMaterial({
+      map: this.particleTex,
+      color: 0x7be3f6,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const coma = new THREE.Sprite(comaMat);
+    coma.scale.setScalar(1.9);
+
+    const tailCount = 44;
+    const tPos = new Float32Array(tailCount * 3);
+    const tCols = new Float32Array(tailCount * 3);
+    const cHead = new THREE.Color(0x7be3f6);
+    const cTail = new THREE.Color(0xf6d58e);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < tailCount; i++) {
+      const f = i / (tailCount - 1);
+      tPos[i * 3] = -f * 7.5 + Math.sin(i * 1.7) * f * 0.45;
+      tPos[i * 3 + 1] = f * 2.2 + Math.cos(i * 2.1) * f * 0.35;
+      tPos[i * 3 + 2] = -f * 2.8 + Math.sin(i * 2.5) * f * 0.4;
+      tmp.copy(cHead).lerp(cTail, f);
+      const fade = 1 - f * 0.82;
+      tCols[i * 3] = tmp.r * fade;
+      tCols[i * 3 + 1] = tmp.g * fade;
+      tCols[i * 3 + 2] = tmp.b * fade;
+    }
+    const tGeo = new THREE.BufferGeometry();
+    tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+    tGeo.setAttribute('color', new THREE.BufferAttribute(tCols, 3));
+    this.cometTailMat = new THREE.PointsMaterial({
+      size: 0.52,
+      map: this.particleTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const tail = new THREE.Points(tGeo, this.cometTailMat);
+    this.cometGroup.add(head, coma, tail);
+    this.cometComaMat = comaMat;
+    this.scene.add(this.cometGroup);
   }
 
   _buildFoldSeamRing() {
@@ -1712,8 +1875,33 @@ export class ThreeWebGLRenderer {
     this.leyMat.color.setHex(seasonA.leyHex);
     this.leyMat.opacity = (0.22 + breathMain * 0.26) * mountainVis;
     this.voidHaloMat.opacity = (0.06 + breathHalo * 0.12) * mountainVis;
-    this.celestialMat.color.setHex(tod.sunHex);
+    if (this.celestialUniforms) {
+      this.celestialUniforms.uColor.value.setHex(tod.sunHex);
+      const fullness = 1 - Math.abs(this.celestialUniforms.uPhase.value - 0.5) * 2;
+      this.celestialHaloMat.color.setHex(tod.sunHex);
+      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis;
+      this.celestialHalo.scale.setScalar(2.1 + fullness * 1.15);
+    }
     this.celestial.visible = mountainVis > 0.05;
+
+    // 28 天周期「浮山长尾彗星」轨道运行（近地点 12..18 日最明亮，星海与孤山皆可见）
+    if (this.cometGroup) {
+      const cyclePos = (((s.day - 1) % 28) / 28) * Math.PI * 2 + s.time * 0.015 * dir;
+      const nearPerihelion = 1 - Math.min(1, Math.abs(((s.day - 1) % 28) - 14) / 14);
+      const cometR = sl < -1.2 ? 72 : 17.5;
+      const cometScale = sl < -1.2 ? 3.2 : 0.72;
+      this.cometGroup.position.set(
+        Math.cos(cyclePos) * cometR,
+        (sl < -1.2 ? 16 : 6.4) + Math.sin(cyclePos * 2) * (sl < -1.2 ? 10 : 2.2),
+        Math.sin(cyclePos) * cometR - (sl < -1.2 ? 0 : 8)
+      );
+      this.cometGroup.rotation.y = -cyclePos + Math.PI / 2;
+      this.cometGroup.scale.setScalar(cometScale);
+      const cometVis = (0.38 + nearPerihelion * 0.62) * (1 - cosmicWebVis * 0.85);
+      this.cometGroup.visible = cometVis > 0.05;
+      this.cometComaMat.opacity = cometVis * 0.85;
+      this.cometTailMat.opacity = cometVis * 0.72;
+    }
 
     this.weatherSystem?.update({
       effectiveWeather,
@@ -2087,6 +2275,9 @@ export class ThreeWebGLRenderer {
     }
     if (this.resonanceLineMat) {
       this.resonanceLineMat.opacity = (0.28 + breathMain * 0.28) * Math.max(starPointVis, clusterVis);
+    }
+    if (this.constellationMat) {
+      this.constellationMat.opacity = (0.34 + breathMain * 0.24) * Math.max(starPointVis, clusterVis);
     }
 
     // 待拆封双生尾迹星悬停脉冲动画

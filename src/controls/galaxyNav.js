@@ -250,6 +250,7 @@ export function createGalaxyNav(deps) {
       renderer?.triggerEntryGlide();
       syncPlacedRelicsToMountain();
       loadVisitorStonesFor(targetSeed);
+      recordConstellationVisit(planet.planetId);
       trackFunnelEvent('warp_planet');
       showToast(t('toastWarpExiled', { id: planet.planetId }));
     } else {
@@ -263,8 +264,20 @@ export function createGalaxyNav(deps) {
       renderer?.triggerEntryGlide();
       syncPlacedRelicsToMountain();
       loadVisitorStonesFor(targetSeed);
+      recordConstellationVisit(planet.planetId);
       showToast(t('toastViewTraveler', { id: planet.planetId }));
     }
+  }
+
+  function recordConstellationVisit(pid) {
+    if (!pid) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem('fushan_constellation_trail') || '[]');
+      const next = [pid, ...prev.filter((id) => id !== pid)].slice(0, 16);
+      localStorage.setItem('fushan_constellation_trail', JSON.stringify(next));
+      const vis = localStorage.getItem('fushan_constellation_vis') !== '0';
+      getRenderer()?.setConstellationTrail(next, vis);
+    } catch {}
   }
 
   function enterPlanetFromGalaxy(planet, targetScale = 0.0) {

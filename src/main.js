@@ -152,7 +152,24 @@ function syncAgeAndResonance() {
     const links = JSON.parse(localStorage.getItem('fushan_resonance_links') || '[]')
       .filter((x) => x && nowTs - Number(x.at || 0) < 24 * 3600 * 1000);
     renderer?.setResonanceLinks(links.map((x) => x.planetId));
+    const trail = JSON.parse(localStorage.getItem('fushan_constellation_trail') || '[]');
+    const vis = localStorage.getItem('fushan_constellation_vis') !== '0';
+    renderer?.setConstellationTrail(trail, vis);
+    const cBtn = document.getElementById('constellationToggleBtn');
+    if (cBtn) cBtn.classList.toggle('active', vis);
   } catch {}
+}
+
+const constellationToggleBtn = document.getElementById('constellationToggleBtn');
+if (constellationToggleBtn) {
+  constellationToggleBtn.onclick = () => {
+    const nextVis = localStorage.getItem('fushan_constellation_vis') === '0';
+    localStorage.setItem('fushan_constellation_vis', nextVis ? '1' : '0');
+    constellationToggleBtn.classList.toggle('active', nextVis);
+    syncAgeAndResonance();
+    audio.playChime(nextVis ? 587 : 440);
+    showToast(nextVis ? t('toastConstellationOn') : t('toastConstellationOff'));
+  };
 }
 
 function saveArchive(syncCloud = true) {

@@ -1,18 +1,61 @@
 import * as THREE from 'three';
 import { mulberry32 } from './seasons.js';
 
-// 6 大深空双层星云（大幅拓宽宇宙间距，浮山星云居于原点，半径 115 容纳疏朗星海）
+// 6 大深空双层星云（融合 NASA 公共领域实拍星云懒加载贴图 + 3D 旋臂星尘粒子）
 export const NEBULA_DEFS = [
-  { name: '浮山星云 · Fushan', cx: 0, cy: 0, cz: 0, radius: 115, count: 1150, c1: 0x38bdf8, c2: 0xf6d58e, spin: 0.015 },
-  { name: '玫瑰尘埃云 · Rosette', cx: 245, cy: 36, cz: -175, radius: 98, count: 680, c1: 0xf472b6, c2: 0xc084fc, spin: -0.013 },
-  { name: '琥珀旋臂 · Amber Arm', cx: -260, cy: -30, cz: -150, radius: 105, count: 700, c1: 0xf59e0b, c2: 0xfde68a, spin: 0.012 },
-  { name: '幽蓝深渊 · Indigo Rift', cx: 210, cy: -42, cz: 225, radius: 102, count: 640, c1: 0x3b82f6, c2: 0x67e8f9, spin: -0.014 },
-  { name: '翡翠星幕 · Jade Veil', cx: -215, cy: 40, cz: 230, radius: 95, count: 620, c1: 0x34d399, c2: 0x7be3f6, spin: 0.015 },
-  { name: '银灰古星团 · Relic Halo', cx: 25, cy: 62, cz: -310, radius: 92, count: 580, c1: 0x94a3b8, c2: 0xe2e8f0, spin: -0.011 }
+  { name: '浮山星云 · Carina', catalog: 'NGC 3372', texUrl: '/textures/nebulae/carina.jpg', cx: 0, cy: 0, cz: 0, radius: 115, count: 1050, c1: 0x38bdf8, c2: 0xf6d58e, spin: 0.015 },
+  { name: '玫瑰尘埃云 · Rosette', catalog: 'NGC 2237', texUrl: '/textures/nebulae/rosette.jpg', cx: 245, cy: 36, cz: -175, radius: 98, count: 640, c1: 0xf472b6, c2: 0xc084fc, spin: -0.013 },
+  { name: '礁湖琥珀云 · Lagoon', catalog: 'M8', texUrl: '/textures/nebulae/lagoon.jpg', cx: -260, cy: -30, cz: -150, radius: 105, count: 660, c1: 0xf59e0b, c2: 0xfde68a, spin: 0.012 },
+  { name: '上帝之眼 · Helix', catalog: 'NGC 7293', texUrl: '/textures/nebulae/helix.jpg', cx: 210, cy: -42, cz: 225, radius: 102, count: 600, c1: 0x3b82f6, c2: 0x67e8f9, spin: -0.014 },
+  { name: '猎户翡翠幕 · Orion', catalog: 'M42', texUrl: '/textures/nebulae/orion.jpg', cx: -215, cy: 40, cz: 230, radius: 95, count: 580, c1: 0x34d399, c2: 0x7be3f6, spin: 0.015 },
+  { name: '蜘蛛古星团 · Tarantula', catalog: 'NGC 2070', texUrl: '/textures/nebulae/tarantula.jpg', cx: 25, cy: 62, cz: -310, radius: 92, count: 540, c1: 0x94a3b8, c2: 0xe2e8f0, spin: -0.011 }
 ];
 
-// 第 6 层级：双层混合星云（底层大尺寸柔光云气 Sprite + 上层高密度旋臂星尘粒子 + 银河斜贯尘带）
-export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex }) {
+function createNasaNebulaBillboardMat(fallbackTex, tintHex) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uMap: { value: fallbackTex },
+      uTint: { value: new THREE.Color(tintHex) },
+      uOpacity: { value: 0.0 },
+      uHasPhoto: { value: 0.0 }
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D uMap;
+      uniform vec3 uTint;
+      uniform float uOpacity;
+      uniform float uHasPhoto;
+      void main() {
+        vec2 c = vUv - 0.5;
+        float r = length(c) * 2.0;
+        if (r > 1.0) discard;
+        float radialMask = pow(smoothstep(1.0, 0.22, r), 1.45);
+        vec4 tex = texture2D(uMap, vUv);
+        vec3 photoCol = max(tex.rgb - vec3(0.05), vec3(0.0)) * 1.38;
+        photoCol = mix(photoCol, photoCol * uTint * 1.35, 0.24);
+        vec3 fallbackCol = tex.rgb * uTint;
+        vec3 col = mix(fallbackCol, photoCol, uHasPhoto);
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        float alpha = radialMask * mix(tex.a * 0.45, smoothstep(0.03, 0.38, luma), uHasPhoto) * uOpacity;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `
+  });
+}
+
+// 第 6 层级：双层混合星云（NASA 实拍懒加载双层柔边星云 + 上层 3D 旋臂星尘粒子 + 银河斜贯尘带）
+export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex, mobile = false }) {
   const milkyWaySprites = [];
   const nebulaClouds = [];
 
@@ -34,6 +77,8 @@ export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex }) {
     milkyWaySprites.push({ sp, mat, baseOp: 0.14 + mwRand() * 0.08 });
   }
 
+  const sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
+
   for (const def of NEBULA_DEFS) {
     const rand = mulberry32(Math.abs(def.cx * 31 + def.cz * 17 + def.count) + 99);
     const group = new THREE.Group();
@@ -43,8 +88,18 @@ export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex }) {
     const colB = new THREE.Color(def.c2);
     const tmp = new THREE.Color();
 
+    // NASA 实拍懒加载双层反向自转星云 Billboard（无正交平面切片边线）
+    const photoMatA = createNasaNebulaBillboardMat(cloudTex, def.c1);
+    const photoMatB = createNasaNebulaBillboardMat(cloudTex, def.c2);
+    const photoPlaneA = new THREE.Mesh(sharedPlaneGeo, photoMatA);
+    const photoPlaneB = new THREE.Mesh(sharedPlaneGeo, photoMatB);
+    photoPlaneA.scale.setScalar(def.radius * 2.3);
+    photoPlaneB.scale.setScalar(def.radius * 1.9);
+    group.add(photoPlaneA, photoPlaneB);
+
     const puffSprites = [];
-    for (let i = 0; i < 14; i++) {
+    const puffCount = mobile ? 6 : 10;
+    for (let i = 0; i < puffCount; i++) {
       const arm = i % 3;
       const radial = i < 2 ? rand() * def.radius * 0.18 : (0.18 + rand() * 0.72) * def.radius;
       const twist = (radial / def.radius) * 2.8 + (arm * Math.PI * 2) / 3 + (rand() - 0.5) * 0.5;
@@ -65,15 +120,16 @@ export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex }) {
         (rand() - 0.5) * def.radius * 0.22,
         Math.sin(twist) * radial
       );
-      const baseScale = (i < 2 ? 1.15 : 0.65 + rand() * 0.68) * def.radius;
+      const baseScale = (i < 2 ? 1.05 : 0.60 + rand() * 0.62) * def.radius;
       sp.scale.setScalar(baseScale);
       group.add(sp);
-      puffSprites.push({ sp, mat: sMat, baseScale, baseOp: i < 2 ? 0.24 : 0.13 + rand() * 0.1 });
+      puffSprites.push({ sp, mat: sMat, baseScale, baseOp: i < 2 ? 0.16 : 0.09 + rand() * 0.07 });
     }
 
-    const pos = new Float32Array(def.count * 3);
-    const cols = new Float32Array(def.count * 3);
-    for (let i = 0; i < def.count; i++) {
+    const ptCount = mobile ? Math.round(def.count * 0.55) : def.count;
+    const pos = new Float32Array(ptCount * 3);
+    const cols = new Float32Array(ptCount * 3);
+    for (let i = 0; i < ptCount; i++) {
       const arm = i % 3;
       const radial = Math.pow(rand(), 0.72) * def.radius;
       const twist = (radial / def.radius) * 3.2 + (arm * Math.PI * 2) / 3;
@@ -95,7 +151,7 @@ export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex }) {
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
 
     const dustMat = new THREE.PointsMaterial({
-      size: def.cx === 0 ? 5.8 : 7.2,
+      size: def.cx === 0 ? 4.4 : 5.4,
       map: particleTex,
       vertexColors: true,
       transparent: true,
@@ -108,10 +164,32 @@ export function buildDynamicNebulae({ nebulaGroup, cloudTex, particleTex }) {
     group.add(points);
 
     nebulaGroup.add(group);
-    nebulaClouds.push({ def, group, points, dustMat, puffSprites });
+    nebulaClouds.push({ def, group, points, dustMat, puffSprites, photoPlaneA, photoPlaneB, photoMatA, photoMatB });
   }
 
-  return { milkyWaySprites, nebulaClouds };
+  let nasaTriggered = false;
+  function ensureNasaTexturesLoaded() {
+    if (nasaTriggered) return;
+    nasaTriggered = true;
+    const loader = new THREE.TextureLoader();
+    for (const nc of nebulaClouds) {
+      if (!nc.def.texUrl) continue;
+      loader.load(
+        nc.def.texUrl,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          nc.photoMatA.uniforms.uMap.value = tex;
+          nc.photoMatB.uniforms.uMap.value = tex;
+          nc.photoMatA.uniforms.uHasPhoto.value = 1.0;
+          nc.photoMatB.uniforms.uHasPhoto.value = 1.0;
+        },
+        undefined,
+        () => {}
+      );
+    }
+  }
+
+  return { milkyWaySprites, nebulaClouds, ensureNasaTexturesLoaded };
 }
 
 // 第 7 层级：超星系团（14 座环绕本星云群的远方螺旋/椭圆星系团 + 微光引力桥）

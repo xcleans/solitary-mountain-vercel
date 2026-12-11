@@ -164,6 +164,10 @@ export function createGestureController(deps) {
   });
 
   container.addEventListener('pointermove', (e) => {
+    // 悬停或轻划底部垂落地脉光丝 → 抚弦成音（五声音阶古琴）
+    if (pointers.size <= 1) {
+      getRenderer()?.handlePointerHover?.(e.clientX, e.clientY);
+    }
     if (!pointers.has(e.pointerId)) return;
     const prev = pointers.get(e.pointerId);
     const curr = { x: e.clientX, y: e.clientY };

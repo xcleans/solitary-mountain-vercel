@@ -21,36 +21,38 @@ export function createWeatherSystem({ scene, particleCount = 280, particleTex = 
   const points = new THREE.Points(geo, mat);
   scene.add(points);
 
-  function update({ effectiveWeather, soundscapePreset, seasonA, mountainVis, time, dir }) {
+  function update({ effectiveWeather, soundscapePreset, seasonA, mountainVis, time, dir, windBoost = 0 }) {
     const isTempleRain = soundscapePreset === 'temple_rain';
     const isRain = effectiveWeather === 'rain' || isTempleRain;
     if (isTempleRain) {
       mat.color.setHex(0x7dd3fc);
-      mat.size = 0.068;
+      mat.size = 0.095;
     } else if (effectiveWeather === 'rain') {
       mat.color.setHex(0x88c9f9);
-      mat.size = 0.06;
+      mat.size = 0.088;
     } else if (effectiveWeather === 'snow') {
       mat.color.setHex(0xffffff);
-      mat.size = 0.095;
+      mat.size = 0.145;
     } else if (effectiveWeather === 'fog') {
       mat.color.setHex(0xd6e4f0);
-      mat.size = 0.16;
+      mat.size = 0.22;
     } else {
       mat.color.setHex(seasonA.particleHex);
-      mat.size = 0.085;
+      mat.size = 0.135;
     }
     mat.opacity = (isTempleRain ? 0.84 : 0.72) * mountainVis;
 
     if (mountainVis <= 0.02) return;
     const wPos = points.geometry.attributes.position;
-    const fallSpeed = isRain ? 0.085 : (effectiveWeather === 'fog' ? -0.006 : 0.016);
+    const gust = Math.max(0, Math.min(1, windBoost));
+    const fallSpeed = isRain ? 0.085 : (effectiveWeather === 'fog' ? -0.006 : 0.016 + gust * 0.012);
     for (let i = 0; i < wPos.count; i++) {
-      let y = wPos.getY(i) - fallSpeed * dir;
-      let x = wPos.getX(i) + (isRain ? -0.01 : Math.sin(time + i) * 0.003);
+      let y = wPos.getY(i) - fallSpeed * dir + gust * 0.028 * Math.sin(time * 4 + i);
+      let x = wPos.getX(i) + (isRain ? -0.01 : Math.sin(time + i) * 0.003) + gust * 0.095;
       if (y < -4) y = 4;
       if (y > 4) y = -4;
       if (x < -5) x = 5;
+      if (x > 5) x = -5;
       wPos.setXYZ(i, x, y, wPos.getZ(i));
     }
     wPos.needsUpdate = true;

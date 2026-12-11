@@ -118,6 +118,7 @@ export function createSharedEcologyUniforms() {
   return {
     uTime: { value: 0 },
     uBreath: { value: 0 },
+    uWindStrength: { value: 1.0 },
     uFoldActive: { value: 0 },
     uStyleMode: { value: 0.0 },
     uSnowLineOffset: { value: 0.10 },
@@ -532,7 +533,43 @@ function getBaseEcologyGeos() {
   trunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(tPos, 3));
   trunkGeo.setAttribute('normal', new THREE.Float32BufferAttribute(tNorm, 3));
 
-  // 3) 5 层扁平飘逸云片松冠
+  function applySphericalNormals(geo, centerY, blend = 0.72) {
+    geo.computeVertexNormals();
+    const pos = geo.attributes.position;
+    const nrm = geo.attributes.normal;
+    const v = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.set(pos.getX(i), pos.getY(i) - centerY, pos.getZ(i)).normalize();
+      n.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).lerp(v, blend).normalize();
+      nrm.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+
+  function mergeSpeciesParts(parts) {
+    let total = 0;
+    for (const p of parts) total += p.attributes.position.count;
+    const pos = new Float32Array(total * 3);
+    const nrm = new Float32Array(total * 3);
+    const hasTier = Boolean(parts[0].attributes.aTier);
+    const tiers = hasTier ? new Float32Array(total) : null;
+    let off = 0;
+    for (const p of parts) {
+      const c = p.attributes.position.count;
+      pos.set(p.attributes.position.array, off * 3);
+      nrm.set(p.attributes.normal.array, off * 3);
+      if (hasTier && p.attributes.aTier) tiers.set(p.attributes.aTier.array, off);
+      off += c;
+      p.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    if (hasTier) g.setAttribute('aTier', new THREE.BufferAttribute(tiers, 1));
+    return g;
+  }
+
+  // 3) 5 层扁平飘逸云片松冠（球面柔和法线）
   const pads = [
     { x: 0.09, y: 0.36, z: 0.02, rx: 0.155, ry: 0.066, rz: 0.135, tier: 1.0 },
     { x: -0.14, y: 0.26, z: -0.01, rx: 0.135, ry: 0.056, rz: 0.12, tier: 0.55 },
@@ -540,9 +577,7 @@ function getBaseEcologyGeos() {
     { x: 0.16, y: 0.31, z: -0.05, rx: 0.105, ry: 0.046, rz: 0.095, tier: 0.65 },
     { x: -0.03, y: 0.41, z: -0.02, rx: 0.11, ry: 0.05, rz: 0.105, tier: 1.0 }
   ];
-  const cPos = [], cNorm = [], cTiers = [];
-  for (let pi = 0; pi < pads.length; pi++) {
-    const pd = pads[pi];
+  const pineParts = pads.map((pd, pi) => {
     const ico = new THREE.IcosahedronGeometry(1, 2);
     const pa = ico.attributes.position;
     for (let i = 0; i < pa.count; i++) {
@@ -552,20 +587,51 @@ function getBaseEcologyGeos() {
       const s = 0.86 + n * 0.32;
       pa.setXYZ(i, pd.x + vx * pd.rx * s, pd.y + domeY * pd.ry * s, pd.z + vz * pd.rz * s);
     }
-    ico.computeVertexNormals();
     const ni = ico.toNonIndexed();
-    const npa = ni.attributes.position.array;
-    const nna = ni.attributes.normal.array;
-    for (let k = 0; k < npa.length; k++) cPos.push(npa[k]);
-    for (let k = 0; k < nna.length; k++) cNorm.push(nna[k]);
-    for (let k = 0; k < npa.length / 3; k++) cTiers.push(pd.tier);
     ico.dispose();
-    ni.dispose();
-  }
-  const canopyGeo = new THREE.BufferGeometry();
-  canopyGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
-  canopyGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cNorm, 3));
-  canopyGeo.setAttribute('aTier', new THREE.Float32BufferAttribute(cTiers, 1));
+    applySphericalNormals(ni, pd.y - 0.02, 0.72);
+    ni.setAttribute('aTier', new THREE.BufferAttribute(new Float32Array(ni.attributes.position.count).fill(pd.tier), 1));
+    return ni;
+  });
+  const canopyGeo = mergeSpeciesParts(pineParts);
+
+  // 3b) 高海拔雪岭冷杉/翠柏
+  const firTrunkGeo = new THREE.CylinderGeometry(0.008, 0.022, 0.42, 6).toNonIndexed();
+  firTrunkGeo.translate(0, 0.21, 0);
+  firTrunkGeo.computeVertexNormals();
+  const firCanopyGeo = mergeSpeciesParts([
+    { y: 0.20, r: 0.132, h: 0.20, tier: 0.35 },
+    { y: 0.32, r: 0.105, h: 0.18, tier: 0.68 },
+    { y: 0.43, r: 0.074, h: 0.16, tier: 1.0 }
+  ].map((c) => {
+    const g = new THREE.ConeGeometry(c.r, c.h, 7).toNonIndexed();
+    g.translate(0, c.y, 0);
+    applySphericalNormals(g, c.y - 0.04, 0.64);
+    g.setAttribute('aTier', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(c.tier), 1));
+    return g;
+  }));
+
+  // 3c) 溪畔伞冠花树/红枫
+  const mapleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-0.02, 0.12, 0.02),
+    new THREE.Vector3(0.03, 0.26, 0.0)
+  ]);
+  const mapleTrunkGeo = new THREE.TubeGeometry(mapleCurve, 7, 0.019, 6, false).toNonIndexed();
+  mapleTrunkGeo.computeVertexNormals();
+  const mapleCanopyGeo = mergeSpeciesParts([
+    { x: 0.02, y: 0.30, z: 0.01, r: 0.145, tier: 0.92 },
+    { x: -0.09, y: 0.26, z: 0.05, r: 0.11, tier: 0.62 },
+    { x: 0.11, y: 0.25, z: -0.05, r: 0.105, tier: 0.55 },
+    { x: 0.0, y: 0.34, z: -0.05, r: 0.10, tier: 1.0 }
+  ].map((b) => {
+    const g = new THREE.IcosahedronGeometry(b.r, 1).toNonIndexed();
+    g.scale(1.18, 0.72, 1.15);
+    g.translate(b.x, b.y, b.z);
+    applySphericalNormals(g, 0.25, 0.84);
+    g.setAttribute('aTier', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(b.tier), 1));
+    return g;
+  }));
 
   // 4) 振翅仙鹤
   const cranePositions = [
@@ -581,7 +647,18 @@ function getBaseEcologyGeos() {
   const boulderGeo = buildErodedIsletGeometry(303, 0.052);
   const flowerGeo = new THREE.OctahedronGeometry(0.021, 0);
 
-  cachedGeos = { grassGeo, trunkGeo, canopyGeo, craneGeo, boulderGeo, flowerGeo };
+  cachedGeos = {
+    grassGeo,
+    trunkGeo,
+    canopyGeo,
+    firTrunkGeo,
+    firCanopyGeo,
+    mapleTrunkGeo,
+    mapleCanopyGeo,
+    craneGeo,
+    boulderGeo,
+    flowerGeo
+  };
   return cachedGeos;
 }
 
@@ -652,7 +729,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   const disposableGeos = [];
   const disposableMats = [];
 
-  // 1) 蜿蜒小溪与碧水潭
+  // 1) 蜿蜒小溪与碧水潭（2D Flowmap 法线扰动碎金波光 + 天空菲涅耳反射 + 分画风定制水纹）
   const brookMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -661,6 +738,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       uTime: sharedUniforms.uTime,
       uDeepCol: sharedUniforms.uWaterDeepCol,
       uFoamCol: sharedUniforms.uWaterFoamCol,
+      uSkyHorizon: sharedUniforms.uSkyHorizon,
+      uSunDir: sharedUniforms.uSunDir,
+      uStyleMode: sharedUniforms.uStyleMode,
       uVis: sharedUniforms.uMountainVis
     },
     vertexShader: /* glsl */ `
@@ -681,6 +761,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       uniform float uTime;
       uniform vec3 uDeepCol;
       uniform vec3 uFoamCol;
+      uniform vec3 uSkyHorizon;
+      uniform vec3 uSunDir;
+      uniform float uStyleMode;
       uniform float uVis;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -688,17 +771,39 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
         f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
       }
+      float waterH(vec2 p) {
+        float h1 = noise(p * vec2(6.5, 16.0) + vec2(0.0, -uTime * 2.1));
+        float h2 = noise(p * vec2(14.0, 28.0) + vec2(3.1, -uTime * 3.2));
+        return h1 * 0.58 + h2 * 0.42;
+      }
       void main() {
         float centerDist = abs(vUv.x - 0.5) * 2.0;
-        float n1 = noise(vec2(vUv.x * 6.0, vUv.y * 16.0 - uTime * 2.0));
-        float n2 = noise(vec2(vUv.x * 13.0 + 3.1, vUv.y * 28.0 - uTime * 3.1));
-        float caustic = smoothstep(0.45, 0.88, n1 * 0.55 + n2 * 0.45);
-        float cliffRush = smoothstep(0.82, 1.0, vUv.y) * 0.55;
-        float bankFoam = smoothstep(0.58, 0.88, centerDist + n1 * 0.16) * 0.65;
-        vec3 waterBase = mix(uDeepCol, uFoamCol * 0.85, centerDist * 0.35);
-        vec3 col = mix(waterBase, uFoamCol * 1.22, clamp(caustic * 0.58 + bankFoam + cliffRush, 0.0, 1.0));
+        float hC = waterH(vUv);
+        float e = 0.012;
+        float hx = waterH(vUv + vec2(e, 0.0)) - hC;
+        float hy = waterH(vUv + vec2(0.0, e)) - hC;
+        vec3 flowN = normalize(vec3(-hx * 5.0, 1.0, -hy * 5.0));
+
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        col += uFoamCol * pow(1.0 - max(0.0, viewDir.y), 3.0) * 0.3;
+        vec3 halfV = normalize(normalize(uSunDir) + viewDir);
+        float fresnel = pow(1.0 - max(0.0, dot(viewDir, flowN)), 3.2);
+        float sparkle = pow(max(0.0, dot(flowN, halfV)), 68.0) * 1.4;
+
+        float caustic = smoothstep(0.45, 0.88, hC);
+        float cliffRush = smoothstep(0.82, 1.0, vUv.y) * 0.58;
+        float bankFoam = smoothstep(0.58, 0.88, centerDist + hC * 0.16) * 0.66;
+        vec3 waterBase = mix(uDeepCol, uSkyHorizon * 1.12, fresnel * 0.65);
+        vec3 col = mix(waterBase, uFoamCol * 1.20, clamp(caustic * 0.52 + bankFoam + cliffRush, 0.0, 1.0));
+        col += mix(uFoamCol, vec3(1.0, 0.96, 0.84), 0.55) * sparkle;
+
+        if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+          float inkWave = step(0.68, fract(hC * 3.4 + vUv.y * 4.0 - uTime * 0.65));
+          col = mix(col * 0.82, uFoamCol * 1.08, inkWave * 0.42 + bankFoam * 0.48);
+        } else if (uStyleMode > 1.5) {
+          float animeGlint = step(0.77, hC + sparkle * 0.55);
+          col = mix(col, vec3(1.0), animeGlint * 0.68);
+        }
+
         float softEdge = smoothstep(1.0, 0.68, centerDist);
         float headFade = smoothstep(0.0, 0.09, vUv.y);
         gl_FragColor = vec4(col, softEdge * headFade * mix(0.88, 0.56, centerDist) * uVis);
@@ -853,6 +958,36 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     z: lipWorld.z + outDir.z * 0.28
   };
 
+  // 2b) 泉眼与瀑底 3D 周期扩散同心水波涟漪
+  const waterRipples = [];
+  {
+    const springW = field.toWorld(field.streamCenterLX(field.springZ + 0.14), field.springZ + 0.14);
+    const springY = field.sampleSurfaceY(springW.x, springW.z) + 0.056;
+    const rippleRingGeo = new THREE.RingGeometry(0.13, 0.175, 28);
+    disposableGeos.push(rippleRingGeo);
+    for (let i = 0; i < 4; i++) {
+      const isSpring = i < 2;
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xc8f7ff,
+        transparent: true,
+        opacity: 0.5,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      disposableMats.push(rMat);
+      const mesh = new THREE.Mesh(rippleRingGeo, rMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(
+        isSpring ? springW.x : plungeCenter.x + outDir.x * 0.14,
+        isSpring ? springY : plungeCenter.y - 2.18,
+        isSpring ? springW.z : plungeCenter.z + outDir.z * 0.14
+      );
+      group.add(mesh);
+      waterRipples.push({ mesh, mat: rMat, phase: (i % 2) * 0.5, maxScale: isSpring ? 1.3 : 3.0, speed: isSpring ? 0.44 : 0.6 });
+    }
+  }
+
   // 3) 溪畔与崖口青苔河石
   const dummy = new THREE.Object3D();
   const boulderMat = new THREE.MeshStandardMaterial({ color: 0x2c3b4d, roughness: 0.88, metalness: 0.05 });
@@ -928,31 +1063,50 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     uniforms: {
       uTime: sharedUniforms.uTime,
       uBaseCol: sharedUniforms.uMidColorA,
-      uTipCol: sharedUniforms.uGrassTipCol
+      uTipCol: sharedUniforms.uGrassTipCol,
+      uSunDir: sharedUniforms.uSunDir,
+      uWindStrength: sharedUniforms.uWindStrength
     },
     vertexShader: /* glsl */ `
       attribute float aBladeH;
       attribute float aPhase;
       uniform float uTime;
+      uniform float uWindStrength;
       varying float vH;
-      varying float vShade;
+      varying float vWave;
+      varying vec3 vWorldPos;
       void main() {
         vH = aBladeH;
         vec3 p = position;
-        float gust = sin(uTime * 2.0 + aPhase) * 0.04 * aBladeH * aBladeH;
-        p.x += gust;
-        p.z += cos(uTime * 1.6 + aPhase * 1.3) * 0.026 * aBladeH * aBladeH;
-        vShade = 0.78 + 0.22 * sin(aPhase * 2.0);
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+        vec4 instOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        // 世界空间行波风场：成片吉卜力草浪滚过山坡（并响应吹气山风）
+        float w1 = sin(instOrigin.x * 2.4 + instOrigin.z * 1.7 - uTime * 2.35);
+        float w2 = sin(instOrigin.x * 4.8 - instOrigin.z * 3.1 - uTime * 3.6 + aPhase * 0.35) * 0.32;
+        float gust = (w1 * 0.7 + w2 + 0.30) * uWindStrength;
+        vWave = clamp(gust * 0.5 + 0.5, 0.0, 1.0);
+        float bend = clamp(gust * 0.056, -0.14, 0.16) * aBladeH * aBladeH;
+        p.x += bend;
+        p.z += bend * 0.55;
+        p.y -= abs(bend) * 0.22;
+        vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: /* glsl */ `
       varying float vH;
-      varying float vShade;
+      varying float vWave;
+      varying vec3 vWorldPos;
       uniform vec3 uBaseCol;
       uniform vec3 uTipCol;
+      uniform vec3 uSunDir;
       void main() {
-        vec3 col = mix(uBaseCol * 0.65, uTipCol * 1.05, vH) * vShade;
+        float ao = mix(0.46, 1.06, smoothstep(0.0, 0.72, vH));
+        vec3 col = mix(uBaseCol * 0.66, uTipCol * 1.06, vH) * ao;
+        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float backlit = pow(clamp(dot(-viewDir, normalize(uSunDir)), 0.0, 1.0), 3.0);
+        float waveSheen = smoothstep(0.52, 0.96, vWave) * vH;
+        col += mix(uTipCol, vec3(1.0, 0.95, 0.74), 0.52) * (backlit * 0.38 * vH + waveSheen * 0.22);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -996,8 +1150,8 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     group.add(flowerInst);
   }
 
-  // 6) 东方虬曲迎客云松（手机端自动轻量档位，支持点击树冠轻颤飘叶）
-  const treeTarget = mobile ? Math.round(13 + forestVal * 14) : Math.round(18 + forestVal * 34);
+  // 6) 三大生态树种混植：东方虬曲迎客云松 / 高海拔雪岭冷杉 / 溪畔伞冠花树红枫（球面柔和法线 + 逆光透射 + 点击轻颤）
+  const treeTarget = mobile ? Math.round(14 + forestVal * 15) : Math.round(20 + forestVal * 34);
   const treeSlots = [];
   for (let tries = 0; tries < 2200 && treeSlots.length < treeTarget; tries++) {
     const a = rand() * Math.PI * 2;
@@ -1006,10 +1160,11 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     const z = Math.sin(a) * rad;
     const { lz } = field.toLocal(x, z);
     const hw = field.streamHalfWidth(lz);
-    if (field.distanceToStream(x, z) < hw + 0.26) continue;
+    const streamDist = field.distanceToStream(x, z);
+    if (streamDist < hw + 0.24) continue;
     if (Math.hypot(x - px, z - pz) < 0.27) continue;
     const y = field.sampleSurfaceY(x, z, 4);
-    if (y < 0.08 || y > 1.40) continue;
+    if (y < 0.08 || y > 1.48) continue;
     const eps = 0.07;
     const slope = Math.hypot(
       (field.sampleSurfaceY(x + eps, z, 4) - y) / eps,
@@ -1018,6 +1173,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     if (slope > 1.05) continue;
     if (treeSlots.some((t) => Math.hypot(t.x - x, t.z - z) < 0.23)) continue;
     const leanOut = Math.atan2(z, x);
+    let species = 'pine';
+    if (y > 0.96) species = 'fir';
+    else if ((streamDist < hw + 0.62 && y < 0.85) || rand() < 0.22) species = 'maple';
     treeSlots.push({
       x,
       y: y - 0.025,
@@ -1026,124 +1184,160 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       tilt: (rad > 1.15 ? 0.14 : 0.05) * (0.6 + rand() * 0.7),
       s: 0.66 + rand() * 0.72,
       tint: rand(),
+      species,
+      speciesIdx: 0,
       shake: 0
     });
   }
 
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c24, roughness: 0.92 });
-  const foliageMat = new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.03 });
-  disposableMats.push(trunkMat, foliageMat);
-  foliageMat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, sharedUniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         attribute float aTier;
-         attribute float aTint;
-         varying float vTier;
-         varying float vTint;
-         varying vec3 vWPos;
-         varying vec3 vWNorm;
-         uniform float uTime;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         vTier = aTier;
-         vTint = aTint;
-         float breeze = sin(uTime * 1.5 + aTint * 6.28 + position.y * 6.0) * 0.014 * aTier;
-         transformed.x += breeze;
-         transformed.z += breeze * 0.6;
-         #ifdef USE_INSTANCING
-           vec4 wp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-           vWNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-         #else
-           vec4 wp = modelMatrix * vec4(transformed, 1.0);
-           vWNorm = normalize(mat3(modelMatrix) * normal);
-         #endif
-         vWPos = wp.xyz;`
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         varying float vTier;
-         varying float vTint;
-         varying vec3 vWPos;
-         varying vec3 vWNorm;
-         uniform vec3 uTreeColA;
-         uniform vec3 uTreeColB;
-         uniform vec3 uFlowerCol;
-         uniform vec3 uRimCol;
-         uniform vec3 uSunDir;
-         uniform float uStyleMode;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-         vec3 pineCol = mix(uTreeColA * (0.82 + vTint * 0.3), uTreeColB, vTier * 0.88);
-         if (vTint > 0.82) pineCol = mix(uTreeColA, uFlowerCol * 0.92, vTier * 0.82);
-         vec3 vDir = normalize(cameraPosition - vWPos);
-         vec3 nrm = normalize(vWNorm);
-         float rim = pow(1.0 - max(0.0, dot(vDir, nrm)), 2.6);
-         vec3 folEmissive = uRimCol * rim * 0.14;
+  disposableMats.push(trunkMat);
 
-         if (uStyleMode > 0.5 && uStyleMode < 1.5) {
-           float inkOutline = 1.0 - smoothstep(0.16, 0.38, max(0.0, dot(vDir, nrm)));
-           vec3 inkPine = mix(uTreeColA, uTreeColB, vTier * 0.88);
-           if (vTint > 0.76) inkPine = mix(uTreeColA, uFlowerCol, vTier * 0.88);
-           inkPine = mix(inkPine, vec3(0.05, 0.07, 0.09), inkOutline * 0.84);
-           pineCol = inkPine * 0.52;
-           folEmissive = inkPine * 0.24;
-         } else if (uStyleMode > 1.5) {
-           float toon = smoothstep(-0.1, 0.22, dot(nrm, normalize(uSunDir)));
-           vec3 celTree = mix(uTreeColA, uTreeColB, clamp(toon * 0.65 + vTier * 0.45, 0.0, 1.0));
-           if (vTint > 0.74) celTree = mix(uTreeColA * 0.85, uFlowerCol, clamp(toon * 0.6 + vTier * 0.5, 0.0, 1.0));
-           pineCol = celTree * 0.64;
-           folEmissive = celTree * 0.12 + vec3(1.0, 0.90, 0.58) * rim * 0.16;
-         }
+  function createSpeciesFoliageMat(speciesCode) {
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.03 });
+    disposableMats.push(mat);
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, sharedUniforms);
+      shader.uniforms.uSpecies = { value: speciesCode };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           attribute float aTier;
+           attribute float aTint;
+           varying float vTier;
+           varying float vTint;
+           varying vec3 vWPos;
+           varying vec3 vWNorm;
+           uniform float uTime;
+           uniform float uWindStrength;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vTier = aTier;
+           vTint = aTint;
+           float breeze = sin(uTime * 1.55 + aTint * 6.28 + position.y * 6.0) * 0.015 * aTier * uWindStrength;
+           transformed.x += breeze;
+           transformed.z += breeze * 0.6;
+           #ifdef USE_INSTANCING
+             vec4 wp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+             vWNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+           #else
+             vec4 wp = modelMatrix * vec4(transformed, 1.0);
+             vWNorm = normalize(mat3(modelMatrix) * normal);
+           #endif
+           vWPos = wp.xyz;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           varying float vTier;
+           varying float vTint;
+           varying vec3 vWPos;
+           varying vec3 vWNorm;
+           uniform vec3 uTreeColA;
+           uniform vec3 uTreeColB;
+           uniform vec3 uFlowerCol;
+           uniform vec3 uRimCol;
+           uniform vec3 uSunDir;
+           uniform float uStyleMode;
+           uniform float uSnowLineOffset;
+           uniform float uSpecies;`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           vec3 cA = uTreeColA;
+           vec3 cB = uTreeColB;
+           if (uSpecies > 1.5) {
+             cA = mix(uTreeColB * 0.72, uFlowerCol * 0.85, 0.56);
+             cB = mix(uFlowerCol * 1.06, uTreeColB, 0.24);
+           } else if (uSpecies > 0.5) {
+             cA = uTreeColA * 0.82;
+             cB = mix(uTreeColB, vec3(0.24, 0.56, 0.52), 0.32);
+           }
+           vec3 pineCol = mix(cA * (0.82 + vTint * 0.3), cB, vTier * 0.88);
+           if (uSpecies < 0.5 && vTint > 0.84) pineCol = mix(cA, uFlowerCol * 0.92, vTier * 0.82);
+           float snowTip = smoothstep(0.68 + uSnowLineOffset * 0.52, 1.04 + uSnowLineOffset * 0.42, vTier + (vWPos.y - 0.84) * 0.42);
+           pineCol = mix(pineCol, vec3(0.92, 0.96, 1.0), snowTip * 0.85);
 
-         diffuseColor.rgb = pineCol;
-         totalEmissiveRadiance += folEmissive;`
-      );
-  };
+           vec3 vDir = normalize(cameraPosition - vWPos);
+           vec3 nrm = normalize(vWNorm);
+           float rim = pow(1.0 - max(0.0, dot(vDir, nrm)), 2.6);
+           float sss = pow(clamp(dot(-vDir, normalize(uSunDir)), 0.0, 1.0), 2.8) * vTier;
+           vec3 sssGlow = mix(cB, vec3(1.0, 0.92, 0.72), 0.45) * sss * 0.34;
+           vec3 folEmissive = uRimCol * rim * 0.14 + sssGlow;
 
-  let trunkInst = null;
-  let canopyInst = null;
+           if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+             float inkOutline = 1.0 - smoothstep(0.16, 0.38, max(0.0, dot(vDir, nrm)));
+             vec3 inkPine = mix(cA, cB, vTier * 0.88);
+             inkPine = mix(inkPine, vec3(0.92, 0.93, 0.92), snowTip * 0.82);
+             inkPine = mix(inkPine, vec3(0.05, 0.07, 0.09), inkOutline * 0.84);
+             pineCol = inkPine * 0.52;
+             folEmissive = inkPine * 0.24;
+           } else if (uStyleMode > 1.5) {
+             float toon = smoothstep(-0.1, 0.22, dot(nrm, normalize(uSunDir)));
+             vec3 celTree = mix(cA, cB, clamp(toon * 0.65 + vTier * 0.45, 0.0, 1.0));
+             celTree = mix(celTree, vec3(0.95, 0.98, 1.0), snowTip * 0.86);
+             pineCol = celTree * 0.64;
+             folEmissive = celTree * 0.12 + vec3(1.0, 0.90, 0.58) * rim * 0.16 + sssGlow * 0.55;
+           }
+
+           diffuseColor.rgb = pineCol;
+           totalEmissiveRadiance += folEmissive;`
+        );
+    };
+    return mat;
+  }
+
+  const speciesMeshes = {};
   const hitGroup = new THREE.Group();
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const hitSphereGeo = new THREE.SphereGeometry(0.18, 5, 5);
   disposableMats.push(hitMat);
   disposableGeos.push(hitSphereGeo);
 
-  if (treeSlots.length > 0) {
-    const tGeo = baseGeos.trunkGeo.clone();
-    const cGeo = baseGeos.canopyGeo.clone();
+  const speciesDefs = [
+    { key: 'pine', code: 0, trunk: baseGeos.trunkGeo, canopy: baseGeos.canopyGeo },
+    { key: 'fir', code: 1, trunk: baseGeos.firTrunkGeo, canopy: baseGeos.firCanopyGeo },
+    { key: 'maple', code: 2, trunk: baseGeos.mapleTrunkGeo, canopy: baseGeos.mapleCanopyGeo }
+  ];
+
+  for (const spDef of speciesDefs) {
+    const list = treeSlots.filter((s) => s.species === spDef.key);
+    if (!list.length) continue;
+    const tGeo = spDef.trunk.clone();
+    const cGeo = spDef.canopy.clone();
     disposableGeos.push(tGeo, cGeo);
-    const cTints = new Float32Array(treeSlots.length);
-    trunkInst = new THREE.InstancedMesh(tGeo, trunkMat, treeSlots.length);
-    canopyInst = new THREE.InstancedMesh(cGeo, foliageMat, treeSlots.length);
-    treeSlots.forEach((slot, idx) => {
+    const cTints = new Float32Array(list.length);
+    const tInst = new THREE.InstancedMesh(tGeo, trunkMat, list.length);
+    const cInst = new THREE.InstancedMesh(cGeo, createSpeciesFoliageMat(spDef.code), list.length);
+    list.forEach((slot, sIdx) => {
+      slot.speciesIdx = sIdx;
       dummy.position.set(slot.x, slot.y, slot.z);
       dummy.rotation.set(0, slot.yaw, -slot.tilt);
       dummy.scale.setScalar(slot.s);
       dummy.updateMatrix();
-      trunkInst.setMatrixAt(idx, dummy.matrix);
-      canopyInst.setMatrixAt(idx, dummy.matrix);
-      cTints[idx] = slot.tint;
-
-      const hit = new THREE.Mesh(hitSphereGeo, hitMat);
-      hit.position.set(slot.x, slot.y + 0.28 * slot.s, slot.z);
-      hit.scale.setScalar(slot.s);
-      hit.userData = { touchType: 'pine', treeIdx: idx };
-      hitGroup.add(hit);
+      tInst.setMatrixAt(sIdx, dummy.matrix);
+      cInst.setMatrixAt(sIdx, dummy.matrix);
+      cTints[sIdx] = slot.tint;
     });
     cGeo.setAttribute('aTint', new THREE.InstancedBufferAttribute(cTints, 1));
-    trunkInst.instanceMatrix.needsUpdate = true;
-    canopyInst.instanceMatrix.needsUpdate = true;
-    group.add(trunkInst, canopyInst, hitGroup);
+    tInst.instanceMatrix.needsUpdate = true;
+    cInst.instanceMatrix.needsUpdate = true;
+    group.add(tInst, cInst);
+    speciesMeshes[spDef.key] = { trunkInst: tInst, canopyInst: cInst };
   }
+  treeSlots.forEach((slot, idx) => {
+    const hit = new THREE.Mesh(hitSphereGeo, hitMat);
+    hit.position.set(slot.x, slot.y + 0.28 * slot.s, slot.z);
+    hit.scale.setScalar(slot.s);
+    hit.userData = { touchType: 'pine', treeIdx: idx };
+    hitGroup.add(hit);
+  });
+  if (treeSlots.length > 0) group.add(hitGroup);
 
   // 7) 山腰 3 层流动云海 + 32 团立体穿林山岚浮云
   function makeMistLayer(radius, yPos, speedScale, opacityMul) {
@@ -1436,12 +1630,22 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     flowerMat.color.setHex(flowerHex || stylePreset.flower || 0x9bf6ff);
     pavilionLight.intensity = (stylePreset.id === 'inkWash' ? 0.8 : (stylePreset.id === 'animeScenic' ? 1.1 : 1.65)) * mountainVis;
 
-    // 树冠被点击时的轻颤物理反馈
-    let anyShake = false;
+    // 泉眼与瀑底 3D 同心水波涟漪更新
+    for (let i = 0; i < waterRipples.length; i++) {
+      const wr = waterRipples[i];
+      const cyc = (time * wr.speed + wr.phase) % 1;
+      wr.mesh.scale.setScalar(0.38 + cyc * wr.maxScale);
+      wr.mat.opacity = Math.sin(cyc * Math.PI) * 0.56 * mountainVis;
+    }
+
+    // 树冠被点击时的轻颤物理反馈（支持三大树种）
+    const dirtySpecies = new Set();
     for (let idx = 0; idx < treeSlots.length; idx++) {
       const slot = treeSlots[idx];
+      const spObj = speciesMeshes[slot.species];
+      if (!spObj) continue;
       if (slot.shake > 0.004) {
-        anyShake = true;
+        dirtySpecies.add(slot.species);
         slot.shake *= 0.9;
         animDummy.position.set(slot.x, slot.y, slot.z);
         animDummy.rotation.set(
@@ -1451,22 +1655,22 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
         );
         animDummy.scale.setScalar(slot.s);
         animDummy.updateMatrix();
-        if (trunkInst) trunkInst.setMatrixAt(idx, animDummy.matrix);
-        if (canopyInst) canopyInst.setMatrixAt(idx, animDummy.matrix);
+        spObj.trunkInst.setMatrixAt(slot.speciesIdx, animDummy.matrix);
+        spObj.canopyInst.setMatrixAt(slot.speciesIdx, animDummy.matrix);
       } else if (slot.shake > 0) {
-        anyShake = true;
+        dirtySpecies.add(slot.species);
         slot.shake = 0;
         animDummy.position.set(slot.x, slot.y, slot.z);
         animDummy.rotation.set(0, slot.yaw, -slot.tilt);
         animDummy.scale.setScalar(slot.s);
         animDummy.updateMatrix();
-        if (trunkInst) trunkInst.setMatrixAt(idx, animDummy.matrix);
-        if (canopyInst) canopyInst.setMatrixAt(idx, animDummy.matrix);
+        spObj.trunkInst.setMatrixAt(slot.speciesIdx, animDummy.matrix);
+        spObj.canopyInst.setMatrixAt(slot.speciesIdx, animDummy.matrix);
       }
     }
-    if (anyShake) {
-      if (trunkInst) trunkInst.instanceMatrix.needsUpdate = true;
-      if (canopyInst) canopyInst.instanceMatrix.needsUpdate = true;
+    for (const spKey of dirtySpecies) {
+      speciesMeshes[spKey].trunkInst.instanceMatrix.needsUpdate = true;
+      speciesMeshes[spKey].canopyInst.instanceMatrix.needsUpdate = true;
     }
 
     // 立体穿林山岚浮云更新

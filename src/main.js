@@ -4,6 +4,7 @@ import { FuShanApiClient } from './api/client.js';
 import { createGalaxyNav } from './controls/galaxyNav.js';
 import { createGestureController } from './controls/gestures.js';
 import { AmbientSoundscape } from './engine/audio.js';
+import { createBreathMicController } from './engine/breathMic.js';
 import { getRealCelestialInfo } from './engine/celestial.js';
 import { FLOWUPX_GIFT_RELICS, getLocalizedRelicName } from './engine/relics.js';
 import { getSeasonProfile } from './engine/seasons.js';
@@ -124,6 +125,8 @@ const state = {
   targetPanZ: 0,
   focusedGalaxyPlanet: null,
   memoryRewindTarget: null,
+  windBoost: 0,
+  blowMicActive: false,
   time: 0
 };
 
@@ -656,7 +659,19 @@ try {
     },
     onBreathTick: (b) => {
       const depthAtt = state.scaleLog < -0.5 ? 0.55 : 1.0;
-      audio.syncBreath(b, depthAtt);
+      audio.syncBreath(Math.min(1, b + (state.windBoost || 0) * 0.65), depthAtt);
+    },
+    onLeyPluck: (leyIdx) => {
+      audio.unlock();
+      audio.playLeyString(leyIdx);
+      if (!localStorage.getItem('fushan_ley_plucked_hint')) {
+        localStorage.setItem('fushan_ley_plucked_hint', '1');
+        showToast(t('toastLeyPluck'));
+      }
+    },
+    onCometSyncStart: () => {
+      audio.playCometSyncChord();
+      showToast(t('toastCometSync'));
     }
   });
   renderer.start();
@@ -726,6 +741,33 @@ const morningMailUI = createMorningMailUI({
   wakeHud
 });
 
+const breathMic = createBreathMicController({
+  onLevel: (lvl) => {
+    state.windBoost = lvl;
+  },
+  onBlowTrigger: () => {
+    audio.unlock();
+    audio.playChime(523.25);
+    renderer?.launchDandelionSeeds();
+    showToast(t('toastBlowDandelion'));
+  },
+  onStateChange: (active) => {
+    state.blowMicActive = active;
+  }
+});
+
+async function toggleBlowMic() {
+  audio.unlock();
+  const res = await breathMic.toggle();
+  if (!res.ok) {
+    showToast(t('toastBlowDenied'));
+  } else if (res.active) {
+    showToast(t('toastBlowEnabled'));
+  } else {
+    showToast(t('toastBlowDisabled'));
+  }
+}
+
 settingsUI = createSettingsUI({
   state,
   archive,
@@ -751,6 +793,8 @@ settingsUI = createSettingsUI({
   },
   toggleFoldRift,
   toggleReverseEntropy,
+  toggleBlowMic,
+  triggerCometSync: () => renderer?.triggerCometSync(15),
   exportSpecimenCard,
   export4KPosterCard,
   exportBreathingVideo,

@@ -31,6 +31,8 @@ export function createSettingsUI(deps) {
     setCompanion,
     toggleFoldRift,
     toggleReverseEntropy,
+    toggleBlowMic,
+    triggerCometSync,
     exportSpecimenCard,
     export4KPosterCard,
     exportBreathingVideo,
@@ -157,6 +159,8 @@ export function createSettingsUI(deps) {
           <div class="pill-row">
             <button class="btn small glass ${state.foldActive ? 'active' : ''}" id="setFoldBtn">${t('foldBtn')}</button>
             <button class="btn small glass ${state.reverseEntropy ? 'active' : ''}" id="setReverseBtn">${t('reverseBtn')}</button>
+            <button class="btn small glass ${state.blowMicActive ? 'active' : ''}" id="blowMicBtn">${state.blowMicActive ? t('blowWindOn') : t('blowWindOff')}</button>
+            <button class="btn small glass" id="cometSyncBtn">☄ ${t('cometSyncBtn')}</button>
           </div>
         </div>
 
@@ -273,6 +277,20 @@ export function createSettingsUI(deps) {
         toggleReverseEntropy();
         renderDrawerBody();
       };
+      const blowBtn = document.getElementById('blowMicBtn');
+      if (blowBtn) {
+        blowBtn.onclick = async () => {
+          await toggleBlowMic?.();
+          renderDrawerBody();
+        };
+      }
+      const cometBtn = document.getElementById('cometSyncBtn');
+      if (cometBtn) {
+        cometBtn.onclick = () => {
+          triggerCometSync?.();
+          closeDrawer();
+        };
+      }
       document.getElementById('autoOrbitBtn').onclick = () => {
         state.autoOrbit = !state.autoOrbit;
         renderDrawerBody();

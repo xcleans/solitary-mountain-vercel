@@ -214,18 +214,59 @@ export class AmbientSoundscape {
     // 宫商角徵羽五声音阶（C4 / D4 / E4 / G4 / A4 / C5）
     const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
     const freq = scale[Math.floor(Math.random() * scale.length)];
+    this._triggerGuqinTone(freq, 0.048, 2.4);
+  }
+
+  _triggerGuqinTone(freq, peakGain = 0.055, decaySec = 2.6) {
+    if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
     const g = this.ctx.createGain();
+    const og = this.ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now);
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.048, now + 0.035);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(freq * 2.0, now);
+
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(peakGain, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + decaySec);
+
+    og.gain.setValueAtTime(0.0004, now);
+    og.gain.linearRampToValueAtTime(peakGain * 0.28, now + 0.018);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + decaySec * 0.55);
+
     osc.connect(g);
+    overtone.connect(og);
     g.connect(this.masterGain);
+    og.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 2.5);
+    overtone.start(now);
+    osc.stop(now + decaySec + 0.08);
+    overtone.stop(now + decaySec * 0.6 + 0.08);
+  }
+
+  // 拨动底部 7 根地脉光丝 → 奏响五声调式古琴泛音（无半音冲突）
+  playLeyString(stringIndex = 0) {
+    if (this.muted) return;
+    if (!this._ensureContext()) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    const scale = [196.0, 220.0, 261.63, 293.66, 329.63, 392.0, 440.0];
+    const freq = scale[Math.abs(Math.floor(stringIndex)) % scale.length];
+    this._triggerGuqinTone(freq, 0.062, 2.8);
+  }
+
+  // 整点星海彗星同频 15 秒开场空灵和弦
+  playCometSyncChord() {
+    if (this.muted) return;
+    if (!this._ensureContext()) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    [261.63, 392.0, 523.25, 659.25].forEach((f, idx) => {
+      setTimeout(() => {
+        if (!this.muted) this._triggerGuqinTone(f, 0.042, 3.8);
+      }, idx * 240);
+    });
   }
 
   unlock() {

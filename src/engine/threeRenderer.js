@@ -232,53 +232,128 @@ export class ThreeWebGLRenderer {
   }
 
   _buildSkyAndStars() {
-    const count = 2000;
+    // 真实星等闪烁银河星空（1 Draw Call 自定义 Shader：黑体光谱色温 + 银道带聚集 + 一等星十字星芒）
+    const count = this.isMobile ? 1900 : 3400;
     const pos = new Float32Array(count * 3);
     const cols = new Float32Array(count * 3);
-    const palette = [
-      new THREE.Color(0xdbeafe),
-      new THREE.Color(0xffffff),
-      new THREE.Color(0xfef3c7),
-      new THREE.Color(0xbae6fd),
-      new THREE.Color(0xfde68a)
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const spikes = new Float32Array(count);
+    const rand = mulberry32(20261211);
+    const spectral = [
+      new THREE.Color(0x9bbcff),
+      new THREE.Color(0xcad9ff),
+      new THREE.Color(0xf8f7ff),
+      new THREE.Color(0xfff4d6),
+      new THREE.Color(0xffd2a1),
+      new THREE.Color(0xffb56c)
     ];
+    const bandAxis = new THREE.Vector3(0.32, 0.86, -0.39).normalize();
+    const uAxis = new THREE.Vector3(1, 0, 0).cross(bandAxis).normalize();
+    const vAxis = new THREE.Vector3().crossVectors(bandAxis, uAxis).normalize();
+    const tmpV = new THREE.Vector3();
+
     for (let i = 0; i < count; i++) {
-      const r = 7600 + Math.random() * 6400;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = r * Math.cos(phi);
-      pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      const c = palette[i % palette.length];
-      cols[i * 3] = c.r;
-      cols[i * 3 + 1] = c.g;
-      cols[i * 3 + 2] = c.b;
+      const inBand = i < count * 0.40;
+      const r = 7600 + rand() * 6400;
+      if (inBand) {
+        const lon = rand() * Math.PI * 2;
+        const lat = (rand() + rand() + rand() - 1.5) * 0.28;
+        tmpV.copy(uAxis).multiplyScalar(Math.cos(lon) * Math.cos(lat))
+          .addScaledVector(vAxis, Math.sin(lon) * Math.cos(lat))
+          .addScaledVector(bandAxis, Math.sin(lat))
+          .multiplyScalar(r);
+      } else {
+        const theta = rand() * Math.PI * 2;
+        const phi = Math.acos(2 * rand() - 1);
+        tmpV.set(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+      }
+      pos[i * 3] = tmpV.x;
+      pos[i * 3 + 1] = tmpV.y;
+      pos[i * 3 + 2] = tmpV.z;
+
+      const c = spectral[Math.floor(Math.pow(rand(), 0.85) * spectral.length) % spectral.length];
+      const bright = 0.56 + 0.44 * rand();
+      cols[i * 3] = c.r * bright;
+      cols[i * 3 + 1] = c.g * bright;
+      cols[i * 3 + 2] = c.b * bright;
+
+      const mag = Math.pow(rand(), 4.2);
+      sizes[i] = 1.6 + mag * 13.5;
+      phases[i] = rand() * Math.PI * 2;
+      spikes[i] = mag > 0.62 ? 1.0 : 0.0;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    this.starMat = new THREE.PointsMaterial({
-      size: 2.6,
-      map: this.particleTex,
-      vertexColors: true,
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    geo.setAttribute('aSpike', new THREE.BufferAttribute(spikes, 1));
+
+    this.starUniforms = {
+      uTime: this.shaderUniforms.uTime,
+      uOpacity: { value: 0.88 },
+      uPixelRatio: { value: this._currentDpr }
+    };
+    this.starMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.88,
       depthWrite: false,
-      blending: THREE.AdditiveBlending
+      blending: THREE.AdditiveBlending,
+      uniforms: this.starUniforms,
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute float aSpike;
+        attribute vec3 color;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        varying float vSpike;
+        void main() {
+          vColor = color;
+          vSpike = aSpike;
+          vTwinkle = 0.66 + 0.34 * sin(uTime * (1.2 + fract(aPhase) * 2.4) + aPhase);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp(aSize * uPixelRatio * (0.85 + 0.24 * vTwinkle), 1.4, 24.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vColor;
+        varying float vTwinkle;
+        varying float vSpike;
+        uniform float uOpacity;
+        void main() {
+          vec2 uv = gl_PointCoord - 0.5;
+          float d = length(uv);
+          if (d > 0.5) discard;
+          float core = exp(-d * d * 28.0);
+          float halo = exp(-d * 6.5) * 0.44;
+          float sx = exp(-abs(uv.y) * 34.0) * exp(-abs(uv.x) * 6.5);
+          float sy = exp(-abs(uv.x) * 34.0) * exp(-abs(uv.y) * 6.5);
+          float spike = (sx + sy) * 0.52 * vSpike;
+          float intensity = (core + halo + spike) * vTwinkle;
+          vec3 col = mix(vColor, vec3(1.0), core * 0.62);
+          gl_FragColor = vec4(col * intensity, clamp(intensity, 0.0, 1.0) * uOpacity);
+        }
+      `
     });
     this.starField = new THREE.Points(geo, this.starMat);
     this.scene.add(this.starField);
   }
 
-  // 双层混合星云：由 cosmicLayers.js 构建
+  // 双层混合星云：由 cosmicLayers.js 构建（含 NASA 实拍按需懒加载）
   _buildDynamicNebulae() {
-    const { milkyWaySprites, nebulaClouds } = buildDynamicNebulae({
+    const { milkyWaySprites, nebulaClouds, ensureNasaTexturesLoaded } = buildDynamicNebulae({
       nebulaGroup: this.nebulaGroup,
       cloudTex: this.cloudTex,
-      particleTex: this.particleTex
+      particleTex: this.particleTex,
+      mobile: this.isMobile
     });
     this.milkyWaySprites = milkyWaySprites;
     this.nebulaClouds = nebulaClouds;
+    this._ensureNasaNebulae = ensureNasaTexturesLoaded;
   }
 
   // 构建疏朗、零重叠的「浮山星海总图」（最小星间距 18，母星周围 26 单位静谧留白）
@@ -400,6 +475,10 @@ export class ThreeWebGLRenderer {
       const spriteColor = p.isHome ? 0xf6d58e : planetSeason.topHex;
 
       let miniMesh = null;
+      let atmosMesh = null;
+      let atmosMat = null;
+      let planetRingMesh = null;
+      let planetRingMat = null;
       if (!p.isHome) {
         const { geo } = buildFloatingMountainGeometry(p.seed, 'low');
         applyMountainSeasonColors(geo, planetSeason);
@@ -416,6 +495,55 @@ export class ThreeWebGLRenderer {
         miniMesh.scale.setScalar(0.72);
         miniMesh.userData = { galaxyPlanet: p };
         nodeGroup.add(miniMesh);
+
+        // 菲涅耳行星大气外晕层
+        atmosMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.BackSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uColor: { value: new THREE.Color(p.exiled ? 0xfbbf24 : planetSeason.leyHex) },
+            uOpacity: { value: 0.0 }
+          },
+          vertexShader: /* glsl */ `
+            varying vec3 vN;
+            varying vec3 vV;
+            void main() {
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              vN = normalize(normalMatrix * normal);
+              vV = normalize(-mv.xyz);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            varying vec3 vN;
+            varying vec3 vV;
+            uniform vec3 uColor;
+            uniform float uOpacity;
+            void main() {
+              float rim = pow(1.0 - max(0.0, dot(vN, -vV)), 2.5);
+              gl_FragColor = vec4(uColor * 1.4, rim * uOpacity);
+            }
+          `
+        });
+        atmosMesh = new THREE.Mesh(new THREE.SphereGeometry(2.15, 16, 12), atmosMat);
+        nodeGroup.add(atmosMesh);
+
+        // 约 30% 远星按种子自带倾斜光尘星环
+        if ((Math.abs(Number(p.seed) || 0) % 10) < 3) {
+          planetRingMat = new THREE.MeshBasicMaterial({
+            color: p.exiled ? 0xf6d58e : planetSeason.leyHex,
+            transparent: true,
+            opacity: 0,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          });
+          planetRingMesh = new THREE.Mesh(new THREE.RingGeometry(2.35, 3.65, 36), planetRingMat);
+          planetRingMesh.rotation.set(Math.PI * 0.42 + ((p.seed % 7) - 3) * 0.08, 0.25, ((p.seed % 5) - 2) * 0.14);
+          nodeGroup.add(planetRingMesh);
+        }
       }
 
       const spriteMat = new THREE.SpriteMaterial({
@@ -466,6 +594,10 @@ export class ThreeWebGLRenderer {
         planet: p,
         group: nodeGroup,
         miniMesh,
+        atmosMesh,
+        atmosMat,
+        planetRingMesh,
+        planetRingMat,
         sprite,
         spriteMat,
         baseSpriteScale,
@@ -476,39 +608,6 @@ export class ThreeWebGLRenderer {
     });
     this._rebuildResonanceLines();
     this._rebuildConstellationTrail();
-  }
-
-  setConstellationTrail(planetIds = [], visible = true) {
-    this._constellationIds = Array.isArray(planetIds) ? planetIds.filter(Boolean) : [];
-    this._constellationVisible = Boolean(visible);
-    this._rebuildConstellationTrail();
-  }
-
-  _rebuildConstellationTrail() {
-    if (this.constellationLine) {
-      disposeObject(this.constellationLine);
-      this.galaxyGroup.remove(this.constellationLine);
-      this.constellationLine = null;
-      this.constellationMat = null;
-    }
-    if (!this._constellationVisible || !this._constellationIds?.length || !this.galaxyNodes.length) return;
-    const byId = new Map(this.galaxyNodes.map((n) => [n.planet.planetId, n]));
-    const pts = [new THREE.Vector3(0, 0.7, 0)];
-    for (const pid of this._constellationIds) {
-      const node = byId.get(pid);
-      if (node && !node.planet.isHome) {
-        pts.push(new THREE.Vector3(node.planet.x, (node.planet.y || 0) + 0.7, node.planet.z));
-      }
-    }
-    if (pts.length < 2) return;
-    this.constellationMat = new THREE.LineBasicMaterial({
-      color: 0x7be3f6,
-      transparent: true,
-      opacity: 0.55,
-      blending: THREE.AdditiveBlending
-    });
-    this.constellationLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.constellationMat);
-    this.galaxyGroup.add(this.constellationLine);
   }
 
   setResonanceLinks(planetIds = []) {
@@ -769,11 +868,13 @@ export class ThreeWebGLRenderer {
     this.dandelionCharge = Math.max(0, Math.min(1, pct01));
   }
 
-  // 发出去动效：68 颗发光蒲公英种子从山顶炸开，随风盘旋飞向深空星海
+  // 发出去动效（5-Beat 编排）：山巅金环破壳释放 + 68 颗发光蒲公英种子随风盘旋飞向深空星海
   launchDandelionSeeds() {
     this.dandelionState = 'listening';
     this.dandelionCharge = 0;
     this.dandelionBloom.visible = false;
+    this.spawnPeakRipple(0xf6d58e, new THREE.Vector3(this.peakPos?.x || 0, (this.peakY || 1.95) + 0.32, this.peakPos?.z || 0), 1.15);
+    this.spawnPeakRipple(0x7be3f6, new THREE.Vector3(this.peakPos?.x || 0, (this.peakY || 1.95) + 0.24, this.peakPos?.z || 0), 0.78);
 
     const count = 68;
     const pos = new Float32Array(count * 3);
@@ -1092,20 +1193,58 @@ export class ThreeWebGLRenderer {
   }
 
   _buildLeyLinesAndVoidCloud() {
+    // 7 根可拨动垂落地脉光丝（划过即震颤发光并奏响五声音阶古琴泛音）
     this.leyGroup = new THREE.Group();
+    this.leyHitGroup = new THREE.Group();
+    this.leyStrings = [];
     this.leyMat = new THREE.LineBasicMaterial({ color: 0x7be3f6, transparent: true, opacity: 0.3 });
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2;
-      const pts = [];
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const hitGeo = new THREE.CylinderGeometry(0.14, 0.12, 2.3, 6);
+
+    for (let i = 0; i < 7; i++) {
+      const angle = (i / 7) * Math.PI * 2;
+      const basePts = [];
+      const arr = new Float32Array(13 * 3);
       for (let k = 0; k <= 12; k++) {
         const t = k / 12;
-        const r = (1 - t) * 0.65 + 0.08;
-        pts.push(new THREE.Vector3(Math.cos(angle + t * 0.6) * r, -1.6 - t * 2.1, Math.sin(angle + t * 0.6) * r));
+        const r = (1 - t) * 0.74 + 0.10;
+        const bx = Math.cos(angle + t * 0.55) * r;
+        const by = -1.55 - t * 2.15;
+        const bz = Math.sin(angle + t * 0.55) * r;
+        basePts.push({ x: bx, y: by, z: bz, t });
+        arr[k * 3] = bx;
+        arr[k * 3 + 1] = by;
+        arr[k * 3 + 2] = bz;
       }
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      this.leyGroup.add(new THREE.Line(geo, this.leyMat));
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0x7be3f6,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending
+      });
+      const line = new THREE.Line(geo, mat);
+      this.leyGroup.add(line);
+
+      const mid = basePts[6];
+      const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+      hitMesh.position.set(mid.x, mid.y, mid.z);
+      hitMesh.userData = { leyIdx: i };
+      this.leyHitGroup.add(hitMesh);
+
+      this.leyStrings.push({
+        idx: i,
+        angle,
+        basePts,
+        geo,
+        mat,
+        line,
+        pluck: 0,
+        lastPluckMs: 0
+      });
     }
-    this.rootGroup.add(this.leyGroup);
+    this.rootGroup.add(this.leyGroup, this.leyHitGroup);
 
     const ringGeo = new THREE.RingGeometry(0.45, 2.5, 48);
     this.voidHaloMat = new THREE.MeshBasicMaterial({
@@ -1118,6 +1257,41 @@ export class ThreeWebGLRenderer {
     this.voidHalo.rotation.x = -Math.PI / 2;
     this.voidHalo.position.y = -3.45;
     this.rootGroup.add(this.voidHalo);
+  }
+
+  // 手指/鼠标轻划底部垂落地脉光丝 → 抚弦成音（五声音阶古琴）
+  handlePointerHover(clientX, clientY) {
+    if (this._contextLost || !this.leyHitGroup || !this.leyStrings?.length) return false;
+    if (this.state.scaleLog <= -0.55) return false;
+    const nowMs = performance.now();
+    if (nowMs - (this._lastHoverRaycastMs || 0) < 36) return false;
+    this._lastHoverRaycastMs = nowMs;
+
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+
+    const hits = this.raycaster.intersectObjects(this.leyHitGroup.children, false);
+    if (!hits.length) return false;
+    const leyIdx = hits[0].object.userData?.leyIdx;
+    const str = this.leyStrings[leyIdx];
+    if (!str || nowMs - str.lastPluckMs < 240) return false;
+
+    str.lastPluckMs = nowMs;
+    str.pluck = 1.0;
+    const mid = str.basePts[6];
+    this._spawnTouchLeaves(new THREE.Vector3(mid.x, mid.y, mid.z), 0xf6d58e);
+    this.callbacks.onLeyPluck?.(leyIdx);
+    return true;
+  }
+
+  // 触发 15 秒整点星海彗星同频盛景（整点自动触发或抽屉手动预览）
+  triggerCometSync(durationSec = 15) {
+    this._cometSyncTotal = durationSec;
+    this._cometSyncRemain = durationSec;
+    this.callbacks.onCometSyncStart?.();
   }
 
   _buildAntiGravityDebris() {
@@ -1315,6 +1489,39 @@ export class ThreeWebGLRenderer {
       this.wormholeRings.push({ mesh, mat: ringMat, phase: k * 0.33 });
     }
 
+    // Flowmap 虫洞光隧道（5-Beat 跃迁核心视觉层）
+    const tunnelGeo = new THREE.CylinderGeometry(3.2, 0.72, 18, 28, 1, true);
+    tunnelGeo.rotateX(Math.PI / 2);
+    this.wormholeTunnelMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: this.shaderUniforms.uTime,
+        uFlash: { value: 0.0 }
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uFlash;
+        void main() {
+          float streak = sin(vUv.x * 56.5 + sin(vUv.y * 12.0 - uTime * 9.0) * 1.4) * 0.5 + 0.5;
+          float pulse = sin(vUv.y * 18.0 - uTime * 15.0) * 0.5 + 0.5;
+          vec3 col = mix(vec3(0.32, 0.80, 1.0), vec3(0.98, 0.85, 0.55), pulse);
+          float edge = sin(vUv.y * 3.14159);
+          gl_FragColor = vec4(col * 1.3, (0.3 + streak * 0.7) * edge * uFlash * 0.68);
+        }
+      `
+    });
+    this.wormholeTunnel = new THREE.Mesh(tunnelGeo, this.wormholeTunnelMat);
+    this.wormholeTunnel.position.z = -9.0;
+    this.wormholeGroup.add(this.wormholeTunnel);
+
     this.scene.add(this.wormholeGroup);
   }
 
@@ -1494,9 +1701,10 @@ export class ThreeWebGLRenderer {
   }
 
   spawnMeteorShower() {
+    this.spawnPeakRipple(0xf6d58e, new THREE.Vector3(this.peakPos?.x || 0, (this.peakY || 1.95) + 0.25, this.peakPos?.z || 0), 1.1);
     for (let i = 0; i < 8; i++) {
-      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-1.4, 0.7, 0)]);
-      const mat = new THREE.LineBasicMaterial({ color: 0xffe4a8, transparent: true, opacity: 0.95 });
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-1.8, 0.9, 0)]);
+      const mat = new THREE.LineBasicMaterial({ color: i % 2 === 0 ? 0xffe4a8 : 0x7be3f6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending });
       const line = new THREE.Line(geo, mat);
       line.position.set(5 + Math.random() * 6, 4 + Math.random() * 4, -4 - Math.random() * 6);
       this.scene.add(line);
@@ -1917,23 +2125,76 @@ export class ThreeWebGLRenderer {
     this.hemiLight.color.setHex(styleKey === 'ethereal' ? seasonA.ambientHex : 0xeaf4ff);
     this.sunLight.color.setHex(styleKey === 'ethereal' ? tod.sunHex : 0xfff5e4);
     this.sunLight.intensity = (styleKey === 'ethereal' ? tod.sunInt : 2.15) * (0.95 + breathMain * 0.08);
+    const windBoost = Math.max(0, Math.min(1, Number(s.windBoost || 0)));
+    if (this.shaderUniforms?.uWindStrength) {
+      this.shaderUniforms.uWindStrength.value = 1.0 + windBoost * 2.8;
+    }
     const baseStarOp = Math.max(tod.starOpacity, 0.58 + deepSpaceBlend * 0.38);
-    this.starMat.opacity = styleKey === 'ethereal' ? baseStarOp : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
-    this.leyMat.color.setHex(seasonA.leyHex);
-    const techVis = styleKey === 'ethereal' ? 1 : 0;
-    this.leyMat.opacity = (0.20 + breathMain * 0.24) * mountainVis * techVis;
-    this.voidHaloMat.opacity = (0.05 + breathHalo * 0.10) * mountainVis * techVis;
+    if (this.starUniforms) {
+      this.starUniforms.uOpacity.value = styleKey === 'ethereal' ? baseStarOp : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
+      this.starUniforms.uPixelRatio.value = this._currentDpr;
+    }
+
+    // 7 根可拨动垂落地脉光丝：支持悬停拨弦驻波震颤 + 金青流光
+    const techVis = styleKey === 'ethereal' ? 1 : 0.38;
+    const baseLeyOp = (0.20 + breathMain * 0.24) * mountainVis * techVis;
+    const leyColorObj = new THREE.Color(seasonA.leyHex);
+    const pluckGoldObj = new THREE.Color(0xfef3c7);
+    for (const str of this.leyStrings || []) {
+      const hasPluck = str.pluck > 0.005;
+      if (hasPluck) {
+        str.pluck *= 0.94;
+        const arr = str.geo.attributes.position.array;
+        const perpX = -Math.sin(str.angle);
+        const perpZ = Math.cos(str.angle);
+        for (let k = 0; k < str.basePts.length; k++) {
+          const bp = str.basePts[k];
+          const env = Math.sin(bp.t * Math.PI);
+          const disp = env * Math.sin(s.time * 44.0 + str.idx * 1.4) * str.pluck * 0.14;
+          arr[k * 3] = bp.x + perpX * disp;
+          arr[k * 3 + 1] = bp.y;
+          arr[k * 3 + 2] = bp.z + perpZ * disp;
+        }
+        str.geo.attributes.position.needsUpdate = true;
+      }
+      str.mat.color.copy(leyColorObj).lerp(pluckGoldObj, Math.min(1, str.pluck * 1.2));
+      str.mat.opacity = Math.min(1, baseLeyOp + str.pluck * 0.78 * mountainVis);
+    }
+    this.voidHaloMat.opacity = (0.05 + breathHalo * 0.10) * mountainVis * (styleKey === 'ethereal' ? 1 : 0);
     if (this.celestialUniforms) {
       this.celestialUniforms.uColor.value.setHex(tod.sunHex);
       const fullness = 1 - Math.abs(this.celestialUniforms.uPhase.value - 0.5) * 2;
       this.celestialHaloMat.color.setHex(tod.sunHex);
-      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * techVis;
+      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (styleKey === 'ethereal' ? 1 : 0);
       this.celestialHalo.scale.setScalar(2.1 + fullness * 1.15);
     }
     this.celestial.visible = mountainVis > 0.05 && styleKey === 'ethereal';
 
-    // 28 天周期「浮山长尾彗星」轨道运行（近地点 12..18 日最明亮，星海与孤山皆可见）
-    if (this.cometGroup) {
+    // 整点 15 秒「星海同频 · 巨型彗星掠过」检测 + 28 天周期浮山长尾彗星
+    const nowDate = new Date();
+    const hourStamp = `${nowDate.getFullYear()}-${nowDate.getMonth()}-${nowDate.getDate()}-${nowDate.getHours()}`;
+    if (nowDate.getMinutes() === 0 && nowDate.getSeconds() < 15 && this._lastCometSyncHour !== hourStamp) {
+      this._lastCometSyncHour = hourStamp;
+      this.triggerCometSync(15);
+    }
+    let cometSyncIntensity = 0;
+    if ((this._cometSyncRemain || 0) > 0) {
+      this._cometSyncRemain = Math.max(0, this._cometSyncRemain - 0.016);
+      const prog = 1 - this._cometSyncRemain / Math.max(1, this._cometSyncTotal || 15);
+      cometSyncIntensity = Math.sin(prog * Math.PI);
+      if (this.cometGroup) {
+        const sweepSpan = sl < -1.2 ? 260 : 28;
+        const cx = (prog - 0.5) * sweepSpan;
+        const cy = (sl < -1.2 ? 32 : 7.2) + Math.sin(prog * Math.PI) * (sl < -1.2 ? 18 : 3.2);
+        const cz = (sl < -1.2 ? -45 : -10) - Math.cos(prog * Math.PI) * 14;
+        this.cometGroup.position.set(cx, cy, cz);
+        this.cometGroup.rotation.y = 0.22;
+        this.cometGroup.scale.setScalar((sl < -1.2 ? 5.2 : 1.35) * (0.85 + cometSyncIntensity * 0.35));
+        this.cometGroup.visible = true;
+        this.cometComaMat.opacity = 0.98 * cometSyncIntensity;
+        this.cometTailMat.opacity = 0.95 * cometSyncIntensity;
+      }
+    } else if (this.cometGroup) {
       const cyclePos = (((s.day - 1) % 28) / 28) * Math.PI * 2 + s.time * 0.015 * dir;
       const nearPerihelion = 1 - Math.min(1, Math.abs(((s.day - 1) % 28) - 14) / 14);
       const cometR = sl < -1.2 ? 72 : 17.5;
@@ -1957,7 +2218,8 @@ export class ThreeWebGLRenderer {
       seasonA,
       mountainVis,
       time: s.time,
-      dir
+      dir,
+      windBoost
     });
 
     // 典藏声景视觉微粒联动（雪夜炭火暖橘余烬 / 深海鲸歌幽蓝气泡）
@@ -2153,13 +2415,26 @@ export class ThreeWebGLRenderer {
         n.group.position.y = n.planet.y + (bNode - 0.5) * 0.65;
         if (n.miniMesh) {
           const isCurrentCentered = Number(n.planet.seed) === Number(s.currentSeed) && sl > -1.35;
-          n.miniMesh.visible = clusterVis > 0.02 && !isCurrentCentered;
+          const showMini = clusterVis > 0.02 && !isCurrentCentered;
+          n.miniMesh.visible = showMini;
           n.miniMesh.material.opacity = clusterVis * 0.94;
           n.miniMesh.rotation.y += 0.004 * dir;
+          if (n.atmosMesh && n.atmosMat) {
+            n.atmosMesh.visible = showMini;
+            n.atmosMat.uniforms.uOpacity.value = clusterVis * (0.62 + cometSyncIntensity * 0.55);
+          }
+          if (n.planetRingMesh && n.planetRingMat) {
+            n.planetRingMesh.visible = showMini;
+            n.planetRingMesh.rotation.z += 0.003 * dir;
+            n.planetRingMat.opacity = clusterVis * (0.58 + cometSyncIntensity * 0.35);
+          }
         }
+        const cometGlow = cometSyncIntensity > 0.02
+          ? cometSyncIntensity * (0.65 + 0.35 * Math.sin(s.time * 4.0 + n.phaseLag))
+          : 0;
         const pulse = n.planet.exiled ? (0.88 + 0.36 * Math.sin(s.time * 2.8 + n.phaseLag)) : (0.9 + bNode * 0.2);
-        n.spriteMat.opacity = starPointVis * (n.planet.exiled ? 0.96 : 0.8);
-        n.sprite.scale.setScalar(n.baseSpriteScale * pulse * (1 + deepSpaceBlend * 1.15));
+        n.spriteMat.opacity = Math.min(1, starPointVis * (n.planet.exiled ? 0.96 : 0.8) + cometGlow * starPointVis * 0.85);
+        n.sprite.scale.setScalar(n.baseSpriteScale * (pulse + cometGlow * 0.95) * (1 + deepSpaceBlend * 1.15));
 
         if (n.dropMat) {
           n.dropMat.opacity = Math.max(starPointVis, clusterVis) * 0.24;
@@ -2187,16 +2462,28 @@ export class ThreeWebGLRenderer {
       }
     }
 
-    // 第 6 层级：6 大双层动态粒子星云更新（柔光云气 Sprite + 旋臂星尘 + 银河尘带）
+    // 第 6 层级：6 大 NASA 实拍融合双层动态粒子星云更新（按需懒加载 + 反向自转柔边星云 + 旋臂星尘）
     this.nebulaGroup.visible = nebulaVis > 0.01;
     if (this.nebulaGroup.visible) {
+      if (nebulaVis > 0.04) this._ensureNasaNebulae?.();
       for (const mw of this.milkyWaySprites) {
         mw.mat.opacity = nebulaVis * mw.baseOp;
       }
-      for (const nc of this.nebulaClouds) {
-        nc.group.rotation.y += nc.def.spin * 0.016 * dir;
+      for (let ni = 0; ni < this.nebulaClouds.length; ni++) {
+        const nc = this.nebulaClouds[ni];
+        nc.points.rotation.y += nc.def.spin * 0.016 * dir;
         const bNeb = sampleBreath(s.time, nc.def.cx === 0 ? 0 : 1.5);
         nc.dustMat.opacity = nebulaVis * (0.58 + bNeb * 0.2);
+        if (nc.photoPlaneA && nc.photoMatA) {
+          nc.photoPlaneA.lookAt(this.camera.position);
+          nc.photoPlaneA.rotateZ(s.time * 0.018 * (ni % 2 ? 1 : -1));
+          nc.photoMatA.uniforms.uOpacity.value = nebulaVis * (0.68 + bNeb * 0.14);
+        }
+        if (nc.photoPlaneB && nc.photoMatB) {
+          nc.photoPlaneB.lookAt(this.camera.position);
+          nc.photoPlaneB.rotateZ(-s.time * 0.026 + 1.1);
+          nc.photoMatB.uniforms.uOpacity.value = nebulaVis * (0.42 + bNeb * 0.10);
+        }
         for (const puff of nc.puffSprites) {
           puff.mat.opacity = nebulaVis * puff.baseOp * (0.88 + bNeb * 0.24);
           puff.sp.scale.setScalar(puff.baseScale * (0.97 + bNeb * 0.06));
@@ -2408,6 +2695,10 @@ export class ThreeWebGLRenderer {
           wr.mat.opacity = wf * (1 - pulse) * 0.72;
           const rScale = 0.55 + pulse * 2.2;
           wr.mesh.scale.setScalar(rScale);
+        }
+        if (this.wormholeTunnel && this.wormholeTunnelMat) {
+          this.wormholeTunnelMat.uniforms.uFlash.value = wf;
+          this.wormholeTunnel.rotation.z += 0.055 * dir;
         }
       }
     } else {

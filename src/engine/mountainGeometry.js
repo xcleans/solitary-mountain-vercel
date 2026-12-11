@@ -294,11 +294,12 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   const rand = mulberry32(safeSeed);
   const field = createMountainField(safeSeed, traits);
   const isHigh = detail === 'high';
-  const octaves = isHigh ? 5 : 3;
-  const topRings = isHigh ? 44 : 8;
-  const cliffRings = isHigh ? 26 : 5;
+  const isMobile = detail === 'mobile';
+  const octaves = isHigh ? 5 : (isMobile ? 4 : 3);
+  const topRings = isHigh ? 44 : (isMobile ? 24 : 8);
+  const cliffRings = isHigh ? 26 : (isMobile ? 14 : 5);
   const totalRings = topRings + cliffRings;
-  const segs = isHigh ? 116 : 26;
+  const segs = isHigh ? 116 : (isMobile ? 64 : 26);
   const maxRadius = field.maxRadius;
 
   const positions = [];
@@ -342,7 +343,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       const hw = field.streamHalfWidth(lz);
       streamWeights.push(Math.max(0, 1 - sd / (hw * 2.3)));
 
-      if (isHigh && r >= 6 && r <= 36 && i % 3 === 0 && y > 0.08 && sd > hw + 0.16) {
+      if ((isHigh || isMobile) && r >= Math.floor(topRings * 0.14) && r <= Math.floor(topRings * 0.82) && i % 3 === 0 && y > 0.08 && sd > hw + 0.16) {
         surfaceSpots.push({ x, y, z });
       }
     }

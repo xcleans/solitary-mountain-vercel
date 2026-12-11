@@ -13,7 +13,7 @@ export const ART_STYLE_PRESETS = {
     id: 'ethereal',
     mode: 0.0,
     additiveWater: true,
-    bloomStrength: 0.36,
+    bloomStrength: 0.34,
     exposure: 1.12
   },
   inkWash: {
@@ -54,12 +54,74 @@ export const ART_STYLE_PRESETS = {
   }
 };
 
+// 四季 × 三大画风色板映射（保证无论在哪套画风下，切换春/夏/秋/冬都有鲜明视觉蜕变）
+export function getStyleSeasonPalette(styleKey, seasonId = 'spring') {
+  const snowOffsetMap = { spring: 0.10, summer: 0.48, autumn: 0.06, winter: -0.92 };
+  const snowLineOffset = snowOffsetMap[seasonId] ?? 0.08;
+
+  if (styleKey === 'inkWash') {
+    const bySeason = {
+      spring: {
+        zenith: 0xc4d2cc, mid: 0xe7e1d1, horizon: 0xded8c7, fogCol: 0xe0d9c8,
+        meadow: 0x245d4d, grassTip: 0x589476, treeA: 0x153d38, treeB: 0x357d66, flower: 0xd96b78,
+        mistA: 0xf5f1e6, mistB: 0x92a8a4, waterDeep: 0x1f5260, waterFoam: 0xf4f0e4
+      },
+      summer: {
+        zenith: 0xb6c7c2, mid: 0xddd9c9, horizon: 0xd2cebe, fogCol: 0xd6d2c2,
+        meadow: 0x174d3d, grassTip: 0x387858, treeA: 0x0d2f2b, treeB: 0x22664e, flower: 0x76b89a,
+        mistA: 0xedf0e6, mistB: 0x77918d, waterDeep: 0x134452, waterFoam: 0xedf2eb
+      },
+      autumn: {
+        zenith: 0xd4c6b2, mid: 0xe8dac2, horizon: 0xdfceb2, fogCol: 0xe0cfb4,
+        meadow: 0x785130, grassTip: 0xb57b42, treeA: 0x4f261b, treeB: 0xb84a2d, flower: 0xd98434,
+        mistA: 0xf5ebd8, mistB: 0xa68e74, waterDeep: 0x2f4d57, waterFoam: 0xf5ecd9
+      },
+      winter: {
+        zenith: 0xc9d2da, mid: 0xe6eaee, horizon: 0xdde2e8, fogCol: 0xe0e5ea,
+        meadow: 0x5f707d, grassTip: 0xb4c2cc, treeA: 0x1b242c, treeB: 0x9fb0bd, flower: 0xc43b3b,
+        mistA: 0xf7f9fb, mistB: 0x9aa8b5, waterDeep: 0x264457, waterFoam: 0xf5f8fa
+      }
+    };
+    return { ...(bySeason[seasonId] || bySeason.spring), snowLineOffset };
+  }
+
+  if (styleKey === 'animeScenic') {
+    const bySeason = {
+      spring: {
+        zenith: 0x0d4a96, mid: 0x3293e3, horizon: 0xb5e2fa, fogCol: 0x6ab4eb,
+        meadow: 0x229942, grassTip: 0x82e64c, treeA: 0x175c48, treeB: 0x36a854, flower: 0xff85b0,
+        mistA: 0xffffff, mistB: 0xa4c4f0, waterDeep: 0x0b7ec2, waterFoam: 0xffffff
+      },
+      summer: {
+        zenith: 0x073478, mid: 0x1a78d6, horizon: 0x88cff5, fogCol: 0x3b94e0,
+        meadow: 0x148236, grassTip: 0x54cf48, treeA: 0x0c4a38, treeB: 0x1e8f44, flower: 0xfff07a,
+        mistA: 0xffffff, mistB: 0x84ade8, waterDeep: 0x076cb5, waterFoam: 0xffffff
+      },
+      autumn: {
+        zenith: 0x2a3b75, mid: 0xb55d5c, horizon: 0xffc68a, fogCol: 0xd98e6c,
+        meadow: 0x9c6826, grassTip: 0xe3a83b, treeA: 0x6e2b20, treeB: 0xe05a2b, flower: 0xffc845,
+        mistA: 0xffe6cc, mistB: 0xc4828a, waterDeep: 0x1b5c7a, waterFoam: 0xfff3e0
+      },
+      winter: {
+        zenith: 0x11366e, mid: 0x4c89c9, horizon: 0xd4ecff, fogCol: 0x8abbe6,
+        meadow: 0x7393b3, grassTip: 0xd6e8f7, treeA: 0x1f4059, treeB: 0xc4ddf2, flower: 0x9ee6ff,
+        mistA: 0xf5fbff, mistB: 0x9ec0e0, waterDeep: 0x1a6899, waterFoam: 0xffffff
+      }
+    };
+    return { ...(bySeason[seasonId] || bySeason.spring), snowLineOffset };
+  }
+
+  return { snowLineOffset };
+}
+
 export function createSharedEcologyUniforms() {
   return {
     uTime: { value: 0 },
     uBreath: { value: 0 },
     uFoldActive: { value: 0 },
     uStyleMode: { value: 0.0 },
+    uSnowLineOffset: { value: 0.10 },
+    uMobile: { value: 0.0 },
     uMountainVis: { value: 1.0 },
     uDeepSpaceBlend: { value: 0.0 },
     uSunDir: { value: new THREE.Vector3(0.52, 0.72, 0.45).normalize() },
@@ -124,7 +186,7 @@ export function createStyleSkyDome(sharedUniforms) {
       }
       float fbm(vec2 p) {
         float v = 0.0, a = 0.5;
-        for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.06 + vec2(1.9, 7.3); a *= 0.5; }
+        for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.06 + vec2(1.9, 7.3); a *= 0.5; }
         return v;
       }
 
@@ -219,6 +281,8 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          uniform float uBreath;
          uniform float uFoldActive;
          uniform float uStyleMode;
+         uniform float uSnowLineOffset;
+         uniform float uMobile;
          uniform vec3 uSunDir;
          uniform vec3 uSkyHorizon;
          uniform vec3 uTopColorA;
@@ -248,11 +312,11 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            );
          }
          float rockFbm(vec3 p) {
-           float v = 0.0, a = 0.5;
-           for (int i = 0; i < 4; i++) {
+           float v = 0.0, a = 0.52;
+           for (int i = 0; i < 3; i++) {
              v += a * vnoise3(p);
              p = p * 2.15 + vec3(1.7, 3.1, 2.3);
-             a *= 0.5;
+             a *= 0.48;
            }
            return v;
          }`
@@ -263,7 +327,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          float h = vLocalPos.y;
          vec3 nrm = normalize(vWorldNorm);
          float upness = clamp(nrm.y, -1.0, 1.0);
-         float flatSlope = smoothstep(0.38, 0.80, upness);
+         float flatSlope = smoothstep(0.36, 0.78, upness);
 
          float detailN = rockFbm(vLocalPos * 5.2);
          float strata = sin(h * 20.0 + detailN * 4.5) * 0.5 + 0.5;
@@ -277,10 +341,10 @@ export function createEtherealMountainMaterial(sharedUniforms) {
 
          vec3 cliffBase = rockCol * mix(0.62, 1.25, strata * 0.6 + cragDark * 0.4);
          float grassMask = smoothstep(-0.14, 0.24, h) * flatSlope * (1.0 - smoothstep(1.32, 1.92, h));
-         vec3 meadowRich = mix(midCol * 0.78, mix(midCol, uGrassTipCol, 0.40), detailN);
+         vec3 meadowRich = mix(midCol * 0.78, mix(midCol, uGrassTipCol, 0.42), detailN);
 
-         float snowNoise = detailN * 0.35 - (1.0 - flatSlope) * 0.28;
-         float snowLine = smoothstep(1.18, 1.82, h + snowNoise) * smoothstep(0.18, 0.68, upness);
+         float snowNoise = detailN * 0.35 - (1.0 - flatSlope) * 0.26;
+         float snowLine = smoothstep(1.16 + uSnowLineOffset, 1.78 + uSnowLineOffset, h + snowNoise) * smoothstep(0.16, 0.66, upness);
 
          vec3 surf = mix(cliffBase, meadowRich, grassMask * 0.94);
          surf = mix(surf, rockCol * 0.52, smoothstep(0.28, 0.88, vStream) * 0.82);
@@ -289,17 +353,17 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          float bottomAO = smoothstep(-3.4, 0.25, h) * 0.62 + 0.38;
          surf *= bottomAO * (0.97 + uBreath * 0.07);
 
-         float waistMistHug = exp(-pow((h + 0.12) / 0.52, 2.0)) * 0.20;
+         float waistMistHug = exp(-pow((h + 0.12) / 0.52, 2.0)) * 0.18;
          surf = mix(surf, topCol * 0.92, waistMistHug);
 
          vec3 viewDir = normalize(cameraPosition - vWorldPos);
          float fresnel = pow(1.0 - max(dot(viewDir, nrm), 0.0), 3.4);
-         vec3 rimGlow = uRimCol * (fresnel * 0.48);
+         vec3 rimGlow = uRimCol * (fresnel * 0.45);
 
          float veinWave = abs(sin(vLocalPos.x * 5.2 + vLocalPos.z * 4.6 + vLocalPos.y * 2.5 + detailN * 2.8));
          float veinMask = exp(-veinWave * 25.0) * smoothstep(0.15, -2.6, h);
          float pulse = 0.68 + 0.32 * sin(uTime * 1.7 - h * 2.0);
-         vec3 veins = uVeinCol * veinMask * 1.65 * pulse;
+         vec3 veins = uVeinCol * veinMask * 1.55 * pulse;
 
          float seamGlow = exp(-abs(seamCoord) * 26.0) * uFoldActive;
          vec3 foldLight = vec3(1.0, 0.84, 0.48) * seamGlow * 1.35;
@@ -308,22 +372,20 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          vec3 finalEmissive = rimGlow + veins + foldLight;
 
          if (uStyleMode > 0.5 && uStyleMode < 1.5) {
-           // 水墨意境动漫（千里江山青绿设色 + 斧劈皴干笔 + 焦墨勾边 + 宣纸留白）
-           float cunNoise = rockFbm(vec3(vLocalPos.x * 9.0, vLocalPos.y * 2.6, vLocalPos.z * 9.0));
+           // 水墨意境动漫（随四季变化：春青绿 / 夏浓翠 / 秋浅绛红枫 / 冬寒雪留白）
+           float cunNoise = detailN;
            float dryBrush = smoothstep(0.28, 0.76, cunNoise);
            float ndl = dot(nrm, normalize(uSunDir)) * 0.5 + 0.5;
            float inkBand = floor(clamp(ndl + (cunNoise - 0.5) * 0.26, 0.0, 0.999) * 3.0) / 2.0;
 
            vec3 sumiDark = vec3(0.07, 0.10, 0.13);
-           vec3 mineralBlue = vec3(0.10, 0.28, 0.42);
-           vec3 mineralGreen = vec3(0.15, 0.46, 0.36);
-           vec3 ochreWarm = vec3(0.54, 0.36, 0.21);
-           vec3 xuanPaper = vec3(0.89, 0.85, 0.76);
+           vec3 ochreWarm = mix(vec3(0.54, 0.36, 0.21), midCol * 0.85, 0.35);
+           vec3 xuanPaper = vec3(0.90, 0.88, 0.82);
 
            vec3 rockInk = mix(sumiDark, mix(ochreWarm, xuanPaper * 0.92, 0.42), inkBand * 0.82 + dryBrush * 0.18);
-           vec3 slopeInk = mix(mineralBlue, mineralGreen, smoothstep(0.1, 0.8, grassMask + detailN * 0.25));
+           vec3 slopeInk = mix(midCol * 0.75, mix(midCol, uGrassTipCol, 0.52), smoothstep(0.1, 0.85, grassMask + detailN * 0.25));
            vec3 shanShui = mix(rockInk, slopeInk, clamp(grassMask * 0.92 + smoothstep(0.35, 1.15, h) * 0.32, 0.0, 1.0));
-           shanShui = mix(shanShui, xuanPaper, snowLine * 0.82);
+           shanShui = mix(shanShui, xuanPaper, snowLine * 0.88);
            shanShui = mix(shanShui, sumiDark, smoothstep(0.3, 0.88, vStream) * 0.72);
 
            float edgeDot = max(0.0, dot(viewDir, nrm));
@@ -336,16 +398,16 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            finalAlbedo = shanShui * 0.48;
            finalEmissive = shanShui * 0.26 + foldLight;
          } else if (uStyleMode > 1.5) {
-           // 唯美日系动漫山水（新海诚/吉卜力高饱和赛璐璐晴空色块 + 群青冷阴影）
+           // 唯美日系动漫山水（随四季变化：春樱 / 夏翠 / 秋枫 / 冬雪）
            float ndl = dot(nrm, normalize(uSunDir));
            float toonStep = smoothstep(-0.06, 0.16, ndl + (detailN - 0.5) * 0.18);
 
            vec3 animeRockLit = vec3(0.38, 0.44, 0.56);
            vec3 animeRockShadow = vec3(0.14, 0.24, 0.46);
-           vec3 animeGrassLit = mix(vec3(0.14, 0.58, 0.24), vec3(0.46, 0.80, 0.24), detailN);
-           vec3 animeGrassShadow = vec3(0.08, 0.32, 0.38);
-           vec3 animeSnowLit = vec3(0.96, 0.97, 1.0);
-           vec3 animeSnowShadow = vec3(0.48, 0.66, 0.90);
+           vec3 animeGrassLit = mix(midCol * 0.95, uGrassTipCol * 1.05, detailN);
+           vec3 animeGrassShadow = mix(midCol * 0.48, vec3(0.12, 0.28, 0.44), 0.35);
+           vec3 animeSnowLit = vec3(0.96, 0.98, 1.0);
+           vec3 animeSnowShadow = vec3(0.50, 0.68, 0.92);
 
            vec3 rockCel = mix(animeRockShadow, animeRockLit, toonStep);
            vec3 grassCel = mix(animeGrassShadow, animeGrassLit, toonStep);
@@ -353,11 +415,11 @@ export function createEtherealMountainMaterial(sharedUniforms) {
 
            vec3 celCol = mix(rockCel, grassCel, grassMask * 0.96);
            celCol = mix(celCol, vec3(0.08, 0.38, 0.56), smoothstep(0.28, 0.88, vStream) * 0.82);
-           celCol = mix(celCol, snowCel, snowLine * 0.92);
+           celCol = mix(celCol, snowCel, snowLine * 0.94);
 
            float sunRim = pow(1.0 - max(0.0, dot(viewDir, nrm)), 3.4) * smoothstep(-0.2, 0.8, ndl + 0.4);
            float aerialFade = smoothstep(-0.6, -3.1, h);
-           celCol = mix(celCol, vec3(0.28, 0.55, 0.84), aerialFade * 0.48);
+           celCol = mix(celCol, uSkyHorizon * 0.72, aerialFade * 0.45);
 
            finalAlbedo = celCol * 0.62;
            finalEmissive = celCol * 0.12 + vec3(1.0, 0.86, 0.52) * sunRim * 0.24 + foldLight;
@@ -369,17 +431,19 @@ export function createEtherealMountainMaterial(sharedUniforms) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-         float bumpStyleScale = uStyleMode > 0.5 ? 0.24 : 1.0;
-         float bumpAmp = mix(0.34, 0.10, smoothstep(0.45, 0.85, clamp(vWorldNorm.y, 0.0, 1.0))) * bumpStyleScale;
-         float bH = rockFbm(vLocalPos * 7.5) + sin(vLocalPos.y * 22.0) * 0.08;
-         vec3 dpdx = dFdx(vMvPos);
-         vec3 dpdy = dFdy(vMvPos);
-         vec3 r1 = cross(dpdy, normal);
-         vec3 r2 = cross(normal, dpdx);
-         float det = dot(dpdx, r1);
-         if (abs(det) > 1e-6) {
-           vec3 grad = sign(det) * (dFdx(bH) * r1 + dFdy(bH) * r2);
-           normal = normalize(abs(det) * normal - bumpAmp * grad);
+         if (uMobile < 0.5) {
+           float bumpStyleScale = uStyleMode > 0.5 ? 0.22 : 1.0;
+           float bumpAmp = mix(0.32, 0.08, smoothstep(0.45, 0.85, clamp(vWorldNorm.y, 0.0, 1.0))) * bumpStyleScale;
+           float bH = detailN + sin(vLocalPos.y * 22.0) * 0.08;
+           vec3 dpdx = dFdx(vMvPos);
+           vec3 dpdy = dFdy(vMvPos);
+           vec3 r1 = cross(dpdy, normal);
+           vec3 r2 = cross(normal, dpdx);
+           float det = dot(dpdx, r1);
+           if (abs(det) > 1e-6) {
+             vec3 grad = sign(det) * (dFdx(bH) * r1 + dFdy(bH) * r2);
+             normal = normalize(abs(det) * normal - bumpAmp * grad);
+           }
          }`
       );
   };
@@ -580,7 +644,7 @@ function buildEasternPavilion() {
 }
 
 // 为当前浮山种子创建完整山水云林生态（山腰云海 + 穿林山岚 + 碧潭小溪 + 奇石叠瀑 + 风吹草地 + 虬曲迎客松 + 观云古亭 + 绕峰飞鹤）
-export function createMountainEcosystem({ seed, field, traits, sharedUniforms }) {
+export function createMountainEcosystem({ seed, field, traits, sharedUniforms, mobile = false }) {
   const group = new THREE.Group();
   const baseGeos = getBaseEcologyGeos();
   const rand = mulberry32((Math.abs(Number(seed) || 1) + 777) >>> 0);
@@ -789,15 +853,16 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
     z: lipWorld.z + outDir.z * 0.28
   };
 
-  // 3) 溪畔与崖口青苔河石（24 颗）
+  // 3) 溪畔与崖口青苔河石
   const dummy = new THREE.Object3D();
   const boulderMat = new THREE.MeshStandardMaterial({ color: 0x2c3b4d, roughness: 0.88, metalness: 0.05 });
   disposableMats.push(boulderMat);
   {
+    const boulderCount = mobile ? 14 : 24;
     const bGeo = baseGeos.boulderGeo.clone();
     disposableGeos.push(bGeo);
-    const boulderInst = new THREE.InstancedMesh(bGeo, boulderMat, 24);
-    for (let i = 0; i < 24; i++) {
+    const boulderInst = new THREE.InstancedMesh(bGeo, boulderMat, boulderCount);
+    for (let i = 0; i < boulderCount; i++) {
       const u = i < 5 ? 0.95 + (i / 5) * 0.045 : rand() * 0.94;
       const lz = field.springZ + u * (field.cliffZ - field.springZ);
       const hw = field.streamHalfWidth(lz);
@@ -828,11 +893,13 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
   pavilionLight.position.set(px, py + 0.16, pz);
   group.add(pavilionLight);
 
-  // 5) 风吹立体草地（1200..2200 丛）+ 星点野花
-  const grassTarget = Math.round(1150 + forestVal * 1050);
+  // 5) 风吹立体草地 + 星点野花（手机端自动采用轻量饱满草丛档位）
+  const grassTarget = mobile ? Math.round(320 + forestVal * 320) : Math.round(1150 + forestVal * 1050);
+  const flowerLimit = mobile ? 55 : 150;
+  const grassMaxTries = mobile ? 3200 : 9500;
   const grassSlots = [];
   const flowerSlots = [];
-  for (let tries = 0; tries < 9500 && grassSlots.length < grassTarget; tries++) {
+  for (let tries = 0; tries < grassMaxTries && grassSlots.length < grassTarget; tries++) {
     const a = rand() * Math.PI * 2;
     const rad = Math.sqrt(rand()) * 1.76;
     const x = Math.cos(a) * rad;
@@ -849,8 +916,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
       (field.sampleSurfaceY(x, z + eps, 4) - y) / eps
     );
     if (slope > 1.02) continue;
-    grassSlots.push({ x, y: y - 0.012, z, yaw: rand() * Math.PI * 2, s: 0.72 + rand() * 0.66, phase: rand() * Math.PI * 2 });
-    if (flowerSlots.length < 150 && rand() < 0.11) {
+    const grassScaleBoost = mobile ? 1.24 : 1.0;
+    grassSlots.push({ x, y: y - 0.012, z, yaw: rand() * Math.PI * 2, s: (0.72 + rand() * 0.66) * grassScaleBoost, phase: rand() * Math.PI * 2 });
+    if (flowerSlots.length < flowerLimit && rand() < 0.11) {
       flowerSlots.push({ x, y: y + 0.072, z, s: 0.65 + rand() * 0.58 });
     }
   }
@@ -928,8 +996,8 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
     group.add(flowerInst);
   }
 
-  // 6) 东方虬曲迎客云松（18..54 棵，受 forest 特征调控，支持点击树冠轻颤飘叶）
-  const treeTarget = Math.round(18 + forestVal * 34);
+  // 6) 东方虬曲迎客云松（手机端自动轻量档位，支持点击树冠轻颤飘叶）
+  const treeTarget = mobile ? Math.round(13 + forestVal * 14) : Math.round(18 + forestVal * 34);
   const treeSlots = [];
   for (let tries = 0; tries < 2200 && treeSlots.length < treeTarget; tries++) {
     const a = rand() * Math.PI * 2;
@@ -1023,16 +1091,16 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
 
          if (uStyleMode > 0.5 && uStyleMode < 1.5) {
            float inkOutline = 1.0 - smoothstep(0.16, 0.38, max(0.0, dot(vDir, nrm)));
-           vec3 inkPine = mix(vec3(0.07, 0.13, 0.14), vec3(0.18, 0.44, 0.36), vTier * 0.85);
-           if (vTint > 0.80) inkPine = mix(vec3(0.20, 0.12, 0.13), vec3(0.72, 0.24, 0.23), vTier * 0.88);
-           inkPine = mix(inkPine, vec3(0.05, 0.07, 0.09), inkOutline * 0.86);
-           pineCol = inkPine * 0.50;
+           vec3 inkPine = mix(uTreeColA, uTreeColB, vTier * 0.88);
+           if (vTint > 0.76) inkPine = mix(uTreeColA, uFlowerCol, vTier * 0.88);
+           inkPine = mix(inkPine, vec3(0.05, 0.07, 0.09), inkOutline * 0.84);
+           pineCol = inkPine * 0.52;
            folEmissive = inkPine * 0.24;
          } else if (uStyleMode > 1.5) {
            float toon = smoothstep(-0.1, 0.22, dot(nrm, normalize(uSunDir)));
-           vec3 celTree = mix(vec3(0.09, 0.32, 0.36), vec3(0.22, 0.68, 0.28), clamp(toon * 0.65 + vTier * 0.45, 0.0, 1.0));
-           if (vTint > 0.78) celTree = mix(vec3(0.62, 0.28, 0.45), vec3(0.96, 0.60, 0.74), clamp(toon * 0.6 + vTier * 0.5, 0.0, 1.0));
-           pineCol = celTree * 0.62;
+           vec3 celTree = mix(uTreeColA, uTreeColB, clamp(toon * 0.65 + vTier * 0.45, 0.0, 1.0));
+           if (vTint > 0.74) celTree = mix(uTreeColA * 0.85, uFlowerCol, clamp(toon * 0.6 + vTier * 0.5, 0.0, 1.0));
+           pineCol = celTree * 0.64;
            folEmissive = celTree * 0.12 + vec3(1.0, 0.90, 0.58) * rim * 0.16;
          }
 
@@ -1123,15 +1191,15 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
           return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
         }
         float fbm(vec2 p) {
-          float v = 0.0, a = 0.5;
-          for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.05 + vec2(1.7, 9.2); a *= 0.5; }
+          float v = 0.0, a = 0.52;
+          for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.05 + vec2(1.7, 9.2); a *= 0.48; }
           return v;
         }
         void main() {
           float r = length(vPos.xz);
           float ang = atan(vPos.z, vPos.x) + uTime * 0.07 * uSpeed;
           vec2 swirlUv = vec2(cos(ang), sin(ang)) * r * 0.85 + vec2(uTime * 0.05 * uSpeed, -uTime * 0.035);
-          float cloud = fbm(swirlUv * 1.35 + fbm(swirlUv * 0.9));
+          float cloud = fbm(swirlUv * 1.35 + noise(swirlUv * 0.9) * 0.65);
           float innerFade = smoothstep(0.95, 1.7, r);
           float outerFade = 1.0 - smoothstep(uRadius * 0.48, uRadius, r);
           float density = smoothstep(0.3, 0.78, cloud) * innerFade * outerFade;
@@ -1150,9 +1218,11 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
 
   group.add(makeMistLayer(4.9, -0.08, 1.0, 0.40));
   group.add(makeMistLayer(5.7, -0.48, -0.68, 0.32));
-  group.add(makeMistLayer(3.9, 0.32, 1.22, 0.20));
+  if (!mobile) group.add(makeMistLayer(3.9, 0.32, 1.22, 0.20));
 
-  const puffCount = 30;
+  const puffCount = mobile ? 12 : 28;
+  const valleyPuffs = mobile ? 4 : 9;
+  const plungePuffs = mobile ? 4 : 7;
   const puffGeo = new THREE.PlaneGeometry(1.32, 0.70);
   disposableGeos.push(puffGeo);
   const puffSeeds = new Float32Array(puffCount);
@@ -1198,8 +1268,8 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
         return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
       }
       float fbm(vec2 p) {
-        float v = 0.0, a = 0.5;
-        for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.05 + vec2(3.1, 5.7); a *= 0.5; }
+        float v = 0.0, a = 0.52;
+        for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.05 + vec2(3.1, 5.7); a *= 0.48; }
         return v;
       }
       void main() {
@@ -1221,12 +1291,13 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
   group.add(puffInst);
 
   // 8) 飞沫与山间微光灵尘
-  const sprayCount = 210;
+  const sprayCount = mobile ? 85 : 200;
+  const splashCut = mobile ? 42 : 95;
   const sprayPos = new Float32Array(sprayCount * 3);
   const sprayPhase = new Float32Array(sprayCount);
   const sprayIsSplash = new Float32Array(sprayCount);
   for (let i = 0; i < sprayCount; i++) {
-    if (i < 95) {
+    if (i < splashCut) {
       sprayIsSplash[i] = 1;
       sprayPos[i * 3] = plungeCenter.x + (rand() - 0.5) * 0.5;
       sprayPos[i * 3 + 1] = plungeCenter.y - 2.38 + rand() * 0.3;
@@ -1362,7 +1433,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
       sprayMat.needsUpdate = true;
     }
 
-    flowerMat.color.setHex(stylePreset.flower || flowerHex);
+    flowerMat.color.setHex(flowerHex || stylePreset.flower || 0x9bf6ff);
     pavilionLight.intensity = (stylePreset.id === 'inkWash' ? 0.8 : (stylePreset.id === 'animeScenic' ? 1.1 : 1.65)) * mountainVis;
 
     // 树冠被点击时的轻颤物理反馈
@@ -1400,16 +1471,16 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
 
     // 立体穿林山岚浮云更新
     for (let i = 0; i < puffCount; i++) {
-      if (i < 10) {
-        const u = ((i / 10) + time * 0.025 * dir + 10) % 1;
+      if (i < valleyPuffs) {
+        const u = ((i / valleyPuffs) + time * 0.025 * dir + 10) % 1;
         const lz = field.springZ + u * (field.cliffZ - field.springZ);
         const wPt = field.toWorld(field.streamCenterLX(lz) + Math.sin(time * 0.35 + i) * 0.22, lz);
         const y = field.sampleSurfaceY(wPt.x, wPt.z, 3) + 0.22 + Math.sin(time * 0.5 + i) * 0.06;
         animDummy.position.set(wPt.x, y, wPt.z);
         animDummy.scale.set(0.75, 0.48, 1);
-      } else if (i < 17) {
-        const k = i - 10;
-        const cyc = (time * 0.18 + k / 7) % 1;
+      } else if (i < valleyPuffs + plungePuffs) {
+        const k = i - valleyPuffs;
+        const cyc = (time * 0.18 + k / plungePuffs) % 1;
         animDummy.position.set(
           plungeCenter.x + Math.sin(k * 2.1 + time * 0.4) * 0.35,
           plungeCenter.y - 2.35 + cyc * 0.75,
@@ -1418,8 +1489,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms })
         const s = 0.68 + Math.sin(cyc * Math.PI) * 0.65;
         animDummy.scale.set(s * 1.15, s * 0.85, 1);
       } else {
-        const k = i - 17;
-        const ang = (k / 13) * Math.PI * 2 + time * 0.042 * dir * (k % 2 ? 1 : -0.75);
+        const ringCount = Math.max(1, puffCount - valleyPuffs - plungePuffs);
+        const k = i - valleyPuffs - plungePuffs;
+        const ang = (k / ringCount) * Math.PI * 2 + time * 0.042 * dir * (k % 2 ? 1 : -0.75);
         const rad = 1.46 + (k % 3) * 0.35;
         animDummy.position.set(
           Math.cos(ang) * rad,

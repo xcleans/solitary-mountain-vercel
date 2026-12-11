@@ -14,7 +14,8 @@ import {
   createEtherealMountainMaterial,
   createMountainEcosystem,
   createSharedEcologyUniforms,
-  createStyleSkyDome
+  createStyleSkyDome,
+  getStyleSeasonPalette
 } from './mountainEcology.js';
 import {
   applyMountainSeasonColors,
@@ -35,17 +36,28 @@ export class ThreeWebGLRenderer {
     this.disposed = false;
     this.rafId = null;
 
+    const isMobileViewport = Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 640;
+    const isCoarsePointer = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    const isMobileUA = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '');
+    this.isMobile = isMobileViewport || isCoarsePointer || isMobileUA;
+
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x0b1829, 0.01);
-    this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 32000);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    const isMobileViewport = Math.min(window.innerWidth || 1024, window.innerHeight || 768) < 640;
-    this._maxDpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.75 : 2);
+    const initAspect = innerWidth / Math.max(1, innerHeight);
+    this.camera = new THREE.PerspectiveCamera(initAspect < 0.85 ? 56 : 42, initAspect, 0.15, 32000);
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: false,
+      powerPreference: this.isMobile ? 'default' : 'high-performance'
+    });
+    this._maxDpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2);
     this._currentDpr = this._maxDpr;
     this._emaFps = 60;
     this._lowFpsFrames = 0;
     this._highFpsFrames = 0;
     this._tabHidden = typeof document !== 'undefined' && document.hidden;
+    this._contextLost = false;
     this.renderer.setPixelRatio(this._currentDpr);
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -54,9 +66,24 @@ export class ThreeWebGLRenderer {
 
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    this._onContextLost = (e) => {
       e.preventDefault();
-    }, false);
+      this._contextLost = true;
+    };
+    this._onContextRestored = () => {
+      this._contextLost = false;
+      if (this.composer) {
+        this.composer.dispose();
+        this.composer = null;
+        this.bloomPass = null;
+      }
+      this._currentDpr = Math.min(this._currentDpr, 1.0);
+      this.renderer.setPixelRatio(this._currentDpr);
+      this.renderer.setSize(innerWidth, innerHeight);
+      this.rebuildForSeed(this.state.currentSeed, this.state.expeditionTarget?.relics || []);
+    };
+    this.renderer.domElement.addEventListener('webglcontextlost', this._onContextLost, false);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this._onContextRestored, false);
 
     this.particleTex = createSoftParticleTexture();
     this.cloudTex = createNebulaCloudTexture();
@@ -64,23 +91,38 @@ export class ThreeWebGLRenderer {
     this.pointerNDC = new THREE.Vector2();
 
     this.shaderUniforms = createSharedEcologyUniforms();
+    this.shaderUniforms.uMobile.value = this.isMobile ? 1.0 : 0.0;
     this.mountainMaterial = createEtherealMountainMaterial(this.shaderUniforms);
     this.styleSkyDome = createStyleSkyDome(this.shaderUniforms);
     this.scene.add(this.styleSkyDome);
 
-    this.composer = new EffectComposer(
-      this.renderer,
-      new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
-        type: THREE.HalfFloatType,
-        samples: this.renderer.capabilities.isWebGL2 ? 4 : 0
-      })
-    );
-    this.composer.setPixelRatio(this._currentDpr);
-    this.composer.setSize(innerWidth, innerHeight);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.45, 0.78);
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    // 移动端直出渲染（跳过 HalfFloat MSAA EffectComposer 与 Bloom，避免移动 GPU 黑屏/显存溢出）
+    this.composer = null;
+    this.bloomPass = null;
+    if (!this.isMobile) {
+      try {
+        const isWebGL2 = this.renderer.capabilities.isWebGL2;
+        const supportsHalfFloatRT = isWebGL2 && (
+          this.renderer.extensions.has('EXT_color_buffer_float') ||
+          this.renderer.extensions.has('EXT_color_buffer_half_float')
+        );
+        const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
+          type: supportsHalfFloatRT ? THREE.HalfFloatType : THREE.UnsignedByteType,
+          samples: supportsHalfFloatRT ? 4 : 0
+        });
+        this.composer = new EffectComposer(this.renderer, rt);
+        this.composer.setPixelRatio(this._currentDpr);
+        this.composer.setSize(innerWidth, innerHeight);
+        this.composer.addPass(new RenderPass(this.scene, this.camera));
+        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.45, 0.78);
+        this.composer.addPass(this.bloomPass);
+        this.composer.addPass(new OutputPass());
+      } catch {
+        this.composer?.dispose();
+        this.composer = null;
+        this.bloomPass = null;
+      }
+    }
 
     // 灯光系统
     this.hemiLight = new THREE.HemisphereLight(0xaad8ff, 0x1b263b, 1.05);
@@ -624,7 +666,7 @@ export class ThreeWebGLRenderer {
     }
 
     const traits = this._getActiveTraits();
-    const { geo, peakY, peakPos, field } = buildFloatingMountainGeometry(seed, 'high', traits);
+    const { geo, peakY, peakPos, field } = buildFloatingMountainGeometry(seed, this.isMobile ? 'mobile' : 'high', traits);
     this._activeField = field;
     this.peakY = peakY;
     this.peakPos = peakPos || { x: 0, y: peakY, z: 0 };
@@ -642,7 +684,8 @@ export class ThreeWebGLRenderer {
       seed,
       field,
       traits,
-      sharedUniforms: this.shaderUniforms
+      sharedUniforms: this.shaderUniforms,
+      mobile: this.isMobile
     });
     this.floraGroup = this.ecologySystem.hitGroup;
     this.rootGroup.add(this.ecologySystem.group);
@@ -1098,7 +1141,11 @@ export class ThreeWebGLRenderer {
   }
 
   _buildWeatherParticles() {
-    this.weatherSystem = createWeatherSystem({ scene: this.scene, particleCount: 280 });
+    this.weatherSystem = createWeatherSystem({
+      scene: this.scene,
+      particleCount: this.isMobile ? 160 : 280,
+      particleTex: this.particleTex
+    });
     this.weatherMat = this.weatherSystem.mat;
     this.weatherPoints = this.weatherSystem.points;
   }
@@ -1678,13 +1725,25 @@ export class ThreeWebGLRenderer {
 
   resize() {
     if (this.disposed) return;
-    this.camera.aspect = innerWidth / innerHeight;
+    const aspect = innerWidth / Math.max(1, innerHeight);
+    this.camera.fov = aspect < 0.85 ? 56 : 42;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer?.setSize(innerWidth, innerHeight);
   }
 
+  _renderOutput() {
+    if (this._contextLost) return;
+    if (this.composer && !this.isMobile) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   captureCanvas() {
+    this._renderOutput();
     return this.renderer.domElement;
   }
 
@@ -1736,6 +1795,7 @@ export class ThreeWebGLRenderer {
   }
 
   _renderFrame() {
+    if (this._contextLost) return;
     const s = this.state;
     const dir = s.reverseEntropy ? -1 : 1;
     const effectiveDay = (s.expeditionTarget || s.gazingTarget)
@@ -1780,6 +1840,7 @@ export class ThreeWebGLRenderer {
       document.body.style.background = nextBg;
     }
 
+    const sp = getStyleSeasonPalette(styleKey, seasonA.id);
     const fogBase = styleKey !== 'ethereal'
       ? 0.0035
       : (effectiveWeather === 'fog' ? 0.036 : (effectiveWeather === 'rain' ? 0.020 : 0.009));
@@ -1788,7 +1849,7 @@ export class ThreeWebGLRenderer {
     if (deepSpaceBlend > 0.5) {
       this.scene.fog.color.set('#040710');
     } else if (styleKey !== 'ethereal') {
-      this.scene.fog.color.setHex(stylePreset.fogCol);
+      this.scene.fog.color.setHex(sp.fogCol ?? stylePreset.fogCol);
     } else {
       this.scene.fog.color.set(tod.skyMid);
     }
@@ -1800,10 +1861,11 @@ export class ThreeWebGLRenderer {
     if (this.shaderUniforms) {
       const u = this.shaderUniforms;
       u.uStyleMode.value = stylePreset.mode;
+      u.uSnowLineOffset.value = sp.snowLineOffset;
+      u.uMobile.value = this.isMobile ? 1.0 : 0.0;
       u.uMountainVis.value = mountainVis;
       u.uDeepSpaceBlend.value = deepSpaceBlend;
       u.uTopColorA.value.setHex(seasonA.topHex);
-      u.uMidColorA.value.setHex(stylePreset.meadow || seasonA.midHex);
       u.uRockColorA.value.setHex(seasonA.rockHex);
       u.uTopColorB.value.setHex(seasonB.topHex);
       u.uMidColorB.value.setHex(seasonB.midHex);
@@ -1813,29 +1875,34 @@ export class ThreeWebGLRenderer {
       u.uBreath.value = breathMain;
 
       if (styleKey === 'ethereal') {
+        u.uMidColorA.value.setHex(seasonA.midHex);
         u.uSkyZenith.value.set(tod.skyTop);
         u.uSkyMid.value.set(tod.skyMid);
         u.uSkyHorizon.value.set(tod.skyBot);
         u.uTreeColA.value.setHex(seasonA.midHex).multiplyScalar(0.68);
         u.uTreeColB.value.setHex(seasonA.treeHex);
-        u.uGrassTipCol.value.setHex(seasonA.treeHex).lerp(new THREE.Color(0xb8f5c8), 0.32);
+        const grassMixHex = seasonA.id === 'winter' ? 0xe8f4ff : (seasonA.id === 'autumn' ? 0xf5b962 : 0xb8f5c8);
+        u.uGrassTipCol.value.setHex(seasonA.treeHex).lerp(new THREE.Color(grassMixHex), 0.36);
         u.uFlowerCol.value.setHex(seasonA.particleHex || 0x9bf6ff);
         u.uVeinCol.value.setHex(seasonA.leyHex);
         u.uRimCol.value.setHex(seasonA.leyHex);
-        u.uWaterDeepCol.value.setHex(0x0f5169);
-        u.uWaterFoamCol.value.setHex(0xc8f7ff);
+        u.uWaterDeepCol.value.setHex(seasonA.id === 'winter' ? 0x1d4d73 : 0x0f5169);
+        u.uWaterFoamCol.value.setHex(seasonA.id === 'winter' ? 0xe6f6ff : 0xc8f7ff);
         u.uMistColA.value.setHex(seasonA.topHex);
         u.uMistColB.value.set(tod.skyBot);
       } else {
-        u.uSkyZenith.value.setHex(stylePreset.zenith);
-        u.uSkyMid.value.setHex(stylePreset.mid);
-        u.uSkyHorizon.value.setHex(stylePreset.horizon);
-        u.uGrassTipCol.value.setHex(stylePreset.grassTip);
-        u.uFlowerCol.value.setHex(stylePreset.flower);
-        u.uWaterDeepCol.value.setHex(stylePreset.waterDeep);
-        u.uWaterFoamCol.value.setHex(stylePreset.waterFoam);
-        u.uMistColA.value.setHex(stylePreset.mistA);
-        u.uMistColB.value.setHex(stylePreset.mistB);
+        u.uMidColorA.value.setHex(sp.meadow ?? stylePreset.meadow);
+        u.uSkyZenith.value.setHex(sp.zenith ?? stylePreset.zenith);
+        u.uSkyMid.value.setHex(sp.mid ?? stylePreset.mid);
+        u.uSkyHorizon.value.setHex(sp.horizon ?? stylePreset.horizon);
+        u.uTreeColA.value.setHex(sp.treeA ?? 0x1b4d44);
+        u.uTreeColB.value.setHex(sp.treeB ?? 0x3b8a6b);
+        u.uGrassTipCol.value.setHex(sp.grassTip ?? stylePreset.grassTip);
+        u.uFlowerCol.value.setHex(sp.flower ?? stylePreset.flower);
+        u.uWaterDeepCol.value.setHex(sp.waterDeep ?? stylePreset.waterDeep);
+        u.uWaterFoamCol.value.setHex(sp.waterFoam ?? stylePreset.waterFoam);
+        u.uMistColA.value.setHex(sp.mistA ?? stylePreset.mistA);
+        u.uMistColB.value.setHex(sp.mistB ?? stylePreset.mistB);
       }
     }
 
@@ -1844,7 +1911,7 @@ export class ThreeWebGLRenderer {
       dir,
       mountainVis,
       stylePreset,
-      flowerHex: seasonA.particleHex || 0x9bf6ff
+      flowerHex: sp.flower || seasonA.particleHex || 0x9bf6ff
     });
 
     this.hemiLight.color.setHex(styleKey === 'ethereal' ? seasonA.ambientHex : 0xeaf4ff);
@@ -2356,11 +2423,7 @@ export class ThreeWebGLRenderer {
     this.renderer.toneMappingExposure = stylePreset.exposure;
 
     this.starField.rotation.y += 0.00025 * dir;
-    if (this.composer) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this._renderOutput();
     if (!this._firstFrameFired) {
       this._firstFrameFired = true;
       this.callbacks.onFirstFrame?.();
@@ -2372,6 +2435,8 @@ export class ThreeWebGLRenderer {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
+    this.renderer.domElement?.removeEventListener('webglcontextlost', this._onContextLost);
+    this.renderer.domElement?.removeEventListener('webglcontextrestored', this._onContextRestored);
     this.ecologySystem?.dispose();
     this.mountainMaterial?.dispose();
     this.composer?.dispose();

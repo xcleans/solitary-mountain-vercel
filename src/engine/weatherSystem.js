@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // 独立天气粒子系统（细雨 / 初雪 / 晨雾 / 季节花瓣星屑）
-export function createWeatherSystem({ scene, particleCount = 280 }) {
+export function createWeatherSystem({ scene, particleCount = 280, particleTex = null }) {
   const pos = new Float32Array(particleCount * 3);
   for (let i = 0; i < particleCount; i++) {
     pos[i * 3] = (Math.random() - 0.5) * 10;
@@ -12,9 +12,11 @@ export function createWeatherSystem({ scene, particleCount = 280 }) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({
     color: 0xffc6d9,
-    size: 0.085,
+    size: 0.14,
+    map: particleTex,
     transparent: true,
-    opacity: 0.75
+    opacity: 0.75,
+    depthWrite: false
   });
   const points = new THREE.Points(geo, mat);
   scene.add(points);

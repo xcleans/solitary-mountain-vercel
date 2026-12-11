@@ -178,14 +178,22 @@ export function createSettingsUI(deps) {
 
       const slider = document.getElementById('modalDaySlider');
       const syncSliderDisplay = (val) => {
+        localStorage.setItem('fushan_sync_real_sky', '0');
+        state.memoryRewindTarget = null;
+        if (state.reverseEntropy) state.reverseEntropy = false;
         state.day = Number(val);
         updateSeasonUI();
         const ns = getSeasonProfile(state.day);
-        document.getElementById('modalSeasonText').textContent = t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(ns) });
-        document.getElementById('modalDayCode').textContent = `D${String(Math.floor(state.day)).padStart(2, '0')} / 28`;
+        const seasonTextEl = document.getElementById('modalSeasonText');
+        const dayCodeEl = document.getElementById('modalDayCode');
+        if (seasonTextEl) seasonTextEl.textContent = t('modalSeasonDay', { day: Math.floor(state.day), season: getLocalizedSeasonName(ns) });
+        if (dayCodeEl) dayCodeEl.textContent = `D${String(Math.floor(state.day)).padStart(2, '0')} / 28`;
+        const seasonDays = { spring: '4', summer: '11', autumn: '18', winter: '25' };
+        drawerBodyEl.querySelectorAll('.season-jump').forEach((b) => {
+          b.classList.toggle('active', b.dataset.day === seasonDays[ns.id]);
+        });
       };
       slider.oninput = (e) => {
-        localStorage.setItem('fushan_sync_real_sky', '0');
         syncSliderDisplay(e.target.value);
       };
       const syncBtn = document.getElementById('syncRealSkyBtn');
@@ -194,6 +202,8 @@ export function createSettingsUI(deps) {
           const next = localStorage.getItem('fushan_sync_real_sky') !== '1';
           localStorage.setItem('fushan_sync_real_sky', next ? '1' : '0');
           if (next) {
+            state.memoryRewindTarget = null;
+            if (state.reverseEntropy) state.reverseEntropy = false;
             const c = getRealCelestialInfo(new Date(), getLang());
             state.day = c.mappedDay;
             updateSeasonUI();
@@ -212,8 +222,9 @@ export function createSettingsUI(deps) {
       });
       drawerBodyEl.querySelectorAll('.season-jump').forEach((btn) => {
         btn.onclick = () => {
-          slider.value = btn.dataset.day;
-          syncSliderDisplay(btn.dataset.day);
+          const targetDay = Number(btn.dataset.day);
+          if (slider) slider.value = String(targetDay);
+          syncSliderDisplay(targetDay);
           renderDrawerBody();
         };
       });

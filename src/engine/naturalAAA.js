@@ -1,0 +1,1288 @@
+import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { mulberry32 } from './seasons.js';
+import { smoothstep } from './mountainGeometry.js';
+
+const TRAIL_MAP_EXTENT = 3.1;
+
+export const NATURAL_SEASONS = {
+  spring: {
+    id: 'spring',
+    mossTint: new THREE.Color(0x4ca64a),
+    lawnTint: new THREE.Color(0x6cb848),
+    grassTip: new THREE.Color(0x6ec24a),
+    leafTint: new THREE.Color(0x46823a),
+    flowerTint: new THREE.Color(0xf7e4ea),
+    snowColor: new THREE.Color(0xf1f5f9),
+    snowAmount: 0.12,
+    snowLine: 1.24,
+    waterDeep: new THREE.Color(0x1b5c63)
+  },
+  summer: {
+    id: 'summer',
+    mossTint: new THREE.Color(0x358c42),
+    lawnTint: new THREE.Color(0x4fa33c),
+    grassTip: new THREE.Color(0x5ab340),
+    leafTint: new THREE.Color(0x2f6b32),
+    flowerTint: new THREE.Color(0xfaf6e6),
+    snowColor: new THREE.Color(0xf4f8fb),
+    snowAmount: 0.02,
+    snowLine: 1.48,
+    waterDeep: new THREE.Color(0x16525c)
+  },
+  autumn: {
+    id: 'autumn',
+    mossTint: new THREE.Color(0x5a7f3c),
+    lawnTint: new THREE.Color(0xb88c42),
+    grassTip: new THREE.Color(0xc29342),
+    leafTint: new THREE.Color(0xb85e2a),
+    flowerTint: new THREE.Color(0xf0dfc0),
+    snowColor: new THREE.Color(0xf3f5f8),
+    snowAmount: 0.08,
+    snowLine: 1.26,
+    waterDeep: new THREE.Color(0x1e4c54)
+  },
+  winter: {
+    id: 'winter',
+    mossTint: new THREE.Color(0x4a7356),
+    lawnTint: new THREE.Color(0x8ea69a),
+    grassTip: new THREE.Color(0xcbd7de),
+    leafTint: new THREE.Color(0x2a4f40),
+    flowerTint: new THREE.Color(0xeef5fa),
+    snowColor: new THREE.Color(0xf2f7fc),
+    snowAmount: 0.85,
+    snowLine: 0.20,
+    waterDeep: new THREE.Color(0x1d4558)
+  }
+};
+
+const ROCK_LITHOLOGIES = [
+  { name: '黄山青灰花岗岩', tint: [0.88, 0.92, 0.96], roughBias: 0.02 },
+  { name: '冰岛苍黑玄武岩', tint: [0.54, 0.56, 0.60], roughBias: -0.05 },
+  { name: '丹霞暖赭砂岩', tint: [1.06, 0.84, 0.68], roughBias: 0.06 },
+  { name: '喀斯特浅灰岩', tint: [0.98, 0.96, 0.90], roughBias: 0.04 }
+];
+
+const FLORA_PROFILES = [
+  { name: '银芒高山草甸', turfMult: 1.05, plumeMult: 1.45, fernMult: 0.80, bellMult: 0.95, mossMult: 1.35, treeDensity: 0.85 },
+  { name: '幽谷青苔卷蕨', turfMult: 0.92, plumeMult: 0.72, fernMult: 1.50, bellMult: 1.05, mossMult: 1.75, treeDensity: 1.05 },
+  { name: '铃兰松风古道', turfMult: 0.96, plumeMult: 0.90, fernMult: 0.95, bellMult: 1.45, mossMult: 1.40, treeDensity: 1.15 },
+  { name: '高山针叶翠岭', turfMult: 1.22, plumeMult: 1.05, fernMult: 0.88, bellMult: 0.85, mossMult: 1.45, treeDensity: 1.25 }
+];
+
+export function deriveMountainBiome(seed) {
+  const safeSeed = Math.abs(Number(seed) || 102) >>> 0;
+  const rand = mulberry32(safeSeed * 313 + 911);
+  const lithology = ROCK_LITHOLOGIES[Math.floor(rand() * ROCK_LITHOLOGIES.length)];
+  const floraProfile = FLORA_PROFILES[Math.floor(rand() * FLORA_PROFILES.length)];
+  const phaseOffset = new THREE.Vector2((rand() - 0.5) * 18.0, (rand() - 0.5) * 18.0);
+  const sunAzimuthOffset = (rand() - 0.5) * 1.15;
+  const mossLineBias = (rand() - 0.5) * 0.08;
+  return {
+    seed: safeSeed,
+    lithology,
+    floraProfile,
+    phaseOffset,
+    sunAzimuthOffset,
+    mossLineBias
+  };
+}
+
+let cachedPbrMaps = null;
+export function getSharedPbrMaps(mobile = false) {
+  if (cachedPbrMaps) return cachedPbrMaps;
+  const loader = new THREE.TextureLoader();
+  const aniso = mobile ? 4 : 8;
+  const loadCol = (url, rep = 1) => {
+    const t = loader.load(url);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rep, rep);
+    t.anisotropy = aniso;
+    return t;
+  };
+  const loadLin = (url, rep = 1) => {
+    const t = loader.load(url);
+    t.colorSpace = THREE.NoColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rep, rep);
+    t.anisotropy = aniso;
+    return t;
+  };
+  cachedPbrMaps = {
+    cliffDiff: loadCol('/textures/pbr/cliff_diff.jpg'),
+    cliffNor: loadLin('/textures/pbr/cliff_nor.jpg'),
+    cliffArm: loadLin('/textures/pbr/cliff_arm.jpg'),
+    mossDiff: loadCol('/textures/pbr/moss_diff.jpg'),
+    mossNor: loadLin('/textures/pbr/moss_nor.jpg'),
+    mossArm: loadLin('/textures/pbr/moss_arm.jpg'),
+    pathDiff: loadCol('/textures/pbr/path_diff.jpg'),
+    pathNor: loadLin('/textures/pbr/path_nor.jpg'),
+    pathArm: loadLin('/textures/pbr/path_arm.jpg'),
+    barkDiff: loadCol('/textures/pbr/bark_diff.jpg', 2),
+    barkNor: loadLin('/textures/pbr/bark_nor.jpg', 2)
+  };
+  return cachedPbrMaps;
+}
+
+let cachedHdriEnv = null;
+let hdriCallbacks = [];
+let hdriStarted = false;
+export function loadNaturalHdriEnv(renderer, onReady) {
+  if (cachedHdriEnv) {
+    onReady?.(cachedHdriEnv);
+    return;
+  }
+  if (onReady) hdriCallbacks.push(onReady);
+  if (hdriStarted) return;
+  hdriStarted = true;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  new RGBELoader().load(
+    '/textures/pbr/solitary_mountain_sky_1k.hdr',
+    (hdrTex) => {
+      hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+      cachedHdriEnv = pmrem.fromEquirectangular(hdrTex).texture;
+      hdrTex.dispose();
+      pmrem.dispose();
+      const cbs = hdriCallbacks.slice();
+      hdriCallbacks = [];
+      for (const cb of cbs) cb(cachedHdriEnv);
+    },
+    undefined,
+    () => {
+      pmrem.dispose();
+      hdriCallbacks = [];
+      hdriStarted = false;
+    }
+  );
+}
+
+export function bakeTrailDistanceTexture(trail, mobile = false) {
+  const size = mobile ? 256 : 384;
+  const data = new Uint8Array(size * size * 4);
+
+  const segs = [];
+  if (trail && trail.edges) {
+    for (const e of trail.edges) {
+      if (e.kind !== 'stone_steps' || !e.samples || e.samples.length < 2) continue;
+      let accLen = 0;
+      for (let i = 0; i < e.samples.length - 1; i++) {
+        const a = e.samples[i];
+        const b = e.samples[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 1e-4) continue;
+        const halfW = e.isBranch ? 0.095 : 0.128;
+        const pad = halfW * 2.6;
+        segs.push({
+          ax: a.x, az: a.z,
+          dx, dz, invLen2: 1 / (len * len), len,
+          s0: accLen,
+          invHalfW: 1 / halfW,
+          minX: Math.min(a.x, b.x) - pad,
+          maxX: Math.max(a.x, b.x) + pad,
+          minZ: Math.min(a.z, b.z) - pad,
+          maxZ: Math.max(a.z, b.z) + pad
+        });
+        accLen += len;
+      }
+    }
+  }
+
+  const pads = [];
+  if (trail?.pavEntrance) pads.push({ x: trail.pavEntrance.x, z: trail.pavEntrance.z, invR: 1 / 0.22 });
+  if (trail?.overlookDeck) pads.push({ x: trail.overlookDeck.x, z: trail.overlookDeck.z, invR: 1 / 0.18 });
+  if (trail?.groveEnd) pads.push({ x: trail.groveEnd.x, z: trail.groveEnd.z, invR: 1 / 0.16 });
+
+  const invSize = 1 / (size - 1);
+  for (let py = 0; py < size; py++) {
+    const wz = (py * invSize * 2 - 1) * TRAIL_MAP_EXTENT;
+    for (let px = 0; px < size; px++) {
+      const wx = (px * invSize * 2 - 1) * TRAIL_MAP_EXTENT;
+
+      let bestNormD = 99;
+      let bestArc = 0;
+
+      for (let k = 0; k < segs.length; k++) {
+        const s = segs[k];
+        if (wx < s.minX || wx > s.maxX || wz < s.minZ || wz > s.maxZ) continue;
+        let t = ((wx - s.ax) * s.dx + (wz - s.az) * s.dz) * s.invLen2;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        const d = Math.hypot(wx - (s.ax + s.dx * t), wz - (s.az + s.dz * t));
+        const nd = d * s.invHalfW;
+        if (nd < bestNormD) {
+          bestNormD = nd;
+          bestArc = s.s0 + t * s.len;
+        }
+      }
+
+      for (let p = 0; p < pads.length; p++) {
+        const pad = pads[p];
+        const d = Math.hypot(wx - pad.x, wz - pad.z);
+        const nd = d * pad.invR;
+        if (nd < bestNormD) {
+          bestNormD = nd;
+          bestArc = d * 1.4;
+        }
+      }
+
+      if (bestNormD > 2.5) continue;
+
+      const bedMask = 1 - smoothstep(0.66, 1.05, bestNormD);
+      const cutRim = smoothstep(0.58, 1.04, bestNormD) * (1 - smoothstep(1.04, 1.78, bestNormD));
+      const stepPhase = (bestArc / 0.15) % 1.0;
+      const mossVerge = smoothstep(0.84, 1.30, bestNormD) * (1 - smoothstep(1.45, 2.40, bestNormD));
+
+      const idx = (py * size + px) * 4;
+      data[idx] = Math.round(Math.max(0, Math.min(1, bedMask)) * 255);
+      data[idx + 1] = Math.round(Math.max(0, Math.min(1, cutRim)) * 255);
+      data[idx + 2] = Math.round(Math.max(0, Math.min(1, stepPhase)) * 255);
+      data[idx + 3] = Math.round(Math.max(0, Math.min(1, mossVerge)) * 255);
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mobile = false) {
+  const maps = getSharedPbrMaps(mobile);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1.0,
+    metalness: 0.0
+  });
+
+  const terrainUniforms = {
+    uCliffDiff: { value: maps.cliffDiff },
+    uCliffNor: { value: maps.cliffNor },
+    uCliffArm: { value: maps.cliffArm },
+    uMossDiff: { value: maps.mossDiff },
+    uMossNor: { value: maps.mossNor },
+    uMossArm: { value: maps.mossArm },
+    uPathDiff: { value: maps.pathDiff },
+    uPathNor: { value: maps.pathNor },
+    uPathArm: { value: maps.pathArm },
+    uTrailMap: { value: trailMapTex },
+    uTrailExtent: { value: TRAIL_MAP_EXTENT },
+    uPhaseOffset: { value: biome.phaseOffset.clone() },
+    uLithoTint: { value: new THREE.Vector3(...biome.lithology.tint) },
+    uRoughBias: { value: biome.lithology.roughBias },
+    uMossLineBias: { value: biome.mossLineBias },
+    uMossTint: { value: NATURAL_SEASONS.summer.mossTint.clone() },
+    uLawnTint: { value: NATURAL_SEASONS.summer.lawnTint.clone() },
+    uSnowColor: { value: NATURAL_SEASONS.summer.snowColor.clone() },
+    uSnowAmount: { value: NATURAL_SEASONS.summer.snowAmount },
+    uSnowLine: { value: NATURAL_SEASONS.summer.snowLine },
+    uWaterDeep: { value: NATURAL_SEASONS.summer.waterDeep.clone() },
+    uTrailClarity: { value: 1.0 },
+    uTime: sharedUniforms.uTime,
+    uFoldActive: sharedUniforms.uFoldActive
+  };
+
+  mat.userData.terrainUniforms = terrainUniforms;
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, terrainUniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         attribute float aHeight;
+         attribute float aStream;
+         attribute float aTrail;
+         varying vec3 vTerrainLPos;
+         varying vec3 vTerrainLNorm;
+         varying vec3 vTerrainWPos;
+         varying vec3 vTerrainWNorm;
+         varying float vTerrainHeight;
+         varying float vTerrainStream;
+         varying float vTerrainTrail;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vTerrainLPos = transformed;
+         vTerrainLNorm = normalize(normal);
+         vTerrainHeight = aHeight;
+         vTerrainStream = aStream;
+         vTerrainTrail = aTrail;
+         vec4 aaaWp = modelMatrix * vec4(transformed, 1.0);
+         vTerrainWPos = aaaWp.xyz;
+         vTerrainWNorm = normalize(mat3(modelMatrix) * normal);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform sampler2D uCliffDiff;
+         uniform sampler2D uCliffNor;
+         uniform sampler2D uCliffArm;
+         uniform sampler2D uMossDiff;
+         uniform sampler2D uMossNor;
+         uniform sampler2D uMossArm;
+         uniform sampler2D uPathDiff;
+         uniform sampler2D uPathNor;
+         uniform sampler2D uPathArm;
+         uniform sampler2D uTrailMap;
+         uniform float uTrailExtent;
+         uniform vec2 uPhaseOffset;
+         uniform vec3 uLithoTint;
+         uniform float uRoughBias;
+         uniform float uMossLineBias;
+         uniform vec3 uMossTint;
+         uniform vec3 uLawnTint;
+         uniform vec3 uSnowColor;
+         uniform float uSnowAmount;
+         uniform float uSnowLine;
+         uniform vec3 uWaterDeep;
+         uniform float uTrailClarity;
+         uniform float uTime;
+         uniform float uFoldActive;
+
+         varying vec3 vTerrainLPos;
+         varying vec3 vTerrainLNorm;
+         varying vec3 vTerrainWPos;
+         varying vec3 vTerrainWNorm;
+         varying float vTerrainHeight;
+         varying float vTerrainStream;
+         varying float vTerrainTrail;
+
+         vec3 triplanarWeights(vec3 n) {
+           vec3 w = abs(n);
+           w = pow(max(w, vec3(0.0001)), vec3(4.0));
+           return w / (w.x + w.y + w.z);
+         }
+
+         vec3 triplanarSample(sampler2D tex, vec3 p, vec3 w, float scale) {
+           vec3 sx = texture2D(tex, p.zy * scale + uPhaseOffset).rgb;
+           vec3 sy = texture2D(tex, p.xz * scale + uPhaseOffset).rgb;
+           vec3 sz = texture2D(tex, p.xy * scale + uPhaseOffset).rgb;
+           return sx * w.x + sy * w.y + sz * w.z;
+         }
+
+         vec3 triplanarNormalWorld(sampler2D norTex, vec3 p, vec3 wN, vec3 w, float scale, float strength) {
+           vec3 tnx = texture2D(norTex, p.zy * scale + uPhaseOffset).xyz * 2.0 - 1.0;
+           vec3 tny = texture2D(norTex, p.xz * scale + uPhaseOffset).xyz * 2.0 - 1.0;
+           vec3 tnz = texture2D(norTex, p.xy * scale + uPhaseOffset).xyz * 2.0 - 1.0;
+
+           tnx.xy *= strength;
+           tny.xy *= strength;
+           tnz.xy *= strength;
+
+           vec3 nx = vec3(wN.x, tnx.y + wN.y, tnx.x + wN.z);
+           vec3 ny = vec3(tny.x + wN.x, wN.y, tny.y + wN.z);
+           vec3 nz = vec3(tnz.x + wN.x, tnz.y + wN.y, wN.z);
+           return normalize(nx * w.x + ny * w.y + nz * w.z);
+         }
+
+         float aaaHash3(vec3 p) {
+           p = fract(p * 0.3183099 + 0.1);
+           p *= 17.0;
+           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+         }
+         float aaaNoise(vec3 x) {
+           vec3 i = floor(x);
+           vec3 f = fract(x);
+           f = f * f * (3.0 - 2.0 * f);
+           return mix(
+             mix(mix(aaaHash3(i + vec3(0,0,0)), aaaHash3(i + vec3(1,0,0)), f.x),
+                 mix(aaaHash3(i + vec3(0,1,0)), aaaHash3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(aaaHash3(i + vec3(0,0,1)), aaaHash3(i + vec3(1,0,1)), f.x),
+                 mix(aaaHash3(i + vec3(0,1,1)), aaaHash3(i + vec3(1,1,1)), f.x), f.y),
+             f.z
+           );
+         }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         vec3 aaaLN = normalize(vTerrainLNorm);
+         vec3 aaaWN = normalize(vTerrainWNorm);
+         vec3 aaaTriW = triplanarWeights(aaaLN);
+         float aaaUp = clamp(aaaLN.y, 0.0, 1.0);
+         float aaaMacroN = aaaNoise(vTerrainLPos * 1.45 + vec3(uPhaseOffset, 0.0));
+         float aaaFineN = aaaNoise(vTerrainLPos * 7.8);
+
+         // 1. 悬崖岩石（多尺度三平面消除平铺感）
+         vec3 cliffC1 = triplanarSample(uCliffDiff, vTerrainLPos, aaaTriW, 0.55);
+         vec3 cliffC2 = triplanarSample(uCliffDiff, vTerrainLPos, aaaTriW, 0.21);
+         vec3 cliffAlb = mix(cliffC1, cliffC2, 0.42) * uLithoTint;
+         vec3 cliffArm = mix(
+           triplanarSample(uCliffArm, vTerrainLPos, aaaTriW, 0.55),
+           triplanarSample(uCliffArm, vTerrainLPos, aaaTriW, 0.21),
+           0.42
+         );
+         vec3 cliffNW = triplanarNormalWorld(uCliffNor, vTerrainLPos, aaaWN, aaaTriW, 0.55, 1.15);
+
+         // 2. 浓润翡翠绿苔 + 高山草甸（更大覆盖率 + 更浓郁的深绿丝绒苔藓色）
+         vec3 mossC1 = triplanarSample(uMossDiff, vTerrainLPos, aaaTriW, 0.88);
+         vec3 mossC2 = triplanarSample(uMossDiff, vTerrainLPos, aaaTriW, 0.34);
+         vec3 mossRaw = mix(mossC1, mossC2, 0.44);
+         vec3 mossSeasonTint = mix(uMossTint, uLawnTint, smoothstep(0.56, 0.86, aaaUp + (aaaMacroN - 0.5) * 0.14));
+         vec3 mossAlb = mossRaw * mossSeasonTint * 1.56;
+         vec3 mossArm = triplanarSample(uMossArm, vTerrainLPos, aaaTriW, 0.88);
+         vec3 mossNW = triplanarNormalWorld(uMossNor, vTerrainLPos, aaaWN, aaaTriW, 0.88, 0.96);
+
+         // 陡崖壁缘垂挂浓绿青苔流苏，缓坡全面铺满青苔草甸，仅极陡崖与底锥裸石
+         float aboveRim = smoothstep(-0.24, 0.02, vTerrainHeight);
+         float cliffMossDrip = smoothstep(0.24, 0.44, aaaUp + (aaaMacroN - 0.42) * 0.22) * smoothstep(-0.36, 0.08, vTerrainHeight);
+         float vegMask = smoothstep(0.36 + uMossLineBias, 0.54 + uMossLineBias, aaaUp + (aaaMacroN - 0.46) * 0.16) * aboveRim;
+
+         vec3 dripMossAlb = mossAlb * vec3(0.76, 1.12, 0.78);
+         vec3 aaaAlb = mix(cliffAlb, dripMossAlb, cliffMossDrip * 0.68);
+         vec3 aaaArm = mix(cliffArm, mossArm, cliffMossDrip * 0.55);
+         vec3 aaaWorldN = normalize(mix(cliffNW, mossNW, cliffMossDrip * 0.55));
+
+         aaaAlb = mix(aaaAlb, mossAlb, vegMask);
+         aaaArm = mix(aaaArm, mossArm, vegMask);
+         aaaWorldN = normalize(mix(aaaWorldN, mossNW, vegMask));
+
+         // 3. 冬季积雪与高海拔微霜
+         float snowNoise = aaaMacroN * 0.26 + aaaFineN * 0.08;
+         float snowMask = smoothstep(uSnowLine, uSnowLine + 0.45, vTerrainHeight + snowNoise)
+                        * smoothstep(0.50, 0.84, aaaUp) * uSnowAmount;
+         aaaAlb = mix(aaaAlb, uSnowColor, snowMask);
+         aaaArm.g = mix(aaaArm.g, 0.72, snowMask * 0.8);
+         aaaWorldN = normalize(mix(aaaWorldN, aaaWN, snowMask * 0.78));
+
+         // 4. 溪流湿石反射床
+         float streamWet = smoothstep(0.14, 0.74, vTerrainStream);
+         aaaAlb = mix(aaaAlb, aaaAlb * uWaterDeep * 1.55, streamWet * 0.76);
+         aaaArm.g = mix(aaaArm.g, 0.12, streamWet * 0.90);
+
+         // 5. 物理开挖山道（384px 路径贴图 + 碎石法线与粗糙度 + 浓苔路缘）
+         vec2 tUv = (vTerrainLPos.xz / uTrailExtent) * 0.5 + 0.5;
+         vec4 tMap = vec4(0.0);
+         if (tUv.x > 0.005 && tUv.x < 0.995 && tUv.y > 0.005 && tUv.y < 0.995 && vTerrainHeight > -0.24) {
+           tMap = texture2D(uTrailMap, tUv);
+         }
+         float edgePerturb = (aaaFineN - 0.5) * 0.14 + (aaaMacroN - 0.5) * 0.08;
+         float bedMask = smoothstep(0.22, 0.58, tMap.r + edgePerturb) * (1.0 - streamWet * 0.86);
+         float cutRimShadow = tMap.g * (1.0 - bedMask * 0.70) * (1.0 - streamWet * 0.8);
+         float stepPhase = tMap.b;
+         float mossVerge = tMap.a * (1.0 - bedMask) * aboveRim;
+
+         vec3 pathC = triplanarSample(uPathDiff, vTerrainLPos, aaaTriW, 1.35);
+         vec3 pathArm = triplanarSample(uPathArm, vTerrainLPos, aaaTriW, 1.35);
+         vec3 pathNW = triplanarNormalWorld(uPathNor, vTerrainLPos, aaaWN, aaaTriW, 1.35, 1.10);
+
+         float stepGroove = smoothstep(0.0, 0.09, stepPhase) * smoothstep(1.0, 0.84, stepPhase);
+         float stepBevel = smoothstep(0.12, 0.45, stepPhase) * (1.0 - smoothstep(0.75, 0.95, stepPhase));
+         vec3 roadTone = mix(vec3(0.92, 0.88, 0.80), vec3(1.16, 1.12, 1.03), stepBevel) * (0.76 + stepGroove * 0.28);
+         vec3 roadFinalAlb = pathC * roadTone * mix(vec3(1.0), uLithoTint, 0.28);
+         roadFinalAlb = mix(roadFinalAlb, uSnowColor * 0.94, snowMask * (1.0 - stepGroove * 0.55) * 0.45);
+
+         aaaAlb = mix(aaaAlb, mossAlb * vec3(0.62, 0.96, 0.64), mossVerge * 0.72);
+         aaaArm.r *= (1.0 - cutRimShadow * 0.55 * uTrailClarity);
+         aaaAlb *= (1.0 - cutRimShadow * 0.34 * uTrailClarity);
+
+         float roadMix = clamp(bedMask * (0.88 + 0.12 * clamp(uTrailClarity, 0.5, 1.35)), 0.0, 0.96);
+         aaaAlb = mix(aaaAlb, roadFinalAlb, roadMix);
+         aaaArm = mix(aaaArm, pathArm, roadMix);
+         aaaWorldN = normalize(mix(aaaWorldN, pathNW, roadMix));
+
+         diffuseColor.rgb *= aaaAlb;
+         float seamCoord = vTerrainLPos.x + sin(vTerrainLPos.y * 2.2 + uTime * 1.4) * 0.06;
+         float seamGlow = exp(-abs(seamCoord) * 26.0) * uFoldActive;
+         totalEmissiveRadiance += vec3(1.0, 0.84, 0.48) * seamGlow * 1.35;`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         roughnessFactor = clamp(aaaArm.g + uRoughBias * (1.0 - vegMask), 0.10, 0.98);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         normal = normalize((viewMatrix * vec4(aaaWorldN, 0.0)).xyz);`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+         float aaaAo = mix(0.45, 1.0, clamp(aaaArm.r, 0.0, 1.0));
+         reflectedLight.indirectDiffuse *= aaaAo;
+         #if defined( USE_ENVMAP ) && defined( STANDARD )
+           float aaaDotNV = saturate( dot( geometryNormal, geometryViewDir ) );
+           reflectedLight.indirectSpecular *= computeSpecularOcclusion( aaaDotNV, aaaAo, material.roughness );
+         #endif`
+      );
+  };
+
+  return mat;
+}
+
+function mergeIndexedBuffers(parts, uvOpts = null) {
+  let totalVerts = 0;
+  let totalIdx = 0;
+  for (const p of parts) {
+    totalVerts += p.pos.length / 3;
+    totalIdx += p.idx.length;
+  }
+  const pos = new Float32Array(totalVerts * 3);
+  const norm = new Float32Array(totalVerts * 3);
+  const col = new Float32Array(totalVerts * 3);
+  const bend = new Float32Array(totalVerts);
+  const uvs = uvOpts?.withUv ? new Float32Array(totalVerts * 2) : null;
+  const idx = new Uint32Array(totalIdx);
+
+  let vOff = 0;
+  let iOff = 0;
+  for (let pi = 0; pi < parts.length; pi++) {
+    const p = parts[pi];
+    pos.set(p.pos, vOff * 3);
+    norm.set(p.norm, vOff * 3);
+    col.set(p.col, vOff * 3);
+    bend.set(p.bend, vOff);
+    if (uvs && uvOpts.srcGeoms[pi]?.attributes?.uv) {
+      uvs.set(uvOpts.srcGeoms[pi].attributes.uv.array, vOff * 2);
+    }
+    for (let k = 0; k < p.idx.length; k++) idx[iOff + k] = p.idx[k] + vOff;
+    vOff += p.pos.length / 3;
+    iOff += p.idx.length;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aBend', new THREE.BufferAttribute(bend, 1));
+  if (uvs) g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+function makeCurvedRibbon({ height, width, arch, yaw, tilt, segs = 3, baseCol, tipCol, offset = [0, 0, 0], taperPower = 0.8 }) {
+  const pos = [];
+  const norm = [];
+  const col = [];
+  const bend = [];
+  const idx = [];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+
+  for (let s = 0; s <= segs; s++) {
+    const t = s / segs;
+    const w = width * Math.pow(1 - t * 0.92, taperPower) * (0.76 + Math.sin(t * Math.PI) * 0.34);
+    const out = (tilt * t + arch * t * t) * height;
+    const y = Math.sin(t * Math.PI * 0.5) * height * 1.05 - arch * t * t * height * 0.22;
+
+    const cR = baseCol[0] + (tipCol[0] - baseCol[0]) * t;
+    const cG = baseCol[1] + (tipCol[1] - baseCol[1]) * t;
+    const cB = baseCol[2] + (tipCol[2] - baseCol[2]) * t;
+
+    for (const side of [-1, 1]) {
+      const lx = out;
+      const lz = side * w * 0.5;
+      const rx = lx * cy - lz * sy + offset[0];
+      const rz = lx * sy + lz * cy + offset[2];
+      pos.push(rx, y + offset[1], rz);
+      norm.push(cy * 0.35, 0.9, sy * 0.35);
+      col.push(cR, cG, cB);
+      bend.push(t * t);
+    }
+    if (s < segs) {
+      const b = s * 2;
+      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  }
+  return { pos, norm, col, bend, idx };
+}
+
+function geomToPart(g, colorRgb, bendVal = 0.5, scale = [1, 1, 1], offset = [0, 0, 0], rot = [0, 0, 0]) {
+  const m = new THREE.Matrix4().compose(
+    new THREE.Vector3(...offset),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)),
+    new THREE.Vector3(...scale)
+  );
+  const clone = g.clone();
+  clone.applyMatrix4(m);
+  const pAttr = clone.attributes.position;
+  const nAttr = clone.attributes.normal;
+  const count = pAttr.count;
+  const pos = new Float32Array(pAttr.array);
+  const norm = nAttr ? new Float32Array(nAttr.array) : new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const bend = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    col[i * 3] = colorRgb[0];
+    col[i * 3 + 1] = colorRgb[1];
+    col[i * 3 + 2] = colorRgb[2];
+    bend[i] = typeof bendVal === 'function' ? bendVal(pos[i * 3 + 1]) : bendVal;
+  }
+  const idx = clone.index
+    ? Array.from(clone.index.array)
+    : Array.from({ length: count }, (_, i) => i);
+  clone.dispose();
+  return { pos, norm, col, bend, idx };
+}
+
+let cachedFoliageTex = null;
+function getRealisticFoliageTexture() {
+  if (cachedFoliageTex) return cachedFoliageTex;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  const rand = mulberry32(99103);
+  const cx = size * 0.5;
+  const cy = size * 0.54;
+
+  ctx.strokeStyle = '#3a2d20';
+  ctx.lineCap = 'round';
+  for (let b = 0; b < 7; b++) {
+    const a = -Math.PI * 0.88 + (b / 6) * Math.PI * 0.76 + (rand() - 0.5) * 0.12;
+    const len = 115 + rand() * 75;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 70);
+    ctx.quadraticCurveTo(cx + Math.cos(a) * len * 0.45, cy + Math.sin(a) * len * 0.4, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 420; i++) {
+    const ang = rand() * Math.PI * 2;
+    const rad = Math.pow(rand(), 0.65) * 188;
+    const x = cx + Math.cos(ang) * rad;
+    const y = cy - 15 + Math.sin(ang) * rad * 0.85;
+    const light = 0.65 + (1 - y / size) * 0.48 + (rand() - 0.5) * 0.22;
+    const g = Math.min(255, Math.max(95, Math.round(178 * light)));
+    const r = Math.min(255, Math.max(65, Math.round(135 * light)));
+    const b = Math.min(255, Math.max(55, Math.round(98 * light)));
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang + (rand() - 0.5) * 0.8);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    for (let k = -2; k <= 2; k++) {
+      ctx.beginPath();
+      ctx.ellipse(k * 3.5, Math.abs(k) * 1.4, 3.2, 16 + rand() * 10, k * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  cachedFoliageTex = tex;
+  return tex;
+}
+
+function createCrossCardClusterGeometry() {
+  const plane = new THREE.PlaneGeometry(0.32, 0.32);
+  const parts = [];
+  const configs = [
+    [0, 0, 0, 1.0],
+    [0.24, Math.PI * 0.34, 0.12, 0.94],
+    [-0.22, -Math.PI * 0.34, -0.10, 0.94],
+    [Math.PI * 0.46, 0.2, 0, 0.88]
+  ];
+  for (const [rx, ry, rz, sc] of configs) {
+    const p = plane.clone();
+    p.scale(sc, sc, sc);
+    p.rotateX(rx);
+    p.rotateY(ry);
+    p.rotateZ(rz);
+    parts.push(p);
+  }
+  plane.dispose();
+
+  const merged = mergeIndexedBuffers(
+    parts.map((g) => geomToPart(g, [1, 1, 1], 0.65)),
+    { withUv: true, srcGeoms: parts }
+  );
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+export function buildRealisticBranchingTrees(seed, field, trail, biome, sharedUniforms, mobile = false) {
+  const maps = getSharedPbrMaps(mobile);
+  const rand = mulberry32(Math.floor(seed * 179 + 409));
+  const group = new THREE.Group();
+
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: maps.barkDiff,
+    normalMap: maps.barkNor,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.90,
+    metalness: 0.02
+  });
+
+  const foliageTex = getRealisticFoliageTexture();
+  const foliageMat = new THREE.MeshStandardMaterial({
+    map: foliageTex,
+    color: NATURAL_SEASONS.summer.leafTint.clone(),
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.72,
+    metalness: 0.0
+  });
+  foliageMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         #ifdef USE_INSTANCING
+           vec4 fWp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+           float sw = sin(uTime * 1.45 + fWp.x * 2.5 + fWp.z * 2.0) * 0.016;
+           transformed.x += sw * clamp(position.y + 0.16, 0.0, 0.4);
+           transformed.z += cos(uTime * 1.2 + fWp.z * 2.8) * 0.011 * clamp(position.y + 0.16, 0.0, 0.4);
+         #endif`
+      );
+  };
+
+  const trunkGeos = [];
+  const treeSlots = [];
+  const clusterTransforms = [];
+  const baseCount = mobile ? 8 : 14;
+  const targetCount = Math.round(baseCount * (biome.floraProfile.treeDensity || 1.0));
+  const slopeFn = field.sampleSlopeUp || ((x, z) => {
+    const eps = 0.055;
+    const nx = field.sampleSurfaceY(x - eps, z, 3) - field.sampleSurfaceY(x + eps, z, 3);
+    const nz = field.sampleSurfaceY(x, z - eps, 3) - field.sampleSurfaceY(x, z + eps, 3);
+    return (2 * eps) / Math.hypot(nx, 2 * eps, nz);
+  });
+
+  for (let attempt = 0; attempt < 260 && treeSlots.length < targetCount; attempt++) {
+    const a = rand() * Math.PI * 2;
+    const rad = 0.25 + Math.sqrt(rand()) * (field.maxRadius * 0.76);
+    const x = Math.cos(a) * rad;
+    const z = Math.sin(a) * rad;
+    const y = field.sampleSurfaceY(x, z);
+    if (y < 0.06 || y > 1.35) continue;
+    const up = slopeFn(x, z);
+    if (up < 0.58) continue;
+    const { lz } = field.toLocal(x, z);
+    if (field.distanceToStream(x, z) < field.streamHalfWidth(lz) + 0.16) continue;
+    if (trail && trail.distanceToTrail(x, z) < 0.20) continue;
+    if (Math.hypot(x - field.pavilionSpot.x, z - field.pavilionSpot.z) < 0.40) continue;
+    if (treeSlots.some((t) => Math.hypot(t.x - x, t.z - z) < 0.34)) continue;
+
+    const h = 0.42 + rand() * 0.30;
+    const yaw = rand() * Math.PI * 2;
+    const leanX = (rand() - 0.5) * 0.14;
+    const leanZ = (rand() - 0.5) * 0.14;
+    treeSlots.push({ x, y, z, h, yaw });
+
+    const trunkPts = [
+      new THREE.Vector3(0, -0.03, 0),
+      new THREE.Vector3(leanX * 0.4, h * 0.35, leanZ * 0.4),
+      new THREE.Vector3(leanX * 0.9, h * 0.72, leanZ * 0.8),
+      new THREE.Vector3(leanX * 1.15, h, leanZ * 1.1)
+    ];
+    const trunkCurve = new THREE.CatmullRomCurve3(trunkPts);
+    const trunkTube = new THREE.TubeGeometry(trunkCurve, 6, 0.022 + (h - 0.4) * 0.02, 6, false);
+    const pos = trunkTube.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      const py = Math.max(0, pos.getY(k));
+      const t = Math.min(1, py / h);
+      const pt = trunkCurve.getPoint(t);
+      const taper = 1 - t * 0.68;
+      pos.setX(k, pt.x + (pos.getX(k) - pt.x) * taper);
+      pos.setZ(k, pt.z + (pos.getZ(k) - pt.z) * taper);
+    }
+    trunkTube.computeVertexNormals();
+
+    const treeMat4 = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)),
+      new THREE.Vector3(1, 1, 1)
+    );
+    trunkTube.applyMatrix4(treeMat4);
+    trunkGeos.push(trunkTube);
+
+    const branchCount = 3 + Math.floor(rand() * 2);
+    for (let b = 0; b < branchCount; b++) {
+      const bt = 0.44 + (b / branchCount) * 0.42;
+      const bOrigin = trunkCurve.getPoint(bt);
+      const bAng = (b / branchCount) * Math.PI * 2 + rand() * 0.7;
+      const bLen = 0.14 + rand() * 0.14;
+      const bTip = new THREE.Vector3(
+        bOrigin.x + Math.cos(bAng) * bLen,
+        bOrigin.y + 0.05 + rand() * 0.07,
+        bOrigin.z + Math.sin(bAng) * bLen
+      );
+      const bCurve = new THREE.CatmullRomCurve3([
+        bOrigin,
+        bOrigin.clone().lerp(bTip, 0.55).add(new THREE.Vector3(0, 0.025, 0)),
+        bTip
+      ]);
+      const bGeo = new THREE.TubeGeometry(bCurve, 4, 0.0085, 5, false);
+      bGeo.applyMatrix4(treeMat4);
+      trunkGeos.push(bGeo);
+
+      const worldTip = bTip.clone().applyMatrix4(treeMat4);
+      clusterTransforms.push({
+        pos: worldTip,
+        scale: (0.76 + rand() * 0.34) * (h / 0.52),
+        ry: rand() * Math.PI * 2
+      });
+    }
+    const topTip = trunkPts[3].clone().applyMatrix4(treeMat4);
+    clusterTransforms.push({
+      pos: topTip.add(new THREE.Vector3(0, 0.04, 0)),
+      scale: (0.95 + rand() * 0.25) * (h / 0.52),
+      ry: rand() * Math.PI * 2
+    });
+  }
+
+  for (const tg of trunkGeos) {
+    const m = new THREE.Mesh(tg, trunkMat);
+    m.castShadow = !mobile;
+    m.receiveShadow = !mobile;
+    group.add(m);
+  }
+
+  const clusterGeo = createCrossCardClusterGeometry();
+  const clusterInst = new THREE.InstancedMesh(clusterGeo, foliageMat, Math.max(1, clusterTransforms.length));
+  clusterInst.castShadow = !mobile;
+  clusterInst.receiveShadow = !mobile;
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < clusterTransforms.length; i++) {
+    const c = clusterTransforms[i];
+    dummy.position.copy(c.pos);
+    dummy.rotation.set((rand() - 0.5) * 0.2, c.ry, (rand() - 0.5) * 0.2);
+    dummy.scale.setScalar(c.scale);
+    dummy.updateMatrix();
+    clusterInst.setMatrixAt(i, dummy.matrix);
+  }
+  clusterInst.instanceMatrix.needsUpdate = true;
+  group.add(clusterInst);
+
+  return {
+    group,
+    foliageMat,
+    dispose() {
+      trunkGeos.forEach((g) => g.dispose());
+      clusterGeo.dispose();
+      trunkMat.dispose();
+      foliageMat.dispose();
+    }
+  };
+}
+
+function createSilverPlumeGeometry() {
+  const parts = [];
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i / 4) * Math.PI * 2 + 0.25;
+    parts.push(makeCurvedRibbon({
+      height: 0.15 + (i % 2) * 0.03,
+      width: 0.025,
+      arch: 0.48 + (i % 2) * 0.14,
+      tilt: 0.18,
+      yaw,
+      segs: 3,
+      baseCol: [0.22, 0.38, 0.22],
+      tipCol: [0.56, 0.74, 0.44]
+    }));
+  }
+  const plumeCone = new THREE.ConeGeometry(0.026, 0.098, 5, 1);
+  for (let p = 0; p < 2; p++) {
+    const yaw = p * 2.5 + 0.5;
+    const h = p === 0 ? 0.26 : 0.21;
+    parts.push(makeCurvedRibbon({
+      height: h,
+      width: 0.013,
+      arch: 0.28,
+      tilt: 0.12,
+      yaw,
+      segs: 3,
+      baseCol: [0.28, 0.44, 0.26],
+      tipCol: [0.76, 0.80, 0.66]
+    }));
+    const tipOut = (0.12 + 0.28) * h;
+    const tipY = h * 0.98;
+    parts.push(geomToPart(
+      plumeCone,
+      [0.98, 0.96, 0.88],
+      0.95,
+      [1.0, 1.0, 0.75],
+      [Math.cos(yaw) * tipOut, tipY, Math.sin(yaw) * tipOut],
+      [Math.sin(yaw) * 0.42, yaw, -Math.cos(yaw) * 0.42]
+    ));
+  }
+  plumeCone.dispose();
+  return mergeIndexedBuffers(parts);
+}
+
+function createFiddleheadFernGeometry() {
+  const parts = [];
+  for (let i = 0; i < 4; i++) {
+    const yaw = (i / 4) * Math.PI * 2 + 0.35;
+    parts.push(makeCurvedRibbon({
+      height: 0.135 + (i % 2) * 0.02,
+      width: 0.056,
+      arch: 0.60,
+      tilt: 0.32,
+      yaw,
+      segs: 3,
+      taperPower: 0.65,
+      baseCol: [0.14, 0.34, 0.16],
+      tipCol: [0.44, 0.76, 0.38]
+    }));
+  }
+  const spiralPts = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const y = t < 0.55
+      ? t * 0.18
+      : 0.10 + Math.sin((t - 0.55) * Math.PI * 3.0) * (0.028 * (1 - (t - 0.55) * 1.4));
+    const x = t < 0.55
+      ? t * 0.016
+      : 0.008 + Math.cos((t - 0.55) * Math.PI * 3.0) * (0.028 * (1 - (t - 0.55) * 1.4));
+    spiralPts.push(new THREE.Vector3(x, y, 0));
+  }
+  const spiralCurve = new THREE.CatmullRomCurve3(spiralPts);
+  const spiralGeo = new THREE.TubeGeometry(spiralCurve, 8, 0.009, 4, false);
+  parts.push(geomToPart(spiralGeo, [0.52, 0.82, 0.42], (y) => Math.min(1, y * 7.5)));
+  spiralGeo.dispose();
+  return mergeIndexedBuffers(parts);
+}
+
+function createStarBellDewgrassGeometry() {
+  const parts = [];
+  for (let i = 0; i < 2; i++) {
+    const yaw = i * Math.PI + 0.4;
+    parts.push(makeCurvedRibbon({
+      height: 0.125,
+      width: 0.050,
+      arch: 0.38,
+      tilt: 0.22,
+      yaw,
+      segs: 3,
+      taperPower: 0.55,
+      baseCol: [0.18, 0.38, 0.22],
+      tipCol: [0.42, 0.72, 0.44]
+    }));
+  }
+  const stalkPts = [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.020, 0.095, 0.005),
+    new THREE.Vector3(0.068, 0.165, 0.01),
+    new THREE.Vector3(0.118, 0.148, 0.012)
+  ];
+  const stalkCurve = new THREE.CatmullRomCurve3(stalkPts);
+  const stalkGeo = new THREE.TubeGeometry(stalkCurve, 7, 0.005, 4, false);
+  parts.push(geomToPart(stalkGeo, [0.38, 0.64, 0.40], (y) => Math.min(1, y * 6.0)));
+  stalkGeo.dispose();
+
+  const bellGeo = new THREE.OctahedronGeometry(0.020, 1);
+  for (const [k, bt] of [0.56, 0.78, 0.98].entries()) {
+    const pt = stalkCurve.getPoint(bt);
+    const s = 1.0 - k * 0.15;
+    parts.push(geomToPart(
+      bellGeo,
+      [1.0, 0.96, 0.86],
+      0.95,
+      [s * 0.86, s * 1.18, s * 0.86],
+      [pt.x, pt.y - 0.020 * s, pt.z]
+    ));
+  }
+  bellGeo.dispose();
+  return mergeIndexedBuffers(parts);
+}
+
+// 绒苔三叶簇：更浓密翠绿的丝绒苔枕（5 簇组合苔丘 + 三叶嫩芽）
+function createVelvetMossCloverGeometry() {
+  const parts = [];
+  const domeGeo = new THREE.SphereGeometry(0.082, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.64);
+  parts.push(geomToPart(domeGeo, [0.18, 0.54, 0.22], 0.06, [1.14, 0.60, 1.04], [0, -0.005, 0]));
+  parts.push(geomToPart(domeGeo, [0.24, 0.64, 0.26], 0.08, [0.82, 0.52, 0.84], [0.056, -0.006, 0.028]));
+  parts.push(geomToPart(domeGeo, [0.16, 0.48, 0.20], 0.05, [0.74, 0.48, 0.72], [-0.048, -0.006, 0.036]));
+  parts.push(geomToPart(domeGeo, [0.22, 0.60, 0.24], 0.07, [0.68, 0.46, 0.68], [0.015, -0.006, -0.050]));
+  domeGeo.dispose();
+
+  const leafGeo = new THREE.CircleGeometry(0.021, 5);
+  leafGeo.rotateX(-Math.PI * 0.44);
+  for (let c = 0; c < 2; c++) {
+    const ox = c === 0 ? 0.012 : -0.028;
+    const oz = c === 0 ? -0.012 : 0.022;
+    const oy = c === 0 ? 0.060 : 0.048;
+    for (let l = 0; l < 3; l++) {
+      const a = (l / 3) * Math.PI * 2 + c * 0.9;
+      parts.push(geomToPart(leafGeo, [0.38, 0.86, 0.34], 0.35, [1, 1, 1], [ox + Math.cos(a) * 0.015, oy, oz + Math.sin(a) * 0.015], [0, -a, 0]));
+    }
+  }
+  leafGeo.dispose();
+  return mergeIndexedBuffers(parts);
+}
+
+function createMeadowTurfGeometry() {
+  const parts = [];
+  for (let i = 0; i < 3; i++) {
+    const yaw = (i / 3) * Math.PI * 2 + (i % 2) * 0.35;
+    parts.push(makeCurvedRibbon({
+      height: 0.105 + (i % 2) * 0.024,
+      width: 0.022,
+      arch: 0.44 + (i % 2) * 0.16,
+      tilt: 0.18,
+      yaw,
+      segs: 3,
+      baseCol: [0.16, 0.36, 0.16],
+      tipCol: [0.50, 0.80, 0.36],
+      offset: [Math.cos(yaw) * 0.015, 0, Math.sin(yaw) * 0.015]
+    }));
+  }
+  return mergeIndexedBuffers(parts);
+}
+
+function createAAAFloraMaterial(sharedUniforms, { swayAmp = 0.048, tintMode = 'grass' } = {}) {
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: tintMode === 'moss' ? 0.90 : 0.76,
+    metalness: 0.0
+  });
+
+  const floraUniforms = {
+    uTime: sharedUniforms.uTime,
+    uSwayAmp: { value: swayAmp },
+    uSeasonTip: { value: NATURAL_SEASONS.summer.grassTip.clone() },
+    uMossTint: { value: NATURAL_SEASONS.summer.mossTint.clone() },
+    uFlowerTint: { value: NATURAL_SEASONS.summer.flowerTint.clone() },
+    uSnowColor: { value: NATURAL_SEASONS.summer.snowColor.clone() },
+    uSnowAmount: { value: NATURAL_SEASONS.summer.snowAmount },
+    uTintMode: { value: tintMode === 'plume' ? 1.0 : tintMode === 'bell' ? 2.0 : tintMode === 'moss' ? 3.0 : 0.0 },
+    uSunDir: sharedUniforms.uSunDir
+  };
+  mat.userData.floraUniforms = floraUniforms;
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, floraUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         attribute float aBend;
+         varying float vBend;
+         varying vec3 vFloraWPos;
+         uniform float uTime;
+         uniform float uSwayAmp;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vBend = aBend;
+         #ifdef USE_INSTANCING
+           vec4 instOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+           float w = sin(uTime * 1.9 + instOrigin.x * 2.4 + instOrigin.z * 1.9) * 0.65
+                   + sin(uTime * 3.1 - instOrigin.z * 3.4) * 0.35;
+           transformed.x += w * uSwayAmp * aBend;
+           transformed.z += cos(uTime * 1.6 + instOrigin.x * 2.1) * uSwayAmp * 0.55 * aBend;
+           vFloraWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+         #else
+           vFloraWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+         #endif`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying float vBend;
+         varying vec3 vFloraWPos;
+         uniform vec3 uSeasonTip;
+         uniform vec3 uMossTint;
+         uniform vec3 uFlowerTint;
+         uniform vec3 uSnowColor;
+         uniform float uSnowAmount;
+         uniform float uTintMode;
+         uniform vec3 uSunDir;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float rootAo = mix(0.48, 1.0, smoothstep(0.0, 0.55, vBend));
+         if (uTintMode > 0.5 && uTintMode < 1.5) {
+           float isPlume = smoothstep(0.84, 0.94, diffuseColor.r);
+           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.38;
+           vec3 plumeCol = mix(vec3(0.95, 0.93, 0.86), uSnowColor, 0.25);
+           diffuseColor.rgb = mix(bladeCol, plumeCol, isPlume) * rootAo;
+         } else if (uTintMode > 1.5 && uTintMode < 2.5) {
+           float isBell = smoothstep(0.86, 0.96, diffuseColor.r);
+           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.34;
+           diffuseColor.rgb = mix(bladeCol, uFlowerTint, isBell) * mix(0.66, 1.0, rootAo);
+         } else if (uTintMode > 2.5) {
+           // 绒苔三叶簇：使用高饱和翡翠绿苔基底色
+           diffuseColor.rgb = diffuseColor.rgb * mix(uMossTint, uSeasonTip, 0.35) * 1.52;
+         } else {
+           diffuseColor.rgb = diffuseColor.rgb * uSeasonTip * 1.40 * rootAo;
+         }
+         diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, uSnowAmount * (0.28 + vBend * 0.42));`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+         vec3 fViewDir = normalize(cameraPosition - vFloraWPos);
+         float trans = pow(clamp(dot(fViewDir, -normalize(uSunDir)), 0.0, 1.0), 3.2) * (0.25 + vBend * 0.75);
+         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.05, 0.62) * trans * 0.55;`
+      );
+  };
+
+  return mat;
+}
+
+export function buildUniqueFloraSystem(seed, field, trail, biome, sharedUniforms, mobile = false) {
+  const rand = mulberry32(Math.floor(seed * 211 + 77));
+  const group = new THREE.Group();
+  const dummy = new THREE.Object3D();
+  const fp = biome.floraProfile;
+
+  const placements = { turf: [], plume: [], fern: [], bell: [], moss: [] };
+  const maxR = field.maxRadius * 0.88;
+
+  const capTurf = mobile ? 280 : Math.round(680 * fp.turfMult);
+  const capPlume = mobile ? 70 : Math.round(165 * fp.plumeMult);
+  const capFern = mobile ? 65 : Math.round(145 * fp.fernMult);
+  const capBell = mobile ? 65 : Math.round(135 * fp.bellMult);
+  const capMoss = mobile ? 170 : Math.round(440 * Math.max(1.25, fp.mossMult));
+
+  const slopeFn = field.sampleSlopeUp || ((x, z) => {
+    const eps = 0.055;
+    const nx = field.sampleSurfaceY(x - eps, z, 3) - field.sampleSurfaceY(x + eps, z, 3);
+    const nz = field.sampleSurfaceY(x, z - eps, 3) - field.sampleSurfaceY(x, z + eps, 3);
+    return (2 * eps) / Math.hypot(nx, 2 * eps, nz);
+  });
+
+  const sampleIter = mobile ? 1200 : 2600;
+  for (let i = 0; i < sampleIter; i++) {
+    const a = rand() * Math.PI * 2;
+    const rad = Math.sqrt(rand()) * maxR;
+    const x = Math.cos(a) * rad;
+    const z = Math.sin(a) * rad;
+    const y = field.sampleSurfaceY(x, z);
+    if (y < -0.06 || y > 1.44) continue;
+
+    const up = slopeFn(x, z);
+    const { lz } = field.toLocal(x, z);
+    const sd = field.distanceToStream(x, z);
+    const hw = field.streamHalfWidth(lz);
+    const td = trail ? trail.distanceToTrail(x, z) : 99;
+
+    // 悬崖边缘 + 溪畔 + 阴坡大量生长肥厚深绿绒苔枕
+    if (up >= 0.38 && up <= 0.72 && td > 0.155 && sd > hw + 0.04 && placements.moss.length < capMoss * 0.72 && rand() < 0.56) {
+      placements.moss.push({ x, y: y - 0.008, z, s: 0.90 + rand() * 0.82, ry: rand() * Math.PI * 2 });
+      continue;
+    }
+
+    if (up < 0.52) continue;
+    if (td < 0.172) continue;
+    if (sd < hw + 0.05) continue;
+
+    if ((sd < hw + 0.32 || (up < 0.72 && rand() < 0.24)) && placements.fern.length < capFern && rand() < 0.44 * fp.fernMult) {
+      placements.fern.push({ x, y: y - 0.004, z, s: 0.86 + rand() * 0.62, ry: rand() * Math.PI * 2 });
+    } else if (rad > 0.32 && placements.plume.length < capPlume && rand() < 0.24 * fp.plumeMult) {
+      placements.plume.push({ x, y: y - 0.004, z, s: 0.88 + rand() * 0.62, ry: rand() * Math.PI * 2 });
+    } else if (up < 0.80 && placements.moss.length < capMoss * 0.85 && rand() < 0.30) {
+      placements.moss.push({ x, y: y - 0.008, z, s: 0.88 + rand() * 0.72, ry: rand() * Math.PI * 2 });
+    } else if (placements.turf.length < capTurf) {
+      placements.turf.push({ x, y: y - 0.004, z, s: 0.82 + rand() * 0.80, ry: rand() * Math.PI * 2 });
+    }
+  }
+
+  if (trail && trail.edges) {
+    for (const e of trail.edges) {
+      if (e.kind !== 'stone_steps' || !e.samples) continue;
+      for (let i = 2; i < e.samples.length - 2; i += 2) {
+        const s = e.samples[i];
+        const prev = e.samples[Math.max(0, i - 1)];
+        const next = e.samples[Math.min(e.samples.length - 1, i + 1)];
+        const tx = next.x - prev.x;
+        const tz = next.z - prev.z;
+        const len = Math.hypot(tx, tz) || 1;
+        const nx = -tz / len;
+        const nz = tx / len;
+
+        for (const side of [-1, 1]) {
+          const offset = (e.isBranch ? 0.155 : 0.185) + rand() * 0.055;
+          const bx = s.x + nx * side * offset;
+          const bz = s.z + nz * side * offset;
+          const by = field.sampleSurfaceY(bx, bz);
+          const up = slopeFn(bx, bz);
+          if (by < 0.0 || up < 0.42) continue;
+          const sd = field.distanceToStream(bx, bz);
+          if (sd < 0.12) continue;
+
+          if (rand() < 0.62 && placements.bell.length < capBell) {
+            placements.bell.push({ x: bx, y: by - 0.004, z: bz, s: 0.92 + rand() * 0.48, ry: Math.atan2(-nz * side, -nx * side) + (rand() - 0.5) * 0.8 });
+          } else if (placements.moss.length < capMoss) {
+            placements.moss.push({ x: bx, y: by - 0.008, z: bz, s: 0.86 + rand() * 0.62, ry: rand() * Math.PI * 2 });
+          }
+        }
+      }
+    }
+  }
+
+  function makeInstanced(key, geo, mat, list, castShadow) {
+    const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+    inst.receiveShadow = !mobile;
+    inst.castShadow = !mobile && castShadow;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set((rand() - 0.5) * 0.14, p.ry, (rand() - 0.5) * 0.14);
+      dummy.scale.setScalar(p.s);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.frustumCulled = false;
+    group.add(inst);
+    return inst;
+  }
+
+  const layers = {
+    turf: makeInstanced('turf', createMeadowTurfGeometry(), createAAAFloraMaterial(sharedUniforms, { swayAmp: 0.045, tintMode: 'grass' }), placements.turf, false),
+    plume: makeInstanced('plume', createSilverPlumeGeometry(), createAAAFloraMaterial(sharedUniforms, { swayAmp: 0.082, tintMode: 'plume' }), placements.plume, true),
+    fern: makeInstanced('fern', createFiddleheadFernGeometry(), createAAAFloraMaterial(sharedUniforms, { swayAmp: 0.036, tintMode: 'grass' }), placements.fern, true),
+    bell: makeInstanced('bell', createStarBellDewgrassGeometry(), createAAAFloraMaterial(sharedUniforms, { swayAmp: 0.048, tintMode: 'bell' }), placements.bell, false),
+    moss: makeInstanced('moss', createVelvetMossCloverGeometry(), createAAAFloraMaterial(sharedUniforms, { swayAmp: 0.012, tintMode: 'moss' }), placements.moss, false)
+  };
+
+  return {
+    group,
+    layers,
+    counts: {
+      turf: placements.turf.length,
+      plume: placements.plume.length,
+      fern: placements.fern.length,
+      bell: placements.bell.length,
+      moss: placements.moss.length
+    },
+    applySeason(sPal) {
+      Object.values(layers).forEach((inst) => {
+        const u = inst.material.userData?.floraUniforms;
+        if (!u) return;
+        u.uSeasonTip.value.copy(sPal.grassTip);
+        u.uMossTint.value.copy(sPal.mossTint);
+        u.uFlowerTint.value.copy(sPal.flowerTint);
+        u.uSnowColor.value.copy(sPal.snowColor);
+        u.uSnowAmount.value = sPal.snowAmount;
+      });
+    },
+    dispose() {
+      Object.values(layers).forEach((m) => {
+        m.geometry.dispose();
+        m.material.dispose();
+      });
+    }
+  };
+}

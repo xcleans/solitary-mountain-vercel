@@ -1,14 +1,34 @@
 import * as THREE from 'three';
 import { fbm3 } from './mountainGeometry.js';
+import { applyMountainHarmonizedShader, buildMountainTrailGroup, createMountainTrail } from './mountainTrail.js';
 import { mulberry32 } from './seasons.js';
 
 export const ART_STYLE_LIST = [
+  { id: 'natural', mode: 3.0 },
   { id: 'ethereal', mode: 0.0 },
   { id: 'inkWash', mode: 1.0 },
   { id: 'animeScenic', mode: 2.0 }
 ];
 
 export const ART_STYLE_PRESETS = {
+  natural: {
+    id: 'natural',
+    mode: 3.0,
+    additiveWater: false,
+    bloomStrength: 0.12,
+    exposure: 1.04,
+    zenith: 0x2c66a4,
+    mid: 0x67a3d4,
+    horizon: 0xcde0ee,
+    fogCol: 0xbdd3e4,
+    waterDeep: 0x16525c,
+    waterFoam: 0xf2f7fa,
+    mistA: 0xf2f6f8,
+    mistB: 0x8ea6b8,
+    meadow: 0x358c42,
+    grassTip: 0x5ab340,
+    flower: 0xfaf6e6
+  },
   ethereal: {
     id: 'ethereal',
     mode: 0.0,
@@ -58,6 +78,32 @@ export const ART_STYLE_PRESETS = {
 export function getStyleSeasonPalette(styleKey, seasonId = 'spring') {
   const snowOffsetMap = { spring: 0.10, summer: 0.48, autumn: 0.06, winter: -0.92 };
   const snowLineOffset = snowOffsetMap[seasonId] ?? 0.08;
+
+  if (styleKey === 'natural') {
+    const bySeason = {
+      spring: {
+        zenith: 0x3874ae, mid: 0x7cb0d8, horizon: 0xd9e8f2, fogCol: 0xc2d8e8,
+        meadow: 0x4ca64a, grassTip: 0x6ec24a, treeA: 0x2d542c, treeB: 0x46823a, flower: 0xf7e4ea,
+        mistA: 0xf4f7f9, mistB: 0x9eb4c4, waterDeep: 0x1b5c63, waterFoam: 0xf2f7f8
+      },
+      summer: {
+        zenith: 0x2c66a4, mid: 0x67a3d4, horizon: 0xcde0ee, fogCol: 0xbdd3e4,
+        meadow: 0x358c42, grassTip: 0x5ab340, treeA: 0x1f4726, treeB: 0x2f6b32, flower: 0xfaf6e6,
+        mistA: 0xf2f6f8, mistB: 0x8ea6b8, waterDeep: 0x16525c, waterFoam: 0xf2f7fa
+      },
+      autumn: {
+        zenith: 0x3c5d85, mid: 0x87a4bd, horizon: 0xe6d6be, fogCol: 0xd6c7b0,
+        meadow: 0x5a7f3c, grassTip: 0xc29342, treeA: 0x4d3322, treeB: 0xb85e2a, flower: 0xf0dfc0,
+        mistA: 0xf5efe4, mistB: 0xb3a592, waterDeep: 0x1e4c54, waterFoam: 0xf5f0e6
+      },
+      winter: {
+        zenith: 0x466380, mid: 0x8ea4b8, horizon: 0xdfe7ee, fogCol: 0xcfdbe6,
+        meadow: 0x4a7356, grassTip: 0xcbd7de, treeA: 0x243b33, treeB: 0x2a4f40, flower: 0xeef5fa,
+        mistA: 0xf5f8fa, mistB: 0x9fb2c2, waterDeep: 0x1d4558, waterFoam: 0xf5f9fc
+      }
+    };
+    return { ...(bySeason[seasonId] || bySeason.summer), snowLineOffset };
+  }
 
   if (styleKey === 'inkWash') {
     const bySeason = {
@@ -159,6 +205,7 @@ export function createStyleSkyDome(sharedUniforms) {
       uTime: sharedUniforms.uTime,
       uStyleMode: sharedUniforms.uStyleMode,
       uDeepSpaceBlend: sharedUniforms.uDeepSpaceBlend,
+      uSunDir: sharedUniforms.uSunDir,
       uZenith: sharedUniforms.uSkyZenith,
       uMid: sharedUniforms.uSkyMid,
       uHorizon: sharedUniforms.uSkyHorizon
@@ -175,6 +222,7 @@ export function createStyleSkyDome(sharedUniforms) {
       uniform float uTime;
       uniform float uStyleMode;
       uniform float uDeepSpaceBlend;
+      uniform vec3 uSunDir;
       uniform vec3 uZenith;
       uniform vec3 uMid;
       uniform vec3 uHorizon;
@@ -196,7 +244,19 @@ export function createStyleSkyDome(sharedUniforms) {
         vec3 col = mix(uHorizon, uMid, smoothstep(-0.48, -0.08, y));
         col = mix(col, uZenith, smoothstep(-0.08, 0.28, y));
 
-        if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+        if (uStyleMode > 2.5) {
+          vec3 sDir = normalize(uSunDir);
+          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
+          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
+          col += vec3(1.0, 0.94, 0.82) * mieHalo;
+          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
+          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
+          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
+                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
+                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
+          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
+          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
+        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
           vec2 paperUv = vDir.xz / (abs(vDir.y) + 0.65) * 8.0;
           float fiber = noise(paperUv * 18.0) * 0.036 + noise(paperUv * 46.0) * 0.02;
           col -= vec3(fiber);
@@ -253,17 +313,20 @@ export function createEtherealMountainMaterial(sharedUniforms) {
         '#include <common>',
         `#include <common>
          attribute float aStream;
+         attribute float aTrail;
          varying vec3 vLocalPos;
          varying vec3 vWorldPos;
          varying vec3 vWorldNorm;
          varying vec3 vMvPos;
-         varying float vStream;`
+         varying float vStream;
+         varying float vTrail;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vLocalPos = position;
          vStream = aStream;
+         vTrail = aTrail;
          vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
          vWorldNorm = normalize(mat3(modelMatrix) * normal);
          vMvPos = (modelViewMatrix * vec4(position, 1.0)).xyz;`
@@ -278,6 +341,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          varying vec3 vWorldNorm;
          varying vec3 vMvPos;
          varying float vStream;
+         varying float vTrail;
          uniform float uTime;
          uniform float uBreath;
          uniform float uFoldActive;
@@ -328,7 +392,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          float h = vLocalPos.y;
          vec3 nrm = normalize(vWorldNorm);
          float upness = clamp(nrm.y, -1.0, 1.0);
-         float flatSlope = smoothstep(0.36, 0.78, upness);
+         float flatSlope = smoothstep(0.32, 0.64, upness);
 
          float detailN = rockFbm(vLocalPos * 5.2);
          float strata = sin(h * 20.0 + detailN * 4.5) * 0.5 + 0.5;
@@ -347,9 +411,18 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          float snowNoise = detailN * 0.35 - (1.0 - flatSlope) * 0.26;
          float snowLine = smoothstep(1.16 + uSnowLineOffset, 1.78 + uSnowLineOffset, h + snowNoise) * smoothstep(0.16, 0.66, upness);
 
-         vec3 surf = mix(cliffBase, meadowRich, grassMask * 0.94);
+         // 山体原生开挖山道（与山岩一体凿成：内侧切坡阴影 + 踏石微阶肌理 + 路缘苔石过渡）
+         float trailEdgeNoise = (detailN - 0.5) * 0.24;
+         float trailBed = smoothstep(0.18, 0.72, vTrail + trailEdgeNoise) * (1.0 - smoothstep(0.35, 0.75, vStream));
+         float trailCutShadow = smoothstep(0.06, 0.34, vTrail) * (1.0 - smoothstep(0.36, 0.76, vTrail));
+         float stepGrain = sin(h * 44.0 + detailN * 4.5) * 0.5 + 0.5;
+         vec3 carvedRoadCol = mix(rockCol * 1.24, mix(rockCol * 1.44, topCol * 0.88, 0.32), stepGrain * 0.62 + detailN * 0.32);
+
+         vec3 surf = mix(cliffBase, meadowRich, grassMask * (1.0 - trailBed * 0.94) * 0.94);
+         surf = mix(surf, surf * 0.68, trailCutShadow * 0.60);
+         surf = mix(surf, carvedRoadCol, trailBed * 0.94);
          surf = mix(surf, rockCol * 0.52, smoothstep(0.28, 0.88, vStream) * 0.82);
-         surf = mix(surf, topCol, snowLine * 0.94);
+         surf = mix(surf, topCol, snowLine * (1.0 - trailBed * 0.42) * 0.94);
 
          float bottomAO = smoothstep(-3.4, 0.25, h) * 0.62 + 0.38;
          surf *= bottomAO * (0.97 + uBreath * 0.07);
@@ -372,7 +445,19 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          vec3 finalAlbedo = surf;
          vec3 finalEmissive = rimGlow + veins + foldLight;
 
-         if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+         if (uStyleMode > 2.5) {
+          vec3 sDir = normalize(uSunDir);
+          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
+          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
+          col += vec3(1.0, 0.94, 0.82) * mieHalo;
+          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
+          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
+          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
+                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
+                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
+          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
+          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
+        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
            // 水墨意境动漫（随四季变化：春青绿 / 夏浓翠 / 秋浅绛红枫 / 冬寒雪留白）
            float cunNoise = detailN;
            float dryBrush = smoothstep(0.28, 0.76, cunNoise);
@@ -385,8 +470,12 @@ export function createEtherealMountainMaterial(sharedUniforms) {
 
            vec3 rockInk = mix(sumiDark, mix(ochreWarm, xuanPaper * 0.92, 0.42), inkBand * 0.82 + dryBrush * 0.18);
            vec3 slopeInk = mix(midCol * 0.75, mix(midCol, uGrassTipCol, 0.52), smoothstep(0.1, 0.85, grassMask + detailN * 0.25));
-           vec3 shanShui = mix(rockInk, slopeInk, clamp(grassMask * 0.92 + smoothstep(0.35, 1.15, h) * 0.32, 0.0, 1.0));
-           shanShui = mix(shanShui, xuanPaper, snowLine * 0.88);
+           vec3 shanShui = mix(rockInk, slopeInk, clamp(grassMask * (1.0 - trailBed * 0.9) * 0.92 + smoothstep(0.35, 1.15, h) * 0.32, 0.0, 1.0));
+           // 宋画「留白山径」：开挖山道露出淡赭宣纸石阶与细墨切坡阴影
+           vec3 inkTrailCol = mix(ochreWarm * 1.15, xuanPaper * 0.90, 0.45 + stepGrain * 0.25);
+           shanShui = mix(shanShui, sumiDark * 1.1, trailCutShadow * 0.42);
+           shanShui = mix(shanShui, inkTrailCol, trailBed * 0.84);
+           shanShui = mix(shanShui, xuanPaper, snowLine * (1.0 - trailBed * 0.42) * 0.88);
            shanShui = mix(shanShui, sumiDark, smoothstep(0.3, 0.88, vStream) * 0.72);
 
            float edgeDot = max(0.0, dot(viewDir, nrm));
@@ -414,9 +503,15 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            vec3 grassCel = mix(animeGrassShadow, animeGrassLit, toonStep);
            vec3 snowCel = mix(animeSnowShadow, animeSnowLit, toonStep);
 
-           vec3 celCol = mix(rockCel, grassCel, grassMask * 0.96);
+           vec3 celCol = mix(rockCel, grassCel, grassMask * (1.0 - trailBed * 0.92) * 0.96);
+           // 日系吉卜力开山土石小径（带赛璐璐切坡阴影与暖色石阶肌理）
+           vec3 animeRoadLit = mix(vec3(0.66, 0.58, 0.46), vec3(0.78, 0.72, 0.60), stepGrain * 0.5 + detailN * 0.3);
+           vec3 animeRoadShadow = vec3(0.34, 0.38, 0.48);
+           vec3 animeRoad = mix(animeRoadShadow, animeRoadLit, toonStep);
+           celCol = mix(celCol, animeRoadShadow * 0.78, trailCutShadow * 0.45);
+           celCol = mix(celCol, animeRoad, trailBed * 0.88);
            celCol = mix(celCol, vec3(0.08, 0.38, 0.56), smoothstep(0.28, 0.88, vStream) * 0.82);
-           celCol = mix(celCol, snowCel, snowLine * 0.94);
+           celCol = mix(celCol, snowCel, snowLine * (1.0 - trailBed * 0.42) * 0.94);
 
            float sunRim = pow(1.0 - max(0.0, dot(viewDir, nrm)), 3.4) * smoothstep(-0.2, 0.8, ndl + 0.4);
            float aerialFade = smoothstep(-0.6, -3.1, h);
@@ -465,6 +560,7 @@ export function buildErodedIsletGeometry(seedVal, radius) {
     sw[i] = 0;
   }
   geo.setAttribute('aStream', new THREE.BufferAttribute(sw, 1));
+  geo.setAttribute('aTrail', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
   geo.computeVertexNormals();
   return geo;
 }
@@ -662,61 +758,277 @@ function getBaseEcologyGeos() {
   return cachedGeos;
 }
 
-function buildEasternPavilion() {
+export function buildEasternPavilion(sharedUniforms = null) {
   const grp = new THREE.Group();
-  const darkWood = new THREE.MeshStandardMaterial({ color: 0x2c1d18, roughness: 0.85 });
-  const roofTile = new THREE.MeshStandardMaterial({ color: 0x1d2838, roughness: 0.65, metalness: 0.15 });
-  const stoneBase = new THREE.MeshStandardMaterial({ color: 0x384354, roughness: 0.9 });
+  const cinnabarWood = applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x6f3e3b, roughness: 0.68, metalness: 0.06 }),
+    sharedUniforms,
+    { rockMix: 0.28, snowMix: 0.22, rimBoost: 0.16 }
+  );
+  const darkBeamWood = applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x342929, roughness: 0.80, metalness: 0.05 }),
+    sharedUniforms,
+    { rockMix: 0.42, snowMix: 0.25, rimBoost: 0.14 }
+  );
+  const roofTile = applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.62, metalness: 0.16, side: THREE.DoubleSide }),
+    sharedUniforms,
+    { rockMix: 0.48, snowMix: 0.82, rimBoost: 0.22 }
+  );
+  const ridgeTile = applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x3b4f64, roughness: 0.54, metalness: 0.20 }),
+    sharedUniforms,
+    { rockMix: 0.46, snowMix: 0.72, rimBoost: 0.20 }
+  );
+  const stoneBase = applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x4b5869, roughness: 0.90, metalness: 0.04 }),
+    sharedUniforms,
+    { rockMix: 0.68, snowMix: 0.65, rimBoost: 0.20 }
+  );
+  const paleStone = applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x8695a4, roughness: 0.84 }),
+    sharedUniforms,
+    { rockMix: 0.56, snowMix: 0.75, rimBoost: 0.18 }
+  );
+  const goldTrim = new THREE.MeshStandardMaterial({ color: 0xe6be68, roughness: 0.34, metalness: 0.62, emissive: 0x4d3408, emissiveIntensity: 0.25 });
+  const warmWindowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd78a,
+    emissive: 0xffa73b,
+    emissiveIntensity: 1.1,
+    roughness: 0.4
+  });
+  const lanternBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4a0,
+    emissive: 0xff9830,
+    emissiveIntensity: 1.45,
+    roughness: 0.3
+  });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.042, 6), stoneBase);
-  base.position.y = 0.021;
-  grp.add(base);
+  // 1) 深扎山崖的青石护坡裙座 + 两层须弥月台 + 三级石阶（消除陡坡悬空）
+  const cliffSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.235, 0.14, 6), stoneBase);
+  cliffSkirt.position.y = -0.065;
+  grp.add(cliffSkirt);
 
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.145, 5), darkWood);
-    col.position.set(Math.cos(a) * 0.12, 0.11, Math.sin(a) * 0.12);
-    grp.add(col);
+  const lowerPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.188, 0.205, 0.032, 6), stoneBase);
+  lowerPlinth.position.y = 0.016;
+  grp.add(lowerPlinth);
+
+  const upperDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.172, 0.024, 6), paleStone);
+  upperDeck.position.y = 0.042;
+  grp.add(upperDeck);
+
+  // 正面三级小石阶（朝向 +Z 方向）
+  for (let s = 0; s < 3; s++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.088 - s * 0.008, 0.014, 0.032), paleStone);
+    step.position.set(0, 0.008 + s * 0.013, 0.208 - s * 0.022);
+    grp.add(step);
   }
 
-  function makeCurvedEave(rBot, rTop, height, yPos) {
-    const segR = 6, segH = 5;
-    const pos = [], idx = [];
-    for (let j = 0; j <= segH; j++) {
-      const t = j / segH;
-      const rad = rBot * (1 - t) + rTop * t;
-      const curveY = Math.pow(t, 1.55) * height;
-      for (let i = 0; i < segR; i++) {
-        const a = (i / segR) * Math.PI * 2;
-        pos.push(Math.cos(a) * rad, yPos + curveY + (1 - t) * 0.02, Math.sin(a) * rad);
+  // 2) 六根朱漆圆柱 + 白石柱础 + 五面雕花美人靠栏杆 + 额枋横梁
+  const colR = 0.132;
+  const colY0 = 0.054;
+  const colH = 0.168;
+  const colPts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const cx = Math.cos(a) * colR;
+    const cz = Math.sin(a) * colR;
+    colPts.push({ x: cx, z: cz, a });
+
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.014, 8), paleStone);
+    plinth.position.set(cx, colY0 + 0.007, cz);
+    grp.add(plinth);
+
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.0082, 0.0096, colH, 8), cinnabarWood);
+    col.position.set(cx, colY0 + colH * 0.5, cz);
+    grp.add(col);
+
+    // 柱头斗拱垫块
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.012, 0.024), darkBeamWood);
+    bracket.position.set(cx, colY0 + colH - 0.004, cz);
+    bracket.rotation.y = -a;
+    grp.add(bracket);
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const p1 = colPts[i];
+    const p2 = colPts[(i + 1) % 6];
+    const mx = (p1.x + p2.x) * 0.5;
+    const mz = (p1.z + p2.z) * 0.5;
+    const segLen = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+    const yaw = Math.atan2(p2.x - p1.x, p2.z - p1.z);
+
+    // 顶部朱漆额枋 + 暗木挂落横梁
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, segLen), darkBeamWood);
+    lintel.position.set(mx, colY0 + colH - 0.012, mz);
+    lintel.rotation.y = yaw;
+    grp.add(lintel);
+
+    const goldStrip = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.005, segLen * 0.92), goldTrim);
+    goldStrip.position.set(mx, colY0 + colH - 0.023, mz);
+    goldStrip.rotation.y = yaw;
+    grp.add(goldStrip);
+
+    // 正面（面向石阶 +Z，即 i === 1）留空作入口，其余 5 面加美人靠栏杆
+    const isEntrance = mz > 0.095;
+    if (!isEntrance) {
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.009, segLen * 0.94), cinnabarWood);
+      topRail.position.set(mx, colY0 + 0.056, mz);
+      topRail.rotation.y = yaw;
+      grp.add(topRail);
+
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.008, segLen * 0.92), darkBeamWood);
+      seat.position.set(mx * 0.94, colY0 + 0.026, mz * 0.94);
+      seat.rotation.y = yaw;
+      grp.add(seat);
+
+      // 栏杆立柱小棂
+      for (const frac of [-0.28, 0, 0.28]) {
+        const bx = mx + (p2.x - p1.x) * frac;
+        const bz = mz + (p2.z - p1.z) * frac;
+        const baluster = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.032, 0.006), cinnabarWood);
+        baluster.position.set(bx, colY0 + 0.04, bz);
+        grp.add(baluster);
       }
     }
-    for (let j = 0; j < segH; j++) {
-      for (let i = 0; i < segR; i++) {
-        const i2 = (i + 1) % segR;
-        const a = j * segR + i, b = j * segR + i2;
-        const c = (j + 1) * segR + i, d = (j + 1) * segR + i2;
+  }
+
+  // 亭中青石小茶案
+  const teaBase = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.036, 6), stoneBase);
+  teaBase.position.y = colY0 + 0.018;
+  const teaTop = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.010, 8), paleStone);
+  teaTop.position.y = colY0 + 0.038;
+  grp.add(teaBase, teaTop);
+
+  // 3) 真正反宇上翘的六角重檐飞檐（含 6 条翘角屋脊 + 鎏金滴水角饰）
+  function addSweepingHexRoof(rBot, rTop, height, yPos, cornerFlare = 0.032, cornerLift = 0.026) {
+    const sides = 6;
+    const subEdge = 4;
+    const subH = 6;
+    const ringCount = sides * subEdge;
+    const pos = [];
+    const idx = [];
+
+    for (let j = 0; j <= subH; j++) {
+      const t = j / subH; // 0 = 檐口, 1 = 屋顶
+      const baseR = rBot * (1 - t) + rTop * t;
+      // 古建反宇凹弧曲线：越近檐口越平缓外展
+      const sagY = Math.pow(t, 1.72) * height;
+      const eaveLiftProfile = Math.pow(1 - t, 2.2);
+
+      for (let s = 0; s < sides; s++) {
+        const a0 = (s / sides) * Math.PI * 2 + Math.PI / 6;
+        const a1 = ((s + 1) / sides) * Math.PI * 2 + Math.PI / 6;
+        const p0x = Math.cos(a0), p0z = Math.sin(a0);
+        const p1x = Math.cos(a1), p1z = Math.sin(a1);
+
+        for (let k = 0; k < subEdge; k++) {
+          const u = k / subEdge;
+          // 沿六边形直边插值，并在靠近角点处向外、向上飞翘
+          const ex = p0x * (1 - u) + p1x * u;
+          const ez = p0z * (1 - u) + p1z * u;
+          const cornerWeight = Math.pow(Math.abs(u - 0.5) * 2, 2.2);
+          const radScale = baseR + cornerFlare * cornerWeight * eaveLiftProfile;
+          const liftY = cornerLift * cornerWeight * eaveLiftProfile;
+          pos.push(ex * radScale, yPos + sagY + liftY, ez * radScale);
+        }
+      }
+    }
+
+    for (let j = 0; j < subH; j++) {
+      for (let i = 0; i < ringCount; i++) {
+        const i2 = (i + 1) % ringCount;
+        const a = j * ringCount + i;
+        const b = j * ringCount + i2;
+        const c = (j + 1) * ringCount + i;
+        const d = (j + 1) * ringCount + i2;
         idx.push(a, b, c, b, d, c);
       }
     }
+
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    return new THREE.Mesh(g, roofTile);
+    grp.add(new THREE.Mesh(g, roofTile));
+
+    // 六条屋脊曲线 + 檐角鎏金翘角饰件
+    for (let s = 0; s < sides; s++) {
+      const a = (s / sides) * Math.PI * 2 + Math.PI / 6;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const ridgePts = [];
+      for (let j = 0; j <= 5; j++) {
+        const t = j / 5;
+        const eaveW = Math.pow(1 - t, 2.2);
+        const r = rBot * (1 - t) + rTop * t + cornerFlare * eaveW;
+        const y = yPos + Math.pow(t, 1.72) * height + cornerLift * eaveW + 0.005;
+        ridgePts.push(new THREE.Vector3(ca * r, y, sa * r));
+      }
+      const ridgeCurve = new THREE.CatmullRomCurve3(ridgePts);
+      const ridgeMesh = new THREE.Mesh(new THREE.TubeGeometry(ridgeCurve, 8, 0.0052, 5, false), ridgeTile);
+      grp.add(ridgeMesh);
+
+      const tipPt = ridgePts[0];
+      const ornament = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.018, 5), goldTrim);
+      ornament.position.set(tipPt.x, tipPt.y + 0.008, tipPt.z);
+      ornament.rotation.z = -ca * 0.32;
+      ornament.rotation.x = sa * 0.32;
+      grp.add(ornament);
+    }
   }
 
-  grp.add(makeCurvedEave(0.21, 0.075, 0.08, 0.175));
-  grp.add(makeCurvedEave(0.145, 0.005, 0.09, 0.238));
+  // 下层重檐
+  addSweepingHexRoof(0.225, 0.105, 0.072, colY0 + colH - 0.004, 0.036, 0.028);
 
-  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf6d58e }));
-  finial.position.y = 0.34;
+  // 重檐之间的六角暖光花窗采光颈部
+  const clerestory = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.104, 0.042, 6), warmWindowMat);
+  clerestory.position.y = colY0 + colH + 0.074;
+  clerestory.rotation.y = Math.PI / 6;
+  grp.add(clerestory);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.046, 5), darkBeamWood);
+    rib.position.set(Math.cos(a) * 0.101, colY0 + colH + 0.074, Math.sin(a) * 0.101);
+    grp.add(rib);
+  }
+
+  // 上层攒尖顶飞檐
+  addSweepingHexRoof(0.168, 0.008, 0.098, colY0 + colH + 0.088, 0.030, 0.025);
+
+  // 4) 车旋鎏金葫芦宝顶
+  const finialPts = [
+    new THREE.Vector2(0.024, 0.0),
+    new THREE.Vector2(0.018, 0.010),
+    new THREE.Vector2(0.020, 0.022),
+    new THREE.Vector2(0.009, 0.034),
+    new THREE.Vector2(0.014, 0.046),
+    new THREE.Vector2(0.006, 0.060),
+    new THREE.Vector2(0.0, 0.074)
+  ];
+  const finial = new THREE.Mesh(new THREE.LatheGeometry(finialPts, 10), goldTrim);
+  finial.position.y = colY0 + colH + 0.182;
   grp.add(finial);
 
-  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffbb55 }));
-  lantern.position.set(0.015, 0.125, 0.015);
-  grp.add(lantern);
+  // 5) 梁下垂吊六角暖光宫灯（带流苏，随风轻轻晃动）
+  const lanternPivot = new THREE.Group();
+  lanternPivot.position.set(0, colY0 + colH - 0.004, 0);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.038, 4), goldTrim);
+  cord.position.y = -0.019;
+  const lCapTop = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.020, 0.008, 6), cinnabarWood);
+  lCapTop.position.y = -0.041;
+  const lBody = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.016, 0.034, 6), lanternBodyMat);
+  lBody.position.y = -0.061;
+  const lCapBot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.011, 0.007, 6), cinnabarWood);
+  lCapBot.position.y = -0.081;
+  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.024, 5), cinnabarWood);
+  tassel.position.y = -0.095;
+  lanternPivot.add(cord, lCapTop, lBody, lCapBot, tassel);
+  grp.add(lanternPivot);
+  grp.userData.lanternPivot = lanternPivot;
+  grp.userData.materials = { cinnabarWood, roofTile, stoneBase, paleStone };
 
+  grp.scale.setScalar(1.18);
   return grp;
 }
 
@@ -796,7 +1108,19 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
         vec3 col = mix(waterBase, uFoamCol * 1.20, clamp(caustic * 0.52 + bankFoam + cliffRush, 0.0, 1.0));
         col += mix(uFoamCol, vec3(1.0, 0.96, 0.84), 0.55) * sparkle;
 
-        if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+        if (uStyleMode > 2.5) {
+          vec3 sDir = normalize(uSunDir);
+          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
+          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
+          col += vec3(1.0, 0.94, 0.82) * mieHalo;
+          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
+          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
+          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
+                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
+                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
+          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
+          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
+        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
           float inkWave = step(0.68, fract(hC * 3.4 + vUv.y * 4.0 - uTime * 0.65));
           col = mix(col * 0.82, uFoamCol * 1.08, inkWave * 0.42 + bankFoam * 0.48);
         } else if (uStyleMode > 1.5) {
@@ -988,35 +1312,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     }
   }
 
-  // 3) 溪畔与崖口青苔河石
+  // 3) 悬崖飞檐观云古亭 + 暖琥珀石灯点光源 + 真实山间青石小路与跨溪木拱桥/观景木栈台
   const dummy = new THREE.Object3D();
-  const boulderMat = new THREE.MeshStandardMaterial({ color: 0x2c3b4d, roughness: 0.88, metalness: 0.05 });
-  disposableMats.push(boulderMat);
-  {
-    const boulderCount = mobile ? 14 : 24;
-    const bGeo = baseGeos.boulderGeo.clone();
-    disposableGeos.push(bGeo);
-    const boulderInst = new THREE.InstancedMesh(bGeo, boulderMat, boulderCount);
-    for (let i = 0; i < boulderCount; i++) {
-      const u = i < 5 ? 0.95 + (i / 5) * 0.045 : rand() * 0.94;
-      const lz = field.springZ + u * (field.cliffZ - field.springZ);
-      const hw = field.streamHalfWidth(lz);
-      const side = i < 5 ? (i - 2) * 0.42 : (rand() > 0.5 ? 1 : -1) * (0.75 + rand() * 0.55);
-      const wPt = field.toWorld(field.streamCenterLX(lz) + side * hw, lz);
-      const y = field.sampleSurfaceY(wPt.x, wPt.z) - 0.01;
-      const s = 0.7 + rand() * 1.1;
-      dummy.position.set(wPt.x, y, wPt.z);
-      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-      dummy.scale.set(s * 1.2, s * 0.75, s);
-      dummy.updateMatrix();
-      boulderInst.setMatrixAt(i, dummy.matrix);
-    }
-    boulderInst.instanceMatrix.needsUpdate = true;
-    group.add(boulderInst);
-  }
-
-  // 4) 悬崖飞檐观云古亭 + 暖琥珀石灯点光源
-  const pavilionGroup = buildEasternPavilion();
+  const pavilionGroup = buildEasternPavilion(sharedUniforms);
   const px = field.pavilionSpot.x;
   const pz = field.pavilionSpot.z;
   const py = field.sampleSurfaceY(px, pz) - 0.01;
@@ -1028,7 +1326,45 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   pavilionLight.position.set(px, py + 0.16, pz);
   group.add(pavilionLight);
 
-  // 5) 风吹立体草地 + 星点野花（手机端自动采用轻量饱满草丛档位）
+  const trail = field.trail || createMountainTrail(seed, field, pavilionGroup.rotation.y);
+  field.trail = trail;
+  const trailVisual = buildMountainTrailGroup(trail, { field, mobile, sharedUniforms });
+  group.add(trailVisual.group);
+
+  // 4) 溪畔与崖口青苔河石（自动避开青石小路与跨溪木拱桥）
+  const boulderMat = new THREE.MeshStandardMaterial({ color: 0x2c3b4d, roughness: 0.88, metalness: 0.05 });
+  disposableMats.push(boulderMat);
+  {
+    const boulderTarget = mobile ? 14 : 24;
+    const boulderSlots = [];
+    for (let tries = 0; tries < 140 && boulderSlots.length < boulderTarget; tries++) {
+      const i = boulderSlots.length;
+      const u = i < 5 ? 0.95 + (i / 5) * 0.045 : rand() * 0.94;
+      const lz = field.springZ + u * (field.cliffZ - field.springZ);
+      const hw = field.streamHalfWidth(lz);
+      const side = i < 5 ? (i - 2) * 0.42 : (rand() > 0.5 ? 1 : -1) * (0.75 + rand() * 0.55);
+      const wPt = field.toWorld(field.streamCenterLX(lz) + side * hw, lz);
+      if (trail.distanceToTrail(wPt.x, wPt.z) < 0.19) continue;
+      const y = field.sampleSurfaceY(wPt.x, wPt.z) - 0.01;
+      boulderSlots.push({ x: wPt.x, y, z: wPt.z, yaw: rand() * Math.PI * 2, s: 0.7 + rand() * 1.1 });
+    }
+    if (boulderSlots.length > 0) {
+      const bGeo = baseGeos.boulderGeo.clone();
+      disposableGeos.push(bGeo);
+      const boulderInst = new THREE.InstancedMesh(bGeo, boulderMat, boulderSlots.length);
+      boulderSlots.forEach((bs, idx) => {
+        dummy.position.set(bs.x, bs.y, bs.z);
+        dummy.rotation.set(0, bs.yaw, 0);
+        dummy.scale.set(bs.s * 1.2, bs.s * 0.75, bs.s);
+        dummy.updateMatrix();
+        boulderInst.setMatrixAt(idx, dummy.matrix);
+      });
+      boulderInst.instanceMatrix.needsUpdate = true;
+      group.add(boulderInst);
+    }
+  }
+
+  // 5) 风吹立体草地 + 星点野花（自然避开青石板小路、木桥与木栈台）
   const grassTarget = mobile ? Math.round(320 + forestVal * 320) : Math.round(1150 + forestVal * 1050);
   const flowerLimit = mobile ? 55 : 150;
   const grassMaxTries = mobile ? 3200 : 9500;
@@ -1042,7 +1378,8 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     const { lz } = field.toLocal(x, z);
     const hw = field.streamHalfWidth(lz);
     if (field.distanceToStream(x, z) < hw * 1.15) continue;
-    if (Math.hypot(x - px, z - pz) < 0.22) continue;
+    if (Math.hypot(x - px, z - pz) < 0.24) continue;
+    if (trail.distanceToTrail(x, z) < 0.12) continue;
     const y = field.sampleSurfaceY(x, z, 4);
     if (y < 0.04 || y > 1.32) continue;
     const eps = 0.06;
@@ -1115,11 +1452,14 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   });
   disposableMats.push(grassMat);
 
+  let grassInstRef = null;
   if (grassSlots.length > 0) {
     const gGeo = baseGeos.grassGeo.clone();
     disposableGeos.push(gGeo);
     const gPhases = new Float32Array(grassSlots.length);
     const grassInst = new THREE.InstancedMesh(gGeo, grassMat, grassSlots.length);
+    grassInst.castShadow = false;
+    grassInst.receiveShadow = !mobile;
     grassSlots.forEach((slot, idx) => {
       dummy.position.set(slot.x, slot.y, slot.z);
       dummy.rotation.set(0, slot.yaw, 0);
@@ -1130,6 +1470,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     });
     gGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(gPhases, 1));
     grassInst.instanceMatrix.needsUpdate = true;
+    grassInstRef = grassInst;
     group.add(grassInst);
   }
 
@@ -1162,7 +1503,8 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     const hw = field.streamHalfWidth(lz);
     const streamDist = field.distanceToStream(x, z);
     if (streamDist < hw + 0.24) continue;
-    if (Math.hypot(x - px, z - pz) < 0.27) continue;
+    if (Math.hypot(x - px, z - pz) < 0.30) continue;
+    if (trail.distanceToTrail(x, z) < 0.24) continue;
     const y = field.sampleSurfaceY(x, z, 4);
     if (y < 0.08 || y > 1.48) continue;
     const eps = 0.07;
@@ -1270,7 +1612,19 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
            vec3 sssGlow = mix(cB, vec3(1.0, 0.92, 0.72), 0.45) * sss * 0.34;
            vec3 folEmissive = uRimCol * rim * 0.14 + sssGlow;
 
-           if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+           if (uStyleMode > 2.5) {
+          vec3 sDir = normalize(uSunDir);
+          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
+          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
+          col += vec3(1.0, 0.94, 0.82) * mieHalo;
+          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
+          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
+          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
+                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
+                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
+          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
+          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
+        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
              float inkOutline = 1.0 - smoothstep(0.16, 0.38, max(0.0, dot(vDir, nrm)));
              vec3 inkPine = mix(cA, cB, vTier * 0.88);
              inkPine = mix(inkPine, vec3(0.92, 0.93, 0.92), snowTip * 0.82);
@@ -1628,7 +1982,23 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     }
 
     flowerMat.color.setHex(flowerHex || stylePreset.flower || 0x9bf6ff);
-    pavilionLight.intensity = (stylePreset.id === 'inkWash' ? 0.8 : (stylePreset.id === 'animeScenic' ? 1.1 : 1.65)) * mountainVis;
+    pavilionLight.intensity = (stylePreset.id === 'inkWash' ? 0.85 : (stylePreset.id === 'animeScenic' ? 1.15 : 1.75)) * mountainVis;
+    const snowOff = sharedUniforms?.uSnowLineOffset?.value ?? 0.1;
+    trailVisual.updateTheme(stylePreset.id || 'ethereal', snowOff);
+    // 古亭柱色与屋瓦同步融入画风与冬雪氛围
+    const pMats = pavilionGroup.userData?.materials;
+    if (pMats) {
+      const isWinter = snowOff < -0.4;
+      const colHex = stylePreset.id === 'inkWash' ? 0x5c3832 : (stylePreset.id === 'animeScenic' ? 0x8a3d34 : 0x5c3c3d);
+      pMats.cinnabarWood.color.setHex(colHex);
+      pMats.roofTile.color.setHex(isWinter ? 0x9fb5cc : (stylePreset.id === 'inkWash' ? 0x26323b : 0x1e2e40));
+    }
+    const lPivot = pavilionGroup.userData?.lanternPivot;
+    if (lPivot) {
+      const windS = sharedUniforms?.uWindStrength?.value || 1.0;
+      lPivot.rotation.z = Math.sin(time * 2.1) * 0.08 * Math.min(2.4, windS);
+      lPivot.rotation.x = Math.cos(time * 1.7) * 0.05 * Math.min(2.4, windS);
+    }
 
     // 泉眼与瀑底 3D 同心水波涟漪更新
     for (let i = 0; i < waterRipples.length; i++) {
@@ -1729,6 +2099,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   }
 
   function dispose() {
+    trailVisual.dispose();
     for (const g of disposableGeos) g.dispose();
     for (const m of disposableMats) m.dispose();
     pavilionGroup.traverse((c) => {
@@ -1737,10 +2108,26 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     });
   }
 
+  function setStylizedTreesVisible(vis) {
+    Object.values(speciesMeshes).forEach((sp) => {
+      if (sp.trunkInst) sp.trunkInst.visible = Boolean(vis);
+      if (sp.canopyInst) sp.canopyInst.visible = Boolean(vis);
+    });
+  }
+
+  function setStylizedGrassVisible(vis) {
+    if (grassInstRef) grassInstRef.visible = Boolean(vis);
+  }
+
   return {
     group,
     hitGroup,
     treeSlots,
+    trail,
+    pavilionGroup,
+    trailVisual,
+    setStylizedTreesVisible,
+    setStylizedGrassVisible,
     update,
     dispose
   };

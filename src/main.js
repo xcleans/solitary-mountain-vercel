@@ -99,7 +99,7 @@ const state = {
   soundscapePreset: audio.preset || 'wind',
   companionId: localStorage.getItem('fushan_companion') || 'traveler',
   focusActive: false,
-  artStyle: localStorage.getItem('fushan_art_style') || 'ethereal',
+  artStyle: localStorage.getItem('fushan_art_style') || 'natural',
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,

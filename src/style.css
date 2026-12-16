@@ -1632,9 +1632,12 @@ body[data-art-style="inkWash"] .beacon-orb {
   border-color: rgba(20, 34, 42, 0.35);
 }
 body[data-art-style="animeScenic"] .star-plaque,
-body[data-art-style="animeScenic"] .beacon-text {
+body[data-art-style="animeScenic"] .beacon-text,
+body[data-art-style="natural"] .star-plaque,
+body[data-art-style="natural"] .beacon-text {
   text-shadow: 0 2px 10px rgba(8, 32, 68, 0.85);
 }
-body[data-art-style="animeScenic"] .beacon-orb {
+body[data-art-style="animeScenic"] .beacon-orb,
+body[data-art-style="natural"] .beacon-orb {
   background: rgba(10, 28, 56, 0.62);
 }

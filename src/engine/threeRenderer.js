@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -24,6 +25,15 @@ import {
   createSoftParticleTexture,
   smoothstep
 } from './mountainGeometry.js';
+import {
+  NATURAL_SEASONS,
+  bakeTrailDistanceTexture,
+  buildRealisticBranchingTrees,
+  buildUniqueFloraSystem,
+  createAAATerrainMaterial,
+  deriveMountainBiome,
+  loadNaturalHdriEnv
+} from './naturalAAA.js';
 import { buildPlacedRelicItem } from './relicMeshes.js';
 import { getOppositeSeasonProfile, getSeasonProfile, getTimeOfDayPalette, mulberry32 } from './seasons.js';
 import { createWeatherSystem } from './weatherSystem.js';
@@ -60,6 +70,8 @@ export class ThreeWebGLRenderer {
     this._contextLost = false;
     this.renderer.setPixelRatio(this._currentDpr);
     this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.enabled = !this.isMobile;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -75,6 +87,7 @@ export class ThreeWebGLRenderer {
       if (this.composer) {
         this.composer.dispose();
         this.composer = null;
+        this.gtaoPass = null;
         this.bloomPass = null;
       }
       this._currentDpr = Math.min(this._currentDpr, 1.0);
@@ -98,7 +111,15 @@ export class ThreeWebGLRenderer {
 
     // 移动端直出渲染（跳过 HalfFloat MSAA EffectComposer 与 Bloom，避免移动 GPU 黑屏/显存溢出）
     this.composer = null;
+    this.gtaoPass = null;
     this.bloomPass = null;
+    this._naturalEnvMap = null;
+    this._hdriLoading = false;
+    this._trailMapTex = null;
+    this.aaaMountainMaterial = null;
+    this.aaaTrees = null;
+    this.aaaFlora = null;
+    this._activeBiome = null;
     if (!this.isMobile) {
       try {
         const isWebGL2 = this.renderer.capabilities.isWebGL2;
@@ -114,12 +135,28 @@ export class ThreeWebGLRenderer {
         this.composer.setPixelRatio(this._currentDpr);
         this.composer.setSize(innerWidth, innerHeight);
         this.composer.addPass(new RenderPass(this.scene, this.camera));
+        try {
+          this.gtaoPass = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight);
+          this.gtaoPass.blendIntensity = 0.62;
+          this.gtaoPass.updateGtaoMaterial({
+            radius: 0.24,
+            distanceExponent: 1.6,
+            thickness: 1.2,
+            scale: 1.05,
+            samples: 12
+          });
+          this.gtaoPass.enabled = false;
+          this.composer.addPass(this.gtaoPass);
+        } catch {
+          this.gtaoPass = null;
+        }
         this.bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.45, 0.78);
         this.composer.addPass(this.bloomPass);
         this.composer.addPass(new OutputPass());
       } catch {
         this.composer?.dispose();
         this.composer = null;
+        this.gtaoPass = null;
         this.bloomPass = null;
       }
     }
@@ -130,6 +167,19 @@ export class ThreeWebGLRenderer {
 
     this.sunLight = new THREE.DirectionalLight(0xffe8c2, 2.2);
     this.sunLight.position.set(6, 9, 5);
+    this.sunLight.castShadow = false;
+    if (!this.isMobile) {
+      this.sunLight.shadow.mapSize.set(2048, 2048);
+      this.sunLight.shadow.camera.near = 0.5;
+      this.sunLight.shadow.camera.far = 16.0;
+      const sBound = 3.2;
+      this.sunLight.shadow.camera.left = -sBound;
+      this.sunLight.shadow.camera.right = sBound;
+      this.sunLight.shadow.camera.top = sBound;
+      this.sunLight.shadow.camera.bottom = -sBound;
+      this.sunLight.shadow.bias = -0.0004;
+      this.sunLight.shadow.normalBias = 0.022;
+    }
     this.scene.add(this.sunLight);
 
     this.rimLight = new THREE.DirectionalLight(0x7be3f6, 0.95);
@@ -203,9 +253,18 @@ export class ThreeWebGLRenderer {
       particleTex: this.particleTex,
       initialCompanion: this.state.companionId || 'traveler'
     });
+    if (!this.isMobile) {
+      this.microWorld.group.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+    }
     if (this._activeField) {
       const f = this._activeField;
       this.microWorld.setSurfaceSampler((r, a) => f.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
+      if (this.ecologySystem?.trail) this.microWorld.setTrail(this.ecologySystem.trail);
     }
     this._buildCelestialBody();
     this._buildPeriodicComet();
@@ -763,6 +822,24 @@ export class ThreeWebGLRenderer {
       this.ecologySystem = null;
       this.floraGroup = null;
     }
+    if (this.aaaTrees) {
+      this.rootGroup.remove(this.aaaTrees.group);
+      this.aaaTrees.dispose();
+      this.aaaTrees = null;
+    }
+    if (this.aaaFlora) {
+      this.rootGroup.remove(this.aaaFlora.group);
+      this.aaaFlora.dispose();
+      this.aaaFlora = null;
+    }
+    if (this.aaaMountainMaterial) {
+      this.aaaMountainMaterial.dispose();
+      this.aaaMountainMaterial = null;
+    }
+    if (this._trailMapTex) {
+      this._trailMapTex.dispose();
+      this._trailMapTex = null;
+    }
 
     const traits = this._getActiveTraits();
     const { geo, peakY, peakPos, field } = buildFloatingMountainGeometry(seed, this.isMobile ? 'mobile' : 'high', traits);
@@ -776,7 +853,13 @@ export class ThreeWebGLRenderer {
       this.microWorld.setSurfaceSampler((r, a) => field.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
     }
 
+    this._activeBiome = deriveMountainBiome(seed);
+    this._trailMapTex = bakeTrailDistanceTexture(field.trail, this.isMobile);
+    this.aaaMountainMaterial = createAAATerrainMaterial(this._trailMapTex, this._activeBiome, this.shaderUniforms, this.isMobile);
+
     this.mountainMesh = new THREE.Mesh(geo, this.mountainMaterial);
+    this.mountainMesh.castShadow = !this.isMobile;
+    this.mountainMesh.receiveShadow = !this.isMobile;
     this.rootGroup.add(this.mountainMesh);
 
     this.ecologySystem = createMountainEcosystem({
@@ -786,8 +869,33 @@ export class ThreeWebGLRenderer {
       sharedUniforms: this.shaderUniforms,
       mobile: this.isMobile
     });
+    this.ecologySystem.setStylizedGrassVisible?.(false);
+    if (!this.isMobile) {
+      this.ecologySystem.pavilionGroup?.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+      this.ecologySystem.trailVisual?.group?.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+    }
+    if (this.microWorld && this.ecologySystem.trail) {
+      this.microWorld.setTrail(this.ecologySystem.trail);
+    }
     this.floraGroup = this.ecologySystem.hitGroup;
     this.rootGroup.add(this.ecologySystem.group);
+
+    this.aaaTrees = buildRealisticBranchingTrees(seed, field, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
+    this.aaaTrees.group.visible = false;
+    this.rootGroup.add(this.aaaTrees.group);
+
+    this.aaaFlora = buildUniqueFloraSystem(seed, field, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
+    this.rootGroup.add(this.aaaFlora.group);
   }
 
   // 山顶凝结的 3D 微光蒲公英（用于无弹窗问风与蓄力微颤）
@@ -1173,6 +1281,8 @@ export class ThreeWebGLRenderer {
       const radius = 0.15 + rand() * 0.11;
       const geo = buildErodedIsletGeometry((seed + i * 41 + 9) >>> 0, radius);
       const mesh = new THREE.Mesh(geo, this.mountainMaterial);
+      mesh.castShadow = !this.isMobile;
+      mesh.receiveShadow = !this.isMobile;
       const orbitR = 2.68 + (i % 4) * 0.46 + Math.floor(i / 4) * 0.34;
       const angle = (i / isletCount) * Math.PI * 2 + rand();
       const baseY = -0.35 + (rand() - 0.5) * 1.1;
@@ -1529,6 +1639,9 @@ export class ThreeWebGLRenderer {
     this._buildMountain(seed);
     this._buildCompanionIslets(seed);
     this.setRelics(relics);
+    if (this._lastPlacedRelics?.length) {
+      this.setPlacedRelics(this._lastPlacedRelics);
+    }
     this.rootGroup.position.y = -0.55;
     if (opts?.grow) this.triggerSculptGrow();
   }
@@ -1561,6 +1674,7 @@ export class ThreeWebGLRenderer {
 
   // 将岁物图鉴中已安放的 12 类遗珍实体化为 3D 浮山山坡/近空微光小物
   setPlacedRelics(relics = []) {
+    this._lastPlacedRelics = Array.isArray(relics) ? relics.slice(0, 12) : [];
     for (const item of this.placedRelicItems) {
       disposeObject(item.group);
       this.rootGroup.remove(item.group);
@@ -1576,7 +1690,7 @@ export class ThreeWebGLRenderer {
 
     const list = relics.slice(0, 12);
     list.forEach((relic, idx) => {
-      const item = buildPlacedRelicItem(relic, idx, list.length, this.particleTex);
+      const item = buildPlacedRelicItem(relic, idx, list.length, this.particleTex, this._activeField);
       this.rootGroup.add(item.group);
       this.placedRelicItems.push(item);
     });
@@ -2125,6 +2239,71 @@ export class ThreeWebGLRenderer {
     this.hemiLight.color.setHex(styleKey === 'ethereal' ? seasonA.ambientHex : 0xeaf4ff);
     this.sunLight.color.setHex(styleKey === 'ethereal' ? tod.sunHex : 0xfff5e4);
     this.sunLight.intensity = (styleKey === 'ethereal' ? tod.sunInt : 2.15) * (0.95 + breathMain * 0.08);
+
+    const isNaturalActive = styleKey === 'natural' && deepSpaceBlend < 0.72;
+    const natSeason = NATURAL_SEASONS[seasonA.id] || NATURAL_SEASONS.summer;
+    if (isNaturalActive) {
+      if (!this._naturalEnvMap && !this._hdriLoading) {
+        this._hdriLoading = true;
+        loadNaturalHdriEnv(this.renderer, (env) => {
+          this._naturalEnvMap = env;
+        });
+      }
+      this.scene.environment = this._naturalEnvMap || null;
+      this.scene.environmentIntensity = (1 - deepSpaceBlend) * 0.90;
+      if (this.mountainMesh && this.aaaMountainMaterial && this.mountainMesh.material !== this.aaaMountainMaterial) {
+        this.mountainMesh.material = this.aaaMountainMaterial;
+      }
+      for (const isl of this.islets || []) {
+        if (isl.mesh && this.aaaMountainMaterial && isl.mesh.material !== this.aaaMountainMaterial) {
+          isl.mesh.material = this.aaaMountainMaterial;
+        }
+      }
+      if (this.aaaMountainMaterial?.userData?.terrainUniforms) {
+        const tu = this.aaaMountainMaterial.userData.terrainUniforms;
+        tu.uMossTint.value.copy(natSeason.mossTint);
+        tu.uLawnTint.value.copy(natSeason.lawnTint);
+        tu.uSnowColor.value.copy(natSeason.snowColor);
+        tu.uSnowAmount.value = natSeason.snowAmount;
+        tu.uSnowLine.value = natSeason.snowLine;
+        tu.uWaterDeep.value.copy(natSeason.waterDeep);
+      }
+      if (this.aaaTrees) {
+        this.aaaTrees.group.visible = mountainVis > 0.03;
+        this.aaaTrees.foliageMat.color.copy(natSeason.leafTint);
+      }
+      this.ecologySystem?.setStylizedTreesVisible?.(false);
+      this.sunLight.castShadow = !this.isMobile && deepSpaceBlend < 0.45;
+      if (this.gtaoPass) this.gtaoPass.enabled = !this.isMobile && deepSpaceBlend < 0.35;
+
+      const azOff = this._activeBiome?.sunAzimuthOffset || 0;
+      const ca = Math.cos(azOff), sa = Math.sin(azOff);
+      this.sunLight.position.set(5.4 * ca - 4.0 * sa, 4.4, 5.4 * sa + 4.0 * ca);
+      this.shaderUniforms?.uSunDir?.value?.copy(this.sunLight.position).normalize();
+      this.sunLight.color.setHex(0xffeed6);
+      this.sunLight.intensity = 2.85 * (0.95 + breathMain * 0.06);
+      this.hemiLight.color.setHex(0xb4d8f5);
+      this.hemiLight.groundColor.setHex(0x364730);
+      this.hemiLight.intensity = 0.68;
+    } else {
+      if (this.scene.environment) this.scene.environment = null;
+      if (this.mountainMesh && this.mountainMesh.material !== this.mountainMaterial) {
+        this.mountainMesh.material = this.mountainMaterial;
+      }
+      for (const isl of this.islets || []) {
+        if (isl.mesh && isl.mesh.material !== this.mountainMaterial) {
+          isl.mesh.material = this.mountainMaterial;
+        }
+      }
+      if (this.aaaTrees) this.aaaTrees.group.visible = false;
+      this.ecologySystem?.setStylizedTreesVisible?.(true);
+      this.sunLight.castShadow = false;
+      if (this.gtaoPass) this.gtaoPass.enabled = false;
+    }
+    if (this.aaaFlora) {
+      this.aaaFlora.group.visible = mountainVis > 0.03;
+      this.aaaFlora.applySeason(natSeason);
+    }
     const windBoost = Math.max(0, Math.min(1, Number(s.windBoost || 0)));
     if (this.shaderUniforms?.uWindStrength) {
       this.shaderUniforms.uWindStrength.value = 1.0 + windBoost * 2.8;
@@ -2366,10 +2545,11 @@ export class ThreeWebGLRenderer {
 
     for (const pr of this.placedRelicItems) {
       const bRelic = sampleBreath(s.time, pr.lag);
-      pr.group.rotation.y += pr.rotSpeed * dir;
-      const bobAmp = pr.isAirborne ? 0.16 : 0.035;
-      pr.group.position.y = pr.baseY + (bRelic - 0.5) * bobAmp;
-      pr.aura.material.opacity = (0.35 + bRelic * 0.35) * mountainVis;
+      if (pr.rotSpeed) pr.group.rotation.y += pr.rotSpeed * dir;
+      pr.group.position.y = pr.isAirborne ? pr.baseY + (bRelic - 0.5) * 0.14 : pr.baseY;
+      pr.aura.material.opacity = (pr.isAirborne ? 0.36 : 0.24) + bRelic * 0.28;
+      pr.aura.material.opacity *= mountainVis;
+      pr.animTick?.(s.time);
     }
 
     // Phase 2: 遗珍微生态动画
@@ -2729,6 +2909,11 @@ export class ThreeWebGLRenderer {
     this.renderer.domElement?.removeEventListener('webglcontextlost', this._onContextLost);
     this.renderer.domElement?.removeEventListener('webglcontextrestored', this._onContextRestored);
     this.ecologySystem?.dispose();
+    this.aaaTrees?.dispose();
+    this.aaaFlora?.dispose();
+    this.aaaMountainMaterial?.dispose();
+    this._trailMapTex?.dispose();
+    this._naturalEnvMap?.dispose();
     this.mountainMaterial?.dispose();
     this.composer?.dispose();
     this.renderer.dispose();

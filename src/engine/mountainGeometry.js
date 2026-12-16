@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMountainTrail } from './mountainTrail.js';
 import { mulberry32 } from './seasons.js';
 
 export function smoothstep(edge0, edge1, x) {
@@ -269,6 +270,30 @@ export function createMountainField(seed, traits = null) {
     return sampleElevation(x, z, octaves) * falloff - edgeDrop;
   }
 
+  const worldPeaks = peaks.map((p) => {
+    const wp = toWorld(p.x, p.z);
+    return {
+      lx: p.x,
+      lz: p.z,
+      x: wp.x,
+      z: wp.z,
+      y: sampleSurfaceY(wp.x, wp.z, 4),
+      h: p.h
+    };
+  });
+
+  function sampleSlopeUp(x, z) {
+    const eps = 0.055;
+    const hL = sampleSurfaceY(x - eps, z, 3);
+    const hR = sampleSurfaceY(x + eps, z, 3);
+    const hD = sampleSurfaceY(x, z - eps, 3);
+    const hU = sampleSurfaceY(x, z + eps, 3);
+    const nx = hL - hR;
+    const ny = 2 * eps;
+    const nz = hD - hU;
+    return ny / Math.hypot(nx, ny, nz);
+  }
+
   return {
     seed: safeSeed,
     archetype,
@@ -281,11 +306,13 @@ export function createMountainField(seed, traits = null) {
     toLocal,
     toWorld,
     pavilionSpot,
+    worldPeaks,
     streamCenterLX,
     streamHalfWidth,
     distanceToStream,
     sampleElevation,
-    sampleSurfaceY
+    sampleSurfaceY,
+    sampleSlopeUp
   };
 }
 
@@ -295,6 +322,14 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   const field = createMountainField(safeSeed, traits);
   const isHigh = detail === 'high';
   const isMobile = detail === 'mobile';
+  // 主山体建山时先生成 360° 环山多路线图谱，直接物理开挖山道阶台进山体网格顶点
+  let trail = null;
+  if (isHigh || isMobile) {
+    const pavYaw = Math.atan2(-field.pavilionSpot.x, -field.pavilionSpot.z) + 0.4;
+    trail = createMountainTrail(safeSeed, field, pavYaw);
+    field.trail = trail;
+    field.pavilionYaw = pavYaw;
+  }
   const octaves = isHigh ? 5 : (isMobile ? 4 : 3);
   const topRings = isHigh ? 44 : (isMobile ? 24 : 8);
   const cliffRings = isHigh ? 26 : (isMobile ? 14 : 5);
@@ -306,6 +341,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   const uvs = [];
   const heightAttr = [];
   const streamWeights = [];
+  const trailWeights = [];
   const indices = [];
   const surfaceSpots = [];
 
@@ -317,6 +353,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   uvs.push(0.5, 0.5);
   heightAttr.push(cY);
   streamWeights.push(field.distanceToStream(0, 0) < 0.18 ? 1 : 0);
+  trailWeights.push(0);
 
   for (let r = 1; r <= topRings; r++) {
     const t = r / topRings;
@@ -331,6 +368,24 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       const falloff = 1.0 - Math.pow(t, 1.8) * 0.5;
       let y = field.sampleElevation(x, z, octaves) * falloff - edgeDrop;
       if (t > 0.9) y -= (t - 0.9) * 3.7 * (0.52 + Math.abs(noise3(x * 2.1, 1.0, z * 2.1, safeSeed)));
+
+      // 物理开挖山道阶台：沿路中心横向削平并下沉，形成自然开凿的山腰石道与切坡边沿
+      let tw = 0;
+      if (trail && t <= 0.88) {
+        const hit = trail.sampleNearestGround(x, z);
+        if (hit) {
+          const halfBed = hit.isBranch ? 0.082 : 0.108;
+          const cutOuter = hit.isBranch ? 0.19 : 0.24;
+          if (hit.dist < cutOuter) {
+            const roadFlat = smoothstep(cutOuter, halfBed, hit.dist);
+            const carveRecess = roadFlat * 0.028;
+            const targetY = hit.pathY - carveRecess;
+            y = y * (1 - roadFlat * 0.90) + targetY * (roadFlat * 0.90);
+            tw = smoothstep(cutOuter * 0.90, halfBed * 0.65, hit.dist);
+          }
+        }
+      }
+
       if (y > maxPeakY) {
         maxPeakY = y;
         peakPos = { x, y, z };
@@ -342,6 +397,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       const sd = field.distanceToStream(x, z);
       const hw = field.streamHalfWidth(lz);
       streamWeights.push(Math.max(0, 1 - sd / (hw * 2.3)));
+      trailWeights.push(tw);
 
       if ((isHigh || isMobile) && r >= Math.floor(topRings * 0.14) && r <= Math.floor(topRings * 0.82) && i % 3 === 0 && y > 0.08 && sd > hw + 0.16) {
         surfaceSpots.push({ x, y, z });
@@ -366,6 +422,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       uvs.push(0.5 + x * 0.22, 0.5 + z * 0.22);
       heightAttr.push(y);
       streamWeights.push(0);
+      trailWeights.push(0);
     }
   }
 
@@ -375,6 +432,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   uvs.push(0.5, 0.5);
   heightAttr.push(botTipY);
   streamWeights.push(0);
+  trailWeights.push(0);
 
   for (let i = 0; i < segs; i++) indices.push(0, 1 + ((i + 1) % segs), 1 + i);
   for (let r = 0; r < totalRings - 1; r++) {
@@ -393,6 +451,7 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('aHeight', new THREE.Float32BufferAttribute(heightAttr, 1));
   geo.setAttribute('aStream', new THREE.Float32BufferAttribute(streamWeights, 1));
+  geo.setAttribute('aTrail', new THREE.Float32BufferAttribute(trailWeights, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return { geo, surfaceSpots, peakY: maxPeakY, peakPos, field };

@@ -786,22 +786,131 @@ export class ThreeWebGLRenderer {
     this.rootGroup.add(this.summitSpores);
   }
 
-  _buildAuroraRibbon() {
-    const geo = new THREE.PlaneGeometry(24, 3.6, 32, 4);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      pos.setZ(i, Math.sin(x * 0.35) * 2.4);
+  _buildAuroraRibbon(seed = 102) {
+    if (this.auroraMesh) {
+      this.auroraMesh.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.geometry?.dispose();
+          obj.material?.dispose();
+        }
+      });
+      this.scene.remove(this.auroraMesh);
     }
-    geo.computeVertexNormals();
-    this.auroraMat = new THREE.MeshBasicMaterial({
-      color: 0x5df2d6,
-      transparent: true,
-      opacity: 0.0,
-      side: THREE.DoubleSide
-    });
-    this.auroraMesh = new THREE.Mesh(geo, this.auroraMat);
-    this.auroraMesh.position.set(0, 6.2, -16);
+
+    const rand = mulberry32((Math.abs(Number(seed) || 102) * 977 + 131) >>> 0);
+    const AURORA_PALETTES = [
+      { low: 0x34f5c5, mid: 0x22d3ee, high: 0x7c3aed }, // 极地翡青紫
+      { low: 0x4ade80, mid: 0x2dd4bf, high: 0x6366f1 }, // 冰岛翠绿靛
+      { low: 0x5eead4, mid: 0xf472b6, high: 0x8b5cf6 }, // 极夜霓虹玫
+      { low: 0x67e8f9, mid: 0x38bdf8, high: 0xc084fc }  // 星海冰蓝紫
+    ];
+    const pal = AURORA_PALETTES[Math.floor(rand() * AURORA_PALETTES.length)];
+    const curtainCount = this.isMobile ? 2 : 3;
+
+    const group = new THREE.Group();
+    this._auroraUniformsList = [];
+
+    for (let c = 0; c < curtainCount; c++) {
+      const span = 26 + rand() * 14;
+      const height = 4.6 + rand() * 3.0;
+      const geo = new THREE.PlaneGeometry(span, height, this.isMobile ? 42 : 72, 10);
+      const pos = geo.attributes.position;
+      const freq1 = 0.16 + rand() * 0.18;
+      const freq2 = 0.34 + rand() * 0.24;
+      const phase1 = rand() * Math.PI * 2;
+      const phase2 = rand() * Math.PI * 2;
+      const amp1 = 2.2 + rand() * 2.4;
+      const amp2 = 0.9 + rand() * 1.4;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = Math.sin(x * freq1 + phase1) * amp1 + Math.cos(x * freq2 + phase2) * amp2;
+        const arch = -0.012 * x * x;
+        pos.setY(i, y + arch);
+        pos.setZ(i, z);
+      }
+      geo.computeVertexNormals();
+
+      const uniforms = {
+        uTime: this.shaderUniforms.uTime,
+        uOpacity: { value: 0.0 },
+        uSeed: { value: rand() * 31.4 + c * 7.1 },
+        uColLow: { value: new THREE.Color(pal.low) },
+        uColMid: { value: new THREE.Color(pal.mid) },
+        uColHigh: { value: new THREE.Color(pal.high) }
+      };
+      this._auroraUniformsList.push(uniforms);
+
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms,
+        vertexShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uSeed;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec3 p = position;
+            float wave = sin(p.x * 0.26 + uTime * 0.45 + uSeed) * 0.55
+                       + cos(p.x * 0.52 - uTime * 0.32 + uSeed * 1.3) * 0.28;
+            p.z += wave * (0.35 + uv.y * 0.9);
+            p.y += sin(p.x * 0.18 + uTime * 0.28 + uSeed) * 0.22;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uOpacity;
+          uniform float uSeed;
+          uniform vec3 uColLow;
+          uniform vec3 uColMid;
+          uniform vec3 uColHigh;
+          varying vec2 vUv;
+
+          float aHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float aNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(aHash(i), aHash(i + vec2(1,0)), f.x), mix(aHash(i + vec2(0,1)), aHash(i + vec2(1,1)), f.x), f.y);
+          }
+          void main() {
+            float xEdge = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+            float curtainFold = sin(vUv.x * 16.0 + uTime * 0.38 + uSeed) * 0.5 + 0.5;
+            float rays = aNoise(vec2(vUv.x * 28.0 + uTime * 0.18 + uSeed, vUv.y * 2.2 - uTime * 0.14)) * 0.65
+                       + aNoise(vec2(vUv.x * 58.0 - uTime * 0.26 + uSeed, vUv.y * 3.5)) * 0.35;
+            float rayMask = smoothstep(0.24, 0.86, rays * (0.68 + 0.45 * curtainFold));
+
+            // 真实极光下沿锐利发光、向上羽化淡出
+            float lowerBand = smoothstep(0.02, 0.20, vUv.y);
+            float upperFade = pow(1.0 - smoothstep(0.18, 0.98, vUv.y), 1.45);
+            float verticalProfile = lowerBand * upperFade;
+
+            vec3 col = mix(uColLow, uColMid, smoothstep(0.08, 0.48, vUv.y));
+            col = mix(col, uColHigh, smoothstep(0.42, 0.92, vUv.y));
+            float shimmer = 0.78 + 0.35 * sin(vUv.x * 36.0 - uTime * 1.6 + uSeed);
+            float alpha = xEdge * verticalProfile * (0.35 + 0.95 * rayMask) * shimmer * uOpacity;
+            if (alpha < 0.004) discard;
+            gl_FragColor = vec4(col * (1.15 + rayMask * 0.55), alpha);
+          }
+        `
+      });
+
+      const ribbon = new THREE.Mesh(geo, mat);
+      ribbon.position.set(
+        (rand() - 0.5) * 6.0,
+        4.6 + c * 1.15 + rand() * 1.2,
+        -13.5 - c * 3.2 - rand() * 3.0
+      );
+      ribbon.rotation.y = (rand() - 0.5) * 0.48;
+      ribbon.rotation.z = (rand() - 0.5) * 0.12;
+      group.add(ribbon);
+    }
+
+    this.auroraMat = { opacity: 0.0 };
+    this.auroraMesh = group;
     this.scene.add(this.auroraMesh);
   }
 
@@ -1638,6 +1747,7 @@ export class ThreeWebGLRenderer {
   rebuildForSeed(seed, relics = [], opts = {}) {
     this._buildMountain(seed);
     this._buildCompanionIslets(seed);
+    this._buildAuroraRibbon(seed);
     this.setRelics(relics);
     if (this._lastPlacedRelics?.length) {
       this.setPlacedRelics(this._lastPlacedRelics);
@@ -2162,27 +2272,38 @@ export class ThreeWebGLRenderer {
       document.body.style.background = nextBg;
     }
 
+    const isCosmicSkyStyle = styleKey === 'ethereal' || styleKey === 'natural';
     const sp = getStyleSeasonPalette(styleKey, seasonA.id);
-    const fogBase = styleKey !== 'ethereal'
-      ? 0.0035
-      : (effectiveWeather === 'fog' ? 0.036 : (effectiveWeather === 'rain' ? 0.020 : 0.009));
+    const fogBase = isCosmicSkyStyle
+      ? (effectiveWeather === 'fog' ? 0.038 : (effectiveWeather === 'rain' ? 0.022 : (effectiveWeather === 'snow' ? 0.015 : 0.0085)))
+      : (effectiveWeather === 'fog' ? 0.022 : 0.0042);
     const fogTarget = fogBase * (1 - deepSpaceBlend * 0.96);
     this.scene.fog.density += (fogTarget - this.scene.fog.density) * 0.06;
     if (deepSpaceBlend > 0.5) {
       this.scene.fog.color.set('#040710');
-    } else if (styleKey !== 'ethereal') {
-      this.scene.fog.color.setHex(sp.fogCol ?? stylePreset.fogCol);
-    } else {
+    } else if (isCosmicSkyStyle) {
       this.scene.fog.color.set(tod.skyMid);
+    } else {
+      this.scene.fog.color.setHex(sp.fogCol ?? stylePreset.fogCol);
     }
 
-    const auroraTarget = (styleKey === 'ethereal' && (effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night') ? 0.24 : 0.0) * mountainVis;
+    const auroraTarget = (isCosmicSkyStyle && (effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night') ? (effectiveWeather === 'aurora' ? 0.62 : 0.34) : 0.0) * mountainVis;
     this.auroraMat.opacity += (auroraTarget - this.auroraMat.opacity) * 0.04;
-    this.auroraMesh.position.x = Math.sin(s.time * 0.2) * 1.4;
+    if (this._auroraUniformsList) {
+      for (let i = 0; i < this._auroraUniformsList.length; i++) {
+        this._auroraUniformsList[i].uOpacity.value = this.auroraMat.opacity * (1.0 - i * 0.16);
+      }
+    }
+    this.auroraMesh.visible = this.auroraMat.opacity > 0.005;
+    this.auroraMesh.position.x = Math.sin(s.time * 0.14) * 1.2;
+
+    const formMap = { stone: 0, crystal: 1, earth: 2, bronze: 3, gold: 4, silver: 5 };
+    const mountainFormIndex = formMap[s.mountainForm] ?? 0;
 
     if (this.shaderUniforms) {
       const u = this.shaderUniforms;
       u.uStyleMode.value = stylePreset.mode;
+      if (u.uMountainForm) u.uMountainForm.value = mountainFormIndex;
       u.uSnowLineOffset.value = sp.snowLineOffset;
       u.uMobile.value = this.isMobile ? 1.0 : 0.0;
       u.uMountainVis.value = mountainVis;
@@ -2196,8 +2317,8 @@ export class ThreeWebGLRenderer {
       u.uTime.value = s.time;
       u.uBreath.value = breathMain;
 
-      if (styleKey === 'ethereal') {
-        u.uMidColorA.value.setHex(seasonA.midHex);
+      if (isCosmicSkyStyle) {
+        u.uMidColorA.value.setHex(styleKey === 'natural' ? (sp.meadow ?? seasonA.midHex) : seasonA.midHex);
         u.uSkyZenith.value.set(tod.skyTop);
         u.uSkyMid.value.set(tod.skyMid);
         u.uSkyHorizon.value.set(tod.skyBot);
@@ -2236,9 +2357,10 @@ export class ThreeWebGLRenderer {
       flowerHex: sp.flower || seasonA.particleHex || 0x9bf6ff
     });
 
-    this.hemiLight.color.setHex(styleKey === 'ethereal' ? seasonA.ambientHex : 0xeaf4ff);
-    this.sunLight.color.setHex(styleKey === 'ethereal' ? tod.sunHex : 0xfff5e4);
-    this.sunLight.intensity = (styleKey === 'ethereal' ? tod.sunInt : 2.15) * (0.95 + breathMain * 0.08);
+    this.hemiLight.color.setHex(isCosmicSkyStyle ? seasonA.ambientHex : 0xeaf4ff);
+    this.sunLight.color.setHex(isCosmicSkyStyle ? tod.sunHex : 0xfff5e4);
+    const weatherDim = effectiveWeather === 'rain' ? 0.78 : (effectiveWeather === 'fog' ? 0.84 : 1.0);
+    this.sunLight.intensity = (isCosmicSkyStyle ? tod.sunInt : 2.15) * weatherDim * (0.95 + breathMain * 0.08);
 
     const isNaturalActive = styleKey === 'natural' && deepSpaceBlend < 0.72;
     const natSeason = NATURAL_SEASONS[seasonA.id] || NATURAL_SEASONS.summer;
@@ -2249,8 +2371,11 @@ export class ThreeWebGLRenderer {
           this._naturalEnvMap = env;
         });
       }
+      const isNight = s.timeOfDayOverride === 'night' || (s.timeOfDayOverride === 'auto' && (new Date().getHours() >= 20 || new Date().getHours() < 5));
+      const isDuskOrDawn = s.timeOfDayOverride === 'dusk' || s.timeOfDayOverride === 'dawn';
+      const envScale = isNight ? 0.42 : (isDuskOrDawn ? 0.65 : 0.88);
       this.scene.environment = this._naturalEnvMap || null;
-      this.scene.environmentIntensity = (1 - deepSpaceBlend) * 0.90;
+      this.scene.environmentIntensity = (1 - deepSpaceBlend) * envScale * (mountainFormIndex >= 3 ? 1.25 : 1.0);
       if (this.mountainMesh && this.aaaMountainMaterial && this.mountainMesh.material !== this.aaaMountainMaterial) {
         this.mountainMesh.material = this.aaaMountainMaterial;
       }
@@ -2264,9 +2389,10 @@ export class ThreeWebGLRenderer {
         tu.uMossTint.value.copy(natSeason.mossTint);
         tu.uLawnTint.value.copy(natSeason.lawnTint);
         tu.uSnowColor.value.copy(natSeason.snowColor);
-        tu.uSnowAmount.value = natSeason.snowAmount;
-        tu.uSnowLine.value = natSeason.snowLine;
+        tu.uSnowAmount.value = effectiveWeather === 'snow' ? Math.max(natSeason.snowAmount, 0.78) : natSeason.snowAmount;
+        tu.uSnowLine.value = effectiveWeather === 'snow' ? Math.min(natSeason.snowLine, 0.38) : natSeason.snowLine;
         tu.uWaterDeep.value.copy(natSeason.waterDeep);
+        if (tu.uMountainForm) tu.uMountainForm.value = mountainFormIndex;
       }
       if (this.aaaTrees) {
         this.aaaTrees.group.visible = mountainVis > 0.03;
@@ -2278,13 +2404,14 @@ export class ThreeWebGLRenderer {
 
       const azOff = this._activeBiome?.sunAzimuthOffset || 0;
       const ca = Math.cos(azOff), sa = Math.sin(azOff);
-      this.sunLight.position.set(5.4 * ca - 4.0 * sa, 4.4, 5.4 * sa + 4.0 * ca);
+      const sunElev = isDuskOrDawn ? 2.6 : (isNight ? 5.2 : 4.6);
+      this.sunLight.position.set(5.4 * ca - 4.0 * sa, sunElev, 5.4 * sa + 4.0 * ca);
       this.shaderUniforms?.uSunDir?.value?.copy(this.sunLight.position).normalize();
-      this.sunLight.color.setHex(0xffeed6);
-      this.sunLight.intensity = 2.85 * (0.95 + breathMain * 0.06);
-      this.hemiLight.color.setHex(0xb4d8f5);
-      this.hemiLight.groundColor.setHex(0x364730);
-      this.hemiLight.intensity = 0.68;
+      this.sunLight.color.setHex(tod.sunHex);
+      this.sunLight.intensity = Math.max(1.35, tod.sunInt * 1.18) * weatherDim * (0.95 + breathMain * 0.06);
+      this.hemiLight.color.setHex(isNight ? 0x6c8cc4 : (isDuskOrDawn ? 0xd9a896 : 0xb4d8f5));
+      this.hemiLight.groundColor.setHex(isNight ? 0x162030 : 0x364730);
+      this.hemiLight.intensity = isNight ? 0.56 : 0.72;
     } else {
       if (this.scene.environment) this.scene.environment = null;
       if (this.mountainMesh && this.mountainMesh.material !== this.mountainMaterial) {
@@ -2310,12 +2437,12 @@ export class ThreeWebGLRenderer {
     }
     const baseStarOp = Math.max(tod.starOpacity, 0.58 + deepSpaceBlend * 0.38);
     if (this.starUniforms) {
-      this.starUniforms.uOpacity.value = styleKey === 'ethereal' ? baseStarOp : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
+      this.starUniforms.uOpacity.value = isCosmicSkyStyle ? baseStarOp : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
       this.starUniforms.uPixelRatio.value = this._currentDpr;
     }
 
     // 7 根可拨动垂落地脉光丝：支持悬停拨弦驻波震颤 + 金青流光
-    const techVis = styleKey === 'ethereal' ? 1 : 0.38;
+    const techVis = isCosmicSkyStyle ? 1 : 0.38;
     const baseLeyOp = (0.20 + breathMain * 0.24) * mountainVis * techVis;
     const leyColorObj = new THREE.Color(seasonA.leyHex);
     const pluckGoldObj = new THREE.Color(0xfef3c7);
@@ -2339,15 +2466,15 @@ export class ThreeWebGLRenderer {
       str.mat.color.copy(leyColorObj).lerp(pluckGoldObj, Math.min(1, str.pluck * 1.2));
       str.mat.opacity = Math.min(1, baseLeyOp + str.pluck * 0.78 * mountainVis);
     }
-    this.voidHaloMat.opacity = (0.05 + breathHalo * 0.10) * mountainVis * (styleKey === 'ethereal' ? 1 : 0);
+    this.voidHaloMat.opacity = (0.05 + breathHalo * 0.10) * mountainVis * (isCosmicSkyStyle ? 1 : 0);
     if (this.celestialUniforms) {
       this.celestialUniforms.uColor.value.setHex(tod.sunHex);
       const fullness = 1 - Math.abs(this.celestialUniforms.uPhase.value - 0.5) * 2;
       this.celestialHaloMat.color.setHex(tod.sunHex);
-      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (styleKey === 'ethereal' ? 1 : 0);
+      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (isCosmicSkyStyle ? 1 : 0);
       this.celestialHalo.scale.setScalar(2.1 + fullness * 1.15);
     }
-    this.celestial.visible = mountainVis > 0.05 && styleKey === 'ethereal';
+    this.celestial.visible = mountainVis > 0.05 && isCosmicSkyStyle;
 
     // 整点 15 秒「星海同频 · 巨型彗星掠过」检测 + 28 天周期浮山长尾彗星
     const nowDate = new Date();

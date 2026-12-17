@@ -10,6 +10,15 @@ export const ART_STYLE_LIST = [
   { id: 'animeScenic', mode: 2.0 }
 ];
 
+export const MOUNTAIN_FORM_LIST = [
+  { id: 'stone', index: 0 },
+  { id: 'crystal', index: 1 },
+  { id: 'earth', index: 2 },
+  { id: 'bronze', index: 3 },
+  { id: 'gold', index: 4 },
+  { id: 'silver', index: 5 }
+];
+
 export const ART_STYLE_PRESETS = {
   natural: {
     id: 'natural',
@@ -167,6 +176,7 @@ export function createSharedEcologyUniforms() {
     uWindStrength: { value: 1.0 },
     uFoldActive: { value: 0 },
     uStyleMode: { value: 0.0 },
+    uMountainForm: { value: 0.0 },
     uSnowLineOffset: { value: 0.10 },
     uMobile: { value: 0.0 },
     uMountainVis: { value: 1.0 },
@@ -244,19 +254,7 @@ export function createStyleSkyDome(sharedUniforms) {
         vec3 col = mix(uHorizon, uMid, smoothstep(-0.48, -0.08, y));
         col = mix(col, uZenith, smoothstep(-0.08, 0.28, y));
 
-        if (uStyleMode > 2.5) {
-          vec3 sDir = normalize(uSunDir);
-          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
-          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
-          col += vec3(1.0, 0.94, 0.82) * mieHalo;
-          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
-          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
-          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
-                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
-                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
-          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
-          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
-        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+        if (uStyleMode > 0.5 && uStyleMode < 1.5) {
           vec2 paperUv = vDir.xz / (abs(vDir.y) + 0.65) * 8.0;
           float fiber = noise(paperUv * 18.0) * 0.036 + noise(paperUv * 46.0) * 0.02;
           col -= vec3(fiber);
@@ -267,7 +265,7 @@ export function createStyleSkyDome(sharedUniforms) {
           float m2 = smoothstep(far2 + 0.015, far2 - 0.07, y) * smoothstep(-0.52, -0.14, y);
           col = mix(col, vec3(0.46, 0.55, 0.57), m1 * 0.34);
           col = mix(col, vec3(0.32, 0.42, 0.46), m2 * 0.42);
-        } else if (uStyleMode > 1.5) {
+        } else if (uStyleMode > 1.5 && uStyleMode < 2.5) {
           float ang = atan(vDir.z, vDir.x);
           vec2 cuv = vec2(ang * 1.5 + uTime * 0.007, (y + 0.22) * 3.0);
           float c1 = fbm(cuv * 1.9);
@@ -346,6 +344,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          uniform float uBreath;
          uniform float uFoldActive;
          uniform float uStyleMode;
+         uniform float uMountainForm;
          uniform float uSnowLineOffset;
          uniform float uMobile;
          uniform vec3 uSunDir;
@@ -445,19 +444,38 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          vec3 finalAlbedo = surf;
          vec3 finalEmissive = rimGlow + veins + foldLight;
 
-         if (uStyleMode > 2.5) {
-          vec3 sDir = normalize(uSunDir);
-          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
-          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
-          col += vec3(1.0, 0.94, 0.82) * mieHalo;
-          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
-          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
-          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
-                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
-                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
-          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
-          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
-        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+         // 山体特殊形态染色（1=冰晶琉璃 / 2=黄土丹霞 / 3=青铜古鼎 / 4=鎏金星岩 / 5=秘银月铁）
+         if (uMountainForm > 0.5 && uMountainForm < 1.5) {
+           float facet = smoothstep(0.32, 0.78, sin(vLocalPos.x * 11.0 + vLocalPos.y * 9.0 + detailN * 4.0) * 0.5 + 0.5);
+           vec3 crysBase = mix(vec3(0.18, 0.52, 0.78), vec3(0.68, 0.92, 1.0), facet * 0.65 + fresnel * 0.35);
+           vec3 crysViolet = vec3(0.54, 0.38, 0.88);
+           finalAlbedo = mix(crysBase, crysViolet, smoothstep(0.45, 0.92, detailN) * 0.42);
+           finalAlbedo = mix(finalAlbedo, carvedRoadCol * vec3(0.88, 0.96, 1.04), trailBed * 0.78);
+           finalEmissive = mix(vec3(0.32, 0.78, 1.0), vec3(0.75, 0.55, 1.0), facet) * (fresnel * 0.95 + 0.14) + veins * 1.15 + foldLight;
+         } else if (uMountainForm > 1.5 && uMountainForm < 2.5) {
+           vec3 clayBand = mix(vec3(0.56, 0.31, 0.18), vec3(0.82, 0.56, 0.34), strata * 0.7 + detailN * 0.3);
+           finalAlbedo = mix(clayBand, meadowRich * vec3(0.92, 0.86, 0.62), grassMask * 0.36);
+           finalAlbedo = mix(finalAlbedo, vec3(0.74, 0.64, 0.48), trailBed * 0.85);
+           finalEmissive = rimGlow * 0.25 + foldLight;
+         } else if (uMountainForm > 2.5 && uMountainForm < 3.5) {
+           vec3 patina = vec3(0.24, 0.54, 0.48);
+           vec3 bronze = mix(vec3(0.36, 0.27, 0.17), vec3(0.74, 0.55, 0.30), strata * 0.55 + cragDark * 0.45);
+           finalAlbedo = mix(bronze, patina, smoothstep(0.45, 0.82, grassMask + (1.0 - cragDark) * 0.35) * 0.72);
+           finalAlbedo = mix(finalAlbedo, vec3(0.80, 0.68, 0.46), trailBed * 0.82);
+           finalEmissive = vec3(0.88, 0.68, 0.36) * fresnel * 0.42 + veins * 0.5 + foldLight;
+         } else if (uMountainForm > 3.5 && uMountainForm < 4.5) {
+           vec3 goldMetal = mix(vec3(0.58, 0.40, 0.12), vec3(0.98, 0.80, 0.32), smoothstep(0.25, 0.82, strata * 0.5 + detailN * 0.5));
+           finalAlbedo = mix(vec3(0.14, 0.13, 0.16), goldMetal, smoothstep(0.22, 0.72, cragDark * 0.65 + upness * 0.35));
+           finalAlbedo = mix(finalAlbedo, vec3(0.96, 0.84, 0.50), trailBed * 0.85);
+           finalEmissive = vec3(1.0, 0.82, 0.34) * (fresnel * 0.62 + veinMask * 0.9) + foldLight;
+         } else if (uMountainForm > 4.5) {
+           vec3 silverMetal = mix(vec3(0.48, 0.55, 0.66), vec3(0.90, 0.95, 1.0), smoothstep(0.2, 0.85, detailN * 0.5 + strata * 0.5));
+           finalAlbedo = silverMetal;
+           finalAlbedo = mix(finalAlbedo, vec3(0.74, 0.82, 0.92), trailBed * 0.76);
+           finalEmissive = vec3(0.72, 0.88, 1.0) * fresnel * 0.68 + veins * 0.85 + foldLight;
+         }
+
+         if (uStyleMode > 0.5 && uStyleMode < 1.5) {
            // 水墨意境动漫（随四季变化：春青绿 / 夏浓翠 / 秋浅绛红枫 / 冬寒雪留白）
            float cunNoise = detailN;
            float dryBrush = smoothstep(0.28, 0.76, cunNoise);
@@ -471,6 +489,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            vec3 rockInk = mix(sumiDark, mix(ochreWarm, xuanPaper * 0.92, 0.42), inkBand * 0.82 + dryBrush * 0.18);
            vec3 slopeInk = mix(midCol * 0.75, mix(midCol, uGrassTipCol, 0.52), smoothstep(0.1, 0.85, grassMask + detailN * 0.25));
            vec3 shanShui = mix(rockInk, slopeInk, clamp(grassMask * (1.0 - trailBed * 0.9) * 0.92 + smoothstep(0.35, 1.15, h) * 0.32, 0.0, 1.0));
+           if (uMountainForm > 0.5) shanShui = mix(shanShui, finalAlbedo, 0.58);
            // 宋画「留白山径」：开挖山道露出淡赭宣纸石阶与细墨切坡阴影
            vec3 inkTrailCol = mix(ochreWarm * 1.15, xuanPaper * 0.90, 0.45 + stepGrain * 0.25);
            shanShui = mix(shanShui, sumiDark * 1.1, trailCutShadow * 0.42);
@@ -487,7 +506,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
 
            finalAlbedo = shanShui * 0.48;
            finalEmissive = shanShui * 0.26 + foldLight;
-         } else if (uStyleMode > 1.5) {
+         } else if (uStyleMode > 1.5 && uStyleMode < 2.5) {
            // 唯美日系动漫山水（随四季变化：春樱 / 夏翠 / 秋枫 / 冬雪）
            float ndl = dot(nrm, normalize(uSunDir));
            float toonStep = smoothstep(-0.06, 0.16, ndl + (detailN - 0.5) * 0.18);
@@ -504,6 +523,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            vec3 snowCel = mix(animeSnowShadow, animeSnowLit, toonStep);
 
            vec3 celCol = mix(rockCel, grassCel, grassMask * (1.0 - trailBed * 0.92) * 0.96);
+           if (uMountainForm > 0.5) celCol = mix(celCol, finalAlbedo * mix(0.58, 1.18, toonStep), 0.72);
            // 日系吉卜力开山土石小径（带赛璐璐切坡阴影与暖色石阶肌理）
            vec3 animeRoadLit = mix(vec3(0.66, 0.58, 0.46), vec3(0.78, 0.72, 0.60), stepGrain * 0.5 + detailN * 0.3);
            vec3 animeRoadShadow = vec3(0.34, 0.38, 0.48);
@@ -1108,22 +1128,10 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
         vec3 col = mix(waterBase, uFoamCol * 1.20, clamp(caustic * 0.52 + bankFoam + cliffRush, 0.0, 1.0));
         col += mix(uFoamCol, vec3(1.0, 0.96, 0.84), 0.55) * sparkle;
 
-        if (uStyleMode > 2.5) {
-          vec3 sDir = normalize(uSunDir);
-          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
-          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
-          col += vec3(1.0, 0.94, 0.82) * mieHalo;
-          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
-          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
-          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
-                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
-                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
-          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
-          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
-        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+        if (uStyleMode > 0.5 && uStyleMode < 1.5) {
           float inkWave = step(0.68, fract(hC * 3.4 + vUv.y * 4.0 - uTime * 0.65));
           col = mix(col * 0.82, uFoamCol * 1.08, inkWave * 0.42 + bankFoam * 0.48);
-        } else if (uStyleMode > 1.5) {
+        } else if (uStyleMode > 1.5 && uStyleMode < 2.5) {
           float animeGlint = step(0.77, hC + sparkle * 0.55);
           col = mix(col, vec3(1.0), animeGlint * 0.68);
         }
@@ -1612,26 +1620,14 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
            vec3 sssGlow = mix(cB, vec3(1.0, 0.92, 0.72), 0.45) * sss * 0.34;
            vec3 folEmissive = uRimCol * rim * 0.14 + sssGlow;
 
-           if (uStyleMode > 2.5) {
-          vec3 sDir = normalize(uSunDir);
-          float sunDot = max(dot(normalize(vDir), sDir), 0.0);
-          float mieHalo = pow(sunDot, 7.0) * 0.24 + pow(sunDot, 42.0) * 0.42;
-          col += vec3(1.0, 0.94, 0.82) * mieHalo;
-          float horizonHaze = exp(-abs(y + 0.08) * 5.8);
-          col = mix(col, uHorizon * 1.04 + vec3(0.04, 0.03, 0.01), horizonHaze * 0.42);
-          float cirrus = sin(atan(vDir.z, vDir.x) * 3.0 + y * 9.0 + uTime * 0.02) * 0.5
-                       + sin(atan(vDir.z, vDir.x) * 7.0 - y * 14.0 - uTime * 0.015) * 0.3
-                       + cos(atan(vDir.z, vDir.x) * 13.0 + y * 6.0) * 0.2;
-          float cBand = smoothstep(-0.02, 0.16, y) * (1.0 - smoothstep(0.28, 0.55, y));
-          col = mix(col, vec3(0.98, 0.98, 0.97), smoothstep(0.25, 0.82, cirrus) * cBand * 0.34);
-        } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+           if (uStyleMode > 0.5 && uStyleMode < 1.5) {
              float inkOutline = 1.0 - smoothstep(0.16, 0.38, max(0.0, dot(vDir, nrm)));
              vec3 inkPine = mix(cA, cB, vTier * 0.88);
              inkPine = mix(inkPine, vec3(0.92, 0.93, 0.92), snowTip * 0.82);
              inkPine = mix(inkPine, vec3(0.05, 0.07, 0.09), inkOutline * 0.84);
              pineCol = inkPine * 0.52;
              folEmissive = inkPine * 0.24;
-           } else if (uStyleMode > 1.5) {
+           } else if (uStyleMode > 1.5 && uStyleMode < 2.5) {
              float toon = smoothstep(-0.1, 0.22, dot(nrm, normalize(uSunDir)));
              vec3 celTree = mix(cA, cB, clamp(toon * 0.65 + vTier * 0.45, 0.0, 1.0));
              celTree = mix(celTree, vec3(0.95, 0.98, 1.0), snowTip * 0.86);
@@ -1764,17 +1760,21 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     return mesh;
   }
 
-  group.add(makeMistLayer(4.9, -0.08, 1.0, 0.40));
-  group.add(makeMistLayer(5.7, -0.48, -0.68, 0.32));
-  if (!mobile) group.add(makeMistLayer(3.9, 0.32, 1.22, 0.20));
+  // 每次按种子随机演化云海形态（浩瀚云海 / 环峰流云 / 蓬松积云群 / 高空薄纱）
+  const cloudArch = Math.floor(rand() * 4);
+  const cloudBaseLift = cloudArch === 0 ? -0.18 : (cloudArch === 1 ? 0.08 : (cloudArch === 2 ? 0.28 : 0.45));
+  const cloudDenseMul = cloudArch === 0 ? 1.22 : (cloudArch === 3 ? 0.78 : 1.0);
+  group.add(makeMistLayer(4.8 + rand() * 0.8, -0.08 + cloudBaseLift * 0.5, 0.85 + rand() * 0.35, 0.40 * cloudDenseMul));
+  group.add(makeMistLayer(5.6 + rand() * 0.9, -0.48 + cloudBaseLift * 0.4, -(0.55 + rand() * 0.3), 0.32 * cloudDenseMul));
+  if (!mobile) group.add(makeMistLayer(3.8 + rand() * 0.7, 0.26 + cloudBaseLift * 0.7, 1.05 + rand() * 0.35, 0.24 * cloudDenseMul));
 
-  const puffCount = mobile ? 12 : 28;
-  const valleyPuffs = mobile ? 4 : 9;
-  const plungePuffs = mobile ? 4 : 7;
-  const puffGeo = new THREE.PlaneGeometry(1.32, 0.70);
+  const puffCount = mobile ? 14 : 34;
+  const valleyPuffs = mobile ? 5 : 11;
+  const plungePuffs = mobile ? 4 : 8;
+  const puffGeo = new THREE.PlaneGeometry(1.48, 0.84);
   disposableGeos.push(puffGeo);
   const puffSeeds = new Float32Array(puffCount);
-  for (let i = 0; i < puffCount; i++) puffSeeds[i] = i * 1.37;
+  for (let i = 0; i < puffCount; i++) puffSeeds[i] = rand() * 24.0 + i * 1.73;
   puffGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(puffSeeds, 1));
 
   const puffMat = new THREE.ShaderMaterial({
@@ -1783,17 +1783,22 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     uniforms: {
       uTime: sharedUniforms.uTime,
       uStyleMode: sharedUniforms.uStyleMode,
+      uSunDir: sharedUniforms.uSunDir,
       uColorA: sharedUniforms.uMistColA,
       uColorB: sharedUniforms.uMistColB,
-      uVis: sharedUniforms.uMountainVis
+      uVis: sharedUniforms.uMountainVis,
+      uCloudDense: { value: cloudDenseMul }
     },
     vertexShader: /* glsl */ `
       attribute float aSeed;
       varying vec2 vUv;
       varying float vSeed;
+      varying vec3 vWorldPos;
       void main() {
         vUv = uv;
         vSeed = aSeed;
+        vec4 worldCenter = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vWorldPos = worldCenter.xyz;
         vec4 centerMV = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float sx = length(vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]));
         float sy = length(vec3(instanceMatrix[1][0], instanceMatrix[1][1], instanceMatrix[1][2]));
@@ -1804,11 +1809,14 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       varying float vSeed;
+      varying vec3 vWorldPos;
       uniform float uTime;
       uniform float uStyleMode;
+      uniform vec3 uSunDir;
       uniform vec3 uColorA;
       uniform vec3 uColorB;
       uniform float uVis;
+      uniform float uCloudDense;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -1817,16 +1825,36 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       }
       float fbm(vec2 p) {
         float v = 0.0, a = 0.52;
-        for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.05 + vec2(3.1, 5.7); a *= 0.48; }
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.08 + vec2(3.1, 5.7); a *= 0.48; }
         return v;
       }
       void main() {
-        vec2 centered = (vUv - 0.5) * vec2(2.0, 2.2);
-        float radial = 1.0 - smoothstep(0.15, 0.98, length(centered));
-        float n = fbm(vUv * 3.2 + vec2(vSeed + uTime * 0.05, -uTime * 0.02));
-        float densityBoost = uStyleMode > 0.5 ? 1.5 : 1.0;
-        float alpha = smoothstep(0.24, 0.76, n * radial) * radial * 0.28 * densityBoost * uVis;
-        vec3 col = mix(uColorB, uColorA, smoothstep(0.25, 0.75, vUv.y + n * 0.25));
+        // 多瓣立体积云轮廓（底部平整、顶部蓬松起伏）
+        vec2 c0 = (vUv - vec2(0.50, 0.46)) * vec2(2.05, 2.35);
+        vec2 c1 = (vUv - vec2(0.32, 0.42)) * vec2(2.65, 2.85);
+        vec2 c2 = (vUv - vec2(0.68, 0.44)) * vec2(2.55, 2.75);
+        vec2 c3 = (vUv - vec2(0.50, 0.62)) * vec2(2.85, 2.65);
+        float lobes = max(
+          max(1.0 - smoothstep(0.18, 0.96, length(c0)), 1.0 - smoothstep(0.18, 0.95, length(c1))),
+          max(1.0 - smoothstep(0.18, 0.95, length(c2)), 1.0 - smoothstep(0.16, 0.92, length(c3)))
+        );
+        float n = fbm(vUv * 3.4 + vec2(vSeed + uTime * 0.045, -uTime * 0.018));
+        float shape = smoothstep(0.20, 0.74, n * 0.65 + lobes * 0.58) * lobes;
+        if (shape < 0.01) discard;
+
+        // 体积云顶部受光 + 底部自阴影 + 银边散射（Silver Lining）
+        vec3 viewDir = normalize(vWorldPos - cameraPosition);
+        float sunForward = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 4.0);
+        float topLit = smoothstep(0.18, 0.86, vUv.y + (n - 0.45) * 0.35);
+        float silverEdge = smoothstep(0.08, 0.38, shape) * (1.0 - smoothstep(0.45, 0.85, shape));
+
+        vec3 shadowCol = uColorB * 0.72;
+        vec3 litCol = mix(uColorA, vec3(1.0, 0.98, 0.95), 0.35);
+        vec3 col = mix(shadowCol, litCol, topLit);
+        col += vec3(1.0, 0.95, 0.86) * silverEdge * (0.28 + sunForward * 0.55);
+
+        float densityBoost = uStyleMode > 0.5 ? 1.38 : 1.08;
+        float alpha = shape * 0.36 * densityBoost * uCloudDense * uVis;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

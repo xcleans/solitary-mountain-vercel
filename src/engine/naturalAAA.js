@@ -176,8 +176,8 @@ export function bakeTrailDistanceTexture(trail, mobile = false) {
         const dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
         if (len < 1e-4) continue;
-        const halfW = e.isBranch ? 0.095 : 0.128;
-        const pad = halfW * 2.6;
+        const halfW = e.isBranch ? 0.112 : 0.148;
+        const pad = halfW * 2.8;
         segs.push({
           ax: a.x, az: a.z,
           dx, dz, invLen2: 1 / (len * len), len,
@@ -233,10 +233,10 @@ export function bakeTrailDistanceTexture(trail, mobile = false) {
 
       if (bestNormD > 2.5) continue;
 
-      const bedMask = 1 - smoothstep(0.66, 1.05, bestNormD);
-      const cutRim = smoothstep(0.58, 1.04, bestNormD) * (1 - smoothstep(1.04, 1.78, bestNormD));
-      const stepPhase = (bestArc / 0.15) % 1.0;
-      const mossVerge = smoothstep(0.84, 1.30, bestNormD) * (1 - smoothstep(1.45, 2.40, bestNormD));
+      const bedMask = 1 - smoothstep(0.68, 1.06, bestNormD);
+      const cutRim = smoothstep(0.62, 1.02, bestNormD) * (1 - smoothstep(1.02, 1.85, bestNormD));
+      const stepPhase = (bestArc / 0.135) % 1.0;
+      const mossVerge = smoothstep(0.88, 1.32, bestNormD) * (1 - smoothstep(1.48, 2.45, bestNormD));
 
       const idx = (py * size + px) * 4;
       data[idx] = Math.round(Math.max(0, Math.min(1, bedMask)) * 255);
@@ -285,7 +285,8 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
     uSnowAmount: { value: NATURAL_SEASONS.summer.snowAmount },
     uSnowLine: { value: NATURAL_SEASONS.summer.snowLine },
     uWaterDeep: { value: NATURAL_SEASONS.summer.waterDeep.clone() },
-    uTrailClarity: { value: 1.0 },
+    uTrailClarity: { value: 1.15 },
+    uMountainForm: { value: 0.0 },
     uTime: sharedUniforms.uTime,
     uFoldActive: sharedUniforms.uFoldActive
   };
@@ -349,6 +350,7 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          uniform float uSnowLine;
          uniform vec3 uWaterDeep;
          uniform float uTrailClarity;
+         uniform float uMountainForm;
          uniform float uTime;
          uniform float uFoldActive;
 
@@ -463,46 +465,114 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          aaaAlb = mix(aaaAlb, aaaAlb * uWaterDeep * 1.55, streamWet * 0.76);
          aaaArm.g = mix(aaaArm.g, 0.12, streamWet * 0.90);
 
-         // 5. 物理开挖山道（384px 路径贴图 + 碎石法线与粗糙度 + 浓苔路缘）
+         // 5. 物理开挖山道（384px 路径贴图 + 清晰青石板阶缝 + 暖石护缘 + 切坡阴影与苔藓路肩）
          vec2 tUv = (vTerrainLPos.xz / uTrailExtent) * 0.5 + 0.5;
          vec4 tMap = vec4(0.0);
          if (tUv.x > 0.005 && tUv.x < 0.995 && tUv.y > 0.005 && tUv.y < 0.995 && vTerrainHeight > -0.24) {
            tMap = texture2D(uTrailMap, tUv);
          }
-         float edgePerturb = (aaaFineN - 0.5) * 0.14 + (aaaMacroN - 0.5) * 0.08;
-         float bedMask = smoothstep(0.22, 0.58, tMap.r + edgePerturb) * (1.0 - streamWet * 0.86);
-         float cutRimShadow = tMap.g * (1.0 - bedMask * 0.70) * (1.0 - streamWet * 0.8);
+         float edgePerturb = (aaaFineN - 0.5) * 0.09 + (aaaMacroN - 0.5) * 0.05;
+         float bedMask = smoothstep(0.18, 0.48, tMap.r + edgePerturb) * (1.0 - streamWet * 0.86);
+         float curbRim = smoothstep(0.14, 0.34, tMap.r + edgePerturb) * (1.0 - smoothstep(0.42, 0.68, tMap.r + edgePerturb)) * (1.0 - streamWet * 0.85);
+         float cutRimShadow = tMap.g * (1.0 - bedMask * 0.72) * (1.0 - streamWet * 0.8);
          float stepPhase = tMap.b;
          float mossVerge = tMap.a * (1.0 - bedMask) * aboveRim;
 
-         vec3 pathC = triplanarSample(uPathDiff, vTerrainLPos, aaaTriW, 1.35);
-         vec3 pathArm = triplanarSample(uPathArm, vTerrainLPos, aaaTriW, 1.35);
-         vec3 pathNW = triplanarNormalWorld(uPathNor, vTerrainLPos, aaaWN, aaaTriW, 1.35, 1.10);
+         vec3 pathC = triplanarSample(uPathDiff, vTerrainLPos, aaaTriW, 1.55);
+         vec3 pathArm = triplanarSample(uPathArm, vTerrainLPos, aaaTriW, 1.55);
+         vec3 pathNW = triplanarNormalWorld(uPathNor, vTerrainLPos, aaaWN, aaaTriW, 1.55, 1.18);
 
-         float stepGroove = smoothstep(0.0, 0.09, stepPhase) * smoothstep(1.0, 0.84, stepPhase);
-         float stepBevel = smoothstep(0.12, 0.45, stepPhase) * (1.0 - smoothstep(0.75, 0.95, stepPhase));
-         vec3 roadTone = mix(vec3(0.92, 0.88, 0.80), vec3(1.16, 1.12, 1.03), stepBevel) * (0.76 + stepGroove * 0.28);
-         vec3 roadFinalAlb = pathC * roadTone * mix(vec3(1.0), uLithoTint, 0.28);
-         roadFinalAlb = mix(roadFinalAlb, uSnowColor * 0.94, snowMask * (1.0 - stepGroove * 0.55) * 0.45);
+         // 错缝手凿青石阶：清晰的阶沿暗缝 + 微亮踏面高光
+         float stepGroove = smoothstep(0.0, 0.14, stepPhase) * smoothstep(1.0, 0.80, stepPhase);
+         float stepBevel = smoothstep(0.16, 0.48, stepPhase) * (1.0 - smoothstep(0.76, 0.94, stepPhase));
+         vec3 stoneTread = mix(vec3(0.62, 0.60, 0.56), vec3(1.24, 1.20, 1.12), stepBevel) * (0.64 + stepGroove * 0.42);
+         vec3 roadFinalAlb = mix(pathC * stoneTread, stoneTread * 0.78, 0.28) * mix(vec3(1.0), uLithoTint, 0.22);
+         roadFinalAlb = mix(roadFinalAlb, vec3(0.92, 0.88, 0.80), curbRim * 0.36);
+         roadFinalAlb = mix(roadFinalAlb, uSnowColor * 0.94, snowMask * (1.0 - stepGroove * 0.60) * 0.38);
 
-         aaaAlb = mix(aaaAlb, mossAlb * vec3(0.62, 0.96, 0.64), mossVerge * 0.72);
-         aaaArm.r *= (1.0 - cutRimShadow * 0.55 * uTrailClarity);
-         aaaAlb *= (1.0 - cutRimShadow * 0.34 * uTrailClarity);
+         aaaAlb = mix(aaaAlb, mossAlb * vec3(0.58, 0.96, 0.62), mossVerge * 0.76);
+         aaaArm.r *= (1.0 - cutRimShadow * 0.62 * uTrailClarity);
+         aaaAlb *= (1.0 - cutRimShadow * 0.42 * uTrailClarity);
 
-         float roadMix = clamp(bedMask * (0.88 + 0.12 * clamp(uTrailClarity, 0.5, 1.35)), 0.0, 0.96);
+         float roadMix = clamp(bedMask * (0.92 + 0.08 * clamp(uTrailClarity, 0.5, 1.35)), 0.0, 0.98);
          aaaAlb = mix(aaaAlb, roadFinalAlb, roadMix);
-         aaaArm = mix(aaaArm, pathArm, roadMix);
+         aaaArm = mix(aaaArm, pathArm * vec3(1.0, 0.86, 1.0), roadMix);
          aaaWorldN = normalize(mix(aaaWorldN, pathNW, roadMix));
+
+         // 6. 山体特殊材质形态（1=冰晶琉璃 / 2=黄土丹霞 / 3=青铜古鼎 / 4=鎏金星岩 / 5=秘银月铁）
+         float aaaMetal = 0.0;
+         float aaaRoughOverride = -1.0;
+         vec3 aaaFormEmissive = vec3(0.0);
+         vec3 aaaViewDir = normalize(cameraPosition - vTerrainWPos);
+         float aaaFres = pow(1.0 - max(dot(aaaViewDir, aaaWorldN), 0.0), 3.0);
+
+         if (uMountainForm > 0.5 && uMountainForm < 1.5) {
+           // 冰晶琉璃山：棱面晶体折射 + 紫青冰蓝通透光泽 + 晶脉自发光
+           float crysFacet = smoothstep(0.28, 0.78, sin(vTerrainLPos.x * 12.0 + vTerrainLPos.y * 10.0 + aaaMacroN * 5.0) * 0.5 + 0.5);
+           vec3 crysCore = mix(vec3(0.16, 0.52, 0.82), vec3(0.70, 0.94, 1.0), crysFacet * 0.65 + aaaFres * 0.35);
+           vec3 crysAmethyst = vec3(0.52, 0.36, 0.86);
+           vec3 crysAlb = mix(crysCore, crysAmethyst, smoothstep(0.42, 0.88, aaaMacroN) * 0.45);
+           aaaAlb = mix(crysAlb, roadFinalAlb * vec3(0.86, 0.96, 1.08), roadMix * 0.82);
+           aaaMetal = 0.22;
+           aaaRoughOverride = mix(0.12, 0.28, roadMix);
+           aaaFormEmissive = mix(vec3(0.26, 0.76, 1.0), vec3(0.72, 0.48, 1.0), crysFacet) * (aaaFres * 0.85 + 0.12);
+         } else if (uMountainForm > 1.5 && uMountainForm < 2.5) {
+           // 黄土丹霞山：层状赤赭陶土与风蚀黄土、哑光沙尘质感
+           float strataBand = sin(vTerrainLPos.y * 18.0 + aaaMacroN * 4.2) * 0.5 + 0.5;
+           vec3 clayDeep = vec3(0.54, 0.28, 0.16);
+           vec3 clayLoess = vec3(0.82, 0.58, 0.35);
+           vec3 claySand = vec3(0.90, 0.72, 0.48);
+           vec3 earthAlb = mix(clayDeep, mix(clayLoess, claySand, aaaFineN * 0.55), strataBand * 0.72 + aaaMacroN * 0.28);
+           earthAlb = mix(earthAlb, mossAlb * vec3(0.88, 0.84, 0.58), vegMask * 0.30);
+           aaaAlb = mix(earthAlb, roadFinalAlb * vec3(1.06, 0.94, 0.76), roadMix * 0.88);
+           aaaMetal = 0.0;
+           aaaRoughOverride = mix(0.92, 0.82, roadMix);
+         } else if (uMountainForm > 2.5 && uMountainForm < 3.5) {
+           // 青铜古鼎山：厚重氧化青铜金属 + 缝隙铜绿包浆
+           vec3 bronzeDark = vec3(0.32, 0.24, 0.14);
+           vec3 bronzeLit = vec3(0.76, 0.58, 0.32);
+           vec3 patina = vec3(0.24, 0.58, 0.50);
+           float patinaMask = smoothstep(0.42, 0.78, vegMask * 0.75 + (1.0 - aaaArm.r) * 0.55);
+           vec3 bronzeAlb = mix(mix(bronzeDark, bronzeLit, aaaMacroN * 0.55 + aaaFineN * 0.45), patina, patinaMask * 0.68);
+           aaaAlb = mix(bronzeAlb, roadFinalAlb * vec3(0.95, 0.86, 0.68), roadMix * 0.80);
+           aaaMetal = mix(0.80, 0.25, patinaMask * 0.7 + roadMix * 0.6);
+           aaaRoughOverride = mix(0.34, 0.68, patinaMask * 0.75 + roadMix * 0.4);
+           aaaFormEmissive = vec3(0.86, 0.66, 0.34) * aaaFres * 0.18;
+         } else if (uMountainForm > 3.5 && uMountainForm < 4.5) {
+           // 鎏金星岩山：玄黑陨岩 + 耀眼真金矿脉与金辉崖面
+           vec3 obsRock = vec3(0.14, 0.13, 0.16);
+           vec3 goldCol = mix(vec3(0.76, 0.54, 0.16), vec3(1.0, 0.84, 0.36), aaaFineN * 0.5 + aaaMacroN * 0.5);
+           float goldVein = smoothstep(0.34, 0.68, aaaMacroN * 0.65 + aaaUp * 0.35);
+           vec3 goldAlb = mix(obsRock, goldCol, goldVein);
+           aaaAlb = mix(goldAlb, vec3(0.96, 0.84, 0.52) * pathC, roadMix * 0.84);
+           aaaMetal = mix(0.35, 0.90, goldVein) * (1.0 - roadMix * 0.35);
+           aaaRoughOverride = mix(0.55, 0.22, goldVein);
+           aaaFormEmissive = vec3(1.0, 0.80, 0.30) * aaaFres * 0.26 * goldVein;
+         } else if (uMountainForm > 4.5) {
+           // 秘银月铁山：冷冽液态秘银与陨铁，高反射星芒
+           vec3 silverAlb = mix(vec3(0.56, 0.62, 0.72), vec3(0.94, 0.97, 1.0), aaaMacroN * 0.55 + aaaFineN * 0.45);
+           aaaAlb = mix(silverAlb, roadFinalAlb * vec3(0.84, 0.90, 0.98), roadMix * 0.75);
+           aaaMetal = mix(0.92, 0.45, roadMix);
+           aaaRoughOverride = mix(0.18, 0.46, roadMix);
+           aaaFormEmissive = vec3(0.68, 0.86, 1.0) * aaaFres * 0.30;
+         }
 
          diffuseColor.rgb *= aaaAlb;
          float seamCoord = vTerrainLPos.x + sin(vTerrainLPos.y * 2.2 + uTime * 1.4) * 0.06;
          float seamGlow = exp(-abs(seamCoord) * 26.0) * uFoldActive;
-         totalEmissiveRadiance += vec3(1.0, 0.84, 0.48) * seamGlow * 1.35;`
+         totalEmissiveRadiance += aaaFormEmissive + vec3(1.0, 0.84, 0.48) * seamGlow * 1.35;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         roughnessFactor = clamp(aaaArm.g + uRoughBias * (1.0 - vegMask), 0.10, 0.98);`
+         roughnessFactor = aaaRoughOverride >= 0.0
+           ? clamp(aaaRoughOverride, 0.08, 0.96)
+           : clamp(aaaArm.g + uRoughBias * (1.0 - vegMask), 0.10, 0.98);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+         metalnessFactor = clamp(aaaMetal, 0.0, 0.96);`
       )
       .replace(
         '#include <normal_fragment_maps>',

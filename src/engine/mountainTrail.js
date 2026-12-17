@@ -717,51 +717,64 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xf4dca0 });
   disposableMats.push(stoneMat, warmWoodMat, darkWoodMat, railWoodMat, ropeGoldMat, lampGlowMat);
 
-  // 1) 山道路面本体已直接物理开挖在山体网格（aTrail）并由山体着色器原生绘制，彻底消除独立石片悬浮贴感；
-  // 仅在陡坡外沿嵌入极少量低矮护崖苔石，强化开凿山道的立体层次
-  const kerbSlots = [];
+  // 1) 山道路面本体已物理开挖在山体网格（aTrail + 384px 路径距离贴图）并由山体着色器绘制青石板阶；
+  // 沿主环弯道与桥口稀疏点缀「古石微光路灯柱」，勾勒环山步道的蜿蜒走向与夜间温暖层次
+  const lanternSlots = [];
   const rand = mulberry32(88317);
   for (const edge of trail.edges) {
     if (edge.kind !== 'stone_steps') continue;
-    let accum = 0;
+    let accum = 0.25;
     for (let i = 1; i < edge.samples.length - 1; i++) {
       const prev = edge.samples[i - 1];
       const cur = edge.samples[i];
       accum += Math.hypot(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z);
-      if (accum < (mobile ? 0.34 : 0.24)) continue;
+      if (accum < (mobile ? 0.72 : 0.52)) continue;
       accum = 0;
-      if (cur.slope < 0.32 || rand() > 0.55) continue;
-      if (Math.hypot(cur.x - trail.overlookDeck.x, cur.z - trail.overlookDeck.z) < 0.18) continue;
-      // 放在路外侧（背离山心一侧）作低矮挡石
+      if (Math.hypot(cur.x - trail.overlookDeck.x, cur.z - trail.overlookDeck.z) < 0.20) continue;
       const outDot = (-cur.tz) * cur.x + cur.tx * cur.z;
       const outSgn = outDot >= 0 ? 1 : -1;
-      const kx = cur.x + (-cur.tz) * outSgn * 0.068;
-      const kz = cur.z + cur.tx * outSgn * 0.068;
+      const kx = cur.x + (-cur.tz) * outSgn * 0.095;
+      const kz = cur.z + cur.tx * outSgn * 0.095;
       const ky = field.sampleSurfaceY(kx, kz, 3);
-      kerbSlots.push({
+      if (!Number.isFinite(ky) || ky < 0.05) continue;
+      lanternSlots.push({
         x: kx,
-        y: ky - 0.008,
+        y: ky,
         z: kz,
-        yaw: Math.atan2(cur.tx, cur.tz) + (rand() - 0.5) * 0.4,
-        s: 0.42 + rand() * 0.28
+        yaw: Math.atan2(cur.tx, cur.tz) + (rand() - 0.5) * 0.25
       });
     }
   }
-  if (kerbSlots.length > 0) {
-    const kerbGeo = new THREE.IcosahedronGeometry(0.042, 1);
-    kerbGeo.scale(1.1, 0.55, 1.45);
-    disposableGeos.push(kerbGeo);
-    const kerbInst = new THREE.InstancedMesh(kerbGeo, stoneMat, kerbSlots.length);
+  if (lanternSlots.length > 0) {
+    const pillarGeo = new THREE.CylinderGeometry(0.0085, 0.012, 0.058, 6);
+    const capGeo = new THREE.ConeGeometry(0.022, 0.016, 6);
+    const bulbGeo = new THREE.SphereGeometry(0.0085, 6, 6);
+    disposableGeos.push(pillarGeo, capGeo, bulbGeo);
+
+    const pillarInst = new THREE.InstancedMesh(pillarGeo, stoneMat, lanternSlots.length);
+    const capInst = new THREE.InstancedMesh(capGeo, stoneMat, lanternSlots.length);
+    const bulbInst = new THREE.InstancedMesh(bulbGeo, lampGlowMat, lanternSlots.length);
     const dummy = new THREE.Object3D();
-    kerbSlots.forEach((ks, idx) => {
-      dummy.position.set(ks.x, ks.y, ks.z);
-      dummy.rotation.set(0, ks.yaw, 0);
-      dummy.scale.setScalar(ks.s);
+
+    lanternSlots.forEach((ls, idx) => {
+      dummy.rotation.set(0, ls.yaw, 0);
+      dummy.scale.setScalar(1);
+      dummy.position.set(ls.x, ls.y + 0.026, ls.z);
       dummy.updateMatrix();
-      kerbInst.setMatrixAt(idx, dummy.matrix);
+      pillarInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(ls.x, ls.y + 0.068, ls.z);
+      dummy.updateMatrix();
+      capInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(ls.x, ls.y + 0.056, ls.z);
+      dummy.updateMatrix();
+      bulbInst.setMatrixAt(idx, dummy.matrix);
     });
-    kerbInst.instanceMatrix.needsUpdate = true;
-    group.add(kerbInst);
+    pillarInst.instanceMatrix.needsUpdate = true;
+    capInst.instanceMatrix.needsUpdate = true;
+    bulbInst.instanceMatrix.needsUpdate = true;
+    group.add(pillarInst, capInst, bulbInst);
   }
 
   // 2) 跨溪弧形小木拱桥（纤巧比例，与山体同源着色）

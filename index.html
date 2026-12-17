@@ -114,58 +114,7 @@
     </div>
   </div>
 
-  <!-- 4/8~8/8 星海多视角纯光星轨条（仅星海自由漫游时位于底部居中显示，与锁星/他星严格互斥零重合） -->
-  <nav id="viewPresetBar" class="view-preset-bar hud-auto-fade" style="display:none" aria-label="星海视角">
-    <div class="preset-hairline" aria-hidden="true"></div>
-    <button class="preset-node active" data-preset="oblique" type="button" aria-label="斜俯全景">
-      <span class="beacon-text" data-i18n="presetOblique">斜俯全景</span>
-      <span class="beacon-orb">
-        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-18 12 12)" />
-          <circle cx="12" cy="12" r="2" />
-        </svg>
-      </span>
-    </button>
-    <button class="preset-node" data-preset="top" type="button" aria-label="俯瞰星盘">
-      <span class="beacon-text" data-i18n="presetTop">俯瞰星盘</span>
-      <span class="beacon-orb">
-        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8" />
-          <circle cx="12" cy="12" r="4" />
-          <circle cx="12" cy="12" r="1.2" />
-        </svg>
-      </span>
-    </button>
-    <button class="preset-node" data-preset="edge" type="button" aria-label="侧视银心">
-      <span class="beacon-text" data-i18n="presetEdge">侧视银心</span>
-      <span class="beacon-orb">
-        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 12h18" />
-          <ellipse cx="12" cy="12" rx="8" ry="1.8" />
-        </svg>
-      </span>
-    </button>
-    <button class="preset-node active" id="galaxySpinBtn" type="button" aria-label="缓旋">
-      <span class="beacon-text" data-i18n="presetSpin">缓旋</span>
-      <span class="beacon-orb">
-        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20 12a8 8 0 1 1-2.3-5.6" />
-          <path d="M20 4v4h-4" />
-        </svg>
-      </span>
-    </button>
-    <button class="preset-node active" id="constellationToggleBtn" type="button" aria-label="航迹星座">
-      <span class="beacon-text" data-i18n="presetConstellation">航迹</span>
-      <span class="beacon-orb">
-        <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="5" cy="17" r="1.6" />
-          <circle cx="11" cy="8" r="1.6" />
-          <circle cx="19" cy="12" r="1.6" />
-          <path d="M6.4 15.8L9.9 9.4M12.5 8.8L17.6 11.2" />
-        </svg>
-      </span>
-    </button>
-  </nav>
+  <!-- 星海视角底部导航已移除，拉远时保持纯净星海视野 -->
 
   <!-- 底部无外壳星轨三态合一：母星（放灯/问风/双生）· 星海锁星（返回母星/跃迁登山/取消）· 他星（重回星海/返回母星） -->
   <nav class="starlight-dock hud-auto-fade" id="starlightDock" data-mode="home" aria-label="山灵互动">
@@ -344,6 +293,19 @@
   </div>
 
   
+  <!-- 山中伴侣 AI 对话轻浮签（点击小旅人/云猫/小狗/熊猫/白鹿触发） -->
+  <div id="companionReplyCard" class="dandelion-reply-card glass" style="display:none">
+    <div class="oracle-sign-meta" id="companionReplyTitle"></div>
+    <div class="oracle-sign-quote" id="companionReplyQuote"></div>
+    <div class="dandelion-reply-foot">
+      <span class="oracle-sign-meta" id="companionReplySource"></span>
+      <div class="dandelion-reply-actions">
+        <button class="btn small glass active" id="companionAgainBtn" type="button">✦ 再听一句</button>
+        <button class="btn small glass" id="companionDismissBtn" type="button" data-i18n="dismissBtn">收起</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 逆熵回溯：记忆重现轻浮横幅（不遮挡 3D 浮山） -->
   <div id="memoryRewindBanner" class="dandelion-reply-card glass" style="display:none">
     <div class="oracle-sign-meta" id="memoryRewindMeta"></div>

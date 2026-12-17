@@ -100,6 +100,7 @@ const state = {
   companionId: localStorage.getItem('fushan_companion') || 'traveler',
   focusActive: false,
   artStyle: localStorage.getItem('fushan_art_style') || 'natural',
+  mountainForm: localStorage.getItem('fushan_mountain_form') || 'stone',
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,
@@ -367,7 +368,7 @@ function isAnyOverlayOpen() {
   const drawerOpen = Boolean(settingsUI?.isDrawerOpen());
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
   const lockOpen = hudBottomEl?.dataset.mode === 'lock';
-  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar']
+  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'companionReplyCard', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar']
     .some((id) => document.getElementById(id)?.style.display !== 'none');
   return modalOpen || drawerOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
 }
@@ -615,6 +616,157 @@ try {
     };
   }
 
+  const FLOATING_DISMISS_IDS = [
+    'lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionReplyCard',
+    'twinDock', 'companionReplyCard', 'morningMailCard', 'relicSlipCard'
+  ];
+
+  function dismissFloatingCards(exceptId = null) {
+    FLOATING_DISMISS_IDS.forEach((id) => {
+      if (id === exceptId) return;
+      const el = document.getElementById(id);
+      if (el && el.style.display !== 'none') el.style.display = 'none';
+    });
+  }
+
+  // 点击非菜单空白画布区域时，自动收起打开的抽屉、星环菜单与底部浮条，避免重叠遮挡
+  document.addEventListener('pointerdown', (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+    const inDrawer = target.closest('#starDrawer');
+    const inCompass = target.closest('#orbitCompass');
+    const inStarDock = target.closest('#starlightDock');
+    const inModal = target.closest('#modalMask');
+    const inGenesis = target.closest('#genesisOverlay');
+    const inFloating = FLOATING_DISMISS_IDS.some((id) => target.closest(`#${id}`));
+    const inMorningBtn = target.closest('#morningMailBtn');
+
+    if (inModal || inGenesis) return;
+    if (!inDrawer && !inCompass && settingsUI?.isDrawerOpen?.()) {
+      settingsUI.closeDrawer();
+    }
+    if (!inCompass && orbitCompassEl?.classList.contains('open')) {
+      orbitCompassEl.classList.remove('open');
+    }
+    if (!inFloating && !inStarDock && !inMorningBtn && !inDrawer && !inCompass) {
+      dismissFloatingCards();
+    }
+  }, { capture: true });
+
+  // 监听星幕抽屉打开时自动收起底部浮卡，杜绝内容重叠
+  const starDrawerObserverEl = document.getElementById('starDrawer');
+  if (starDrawerObserverEl && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => {
+      if (starDrawerObserverEl.classList.contains('open')) {
+        dismissFloatingCards();
+        orbitCompassEl?.classList.remove('open');
+      }
+    }).observe(starDrawerObserverEl, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  const companionReplyCard = document.getElementById('companionReplyCard');
+  const companionReplyTitle = document.getElementById('companionReplyTitle');
+  const companionReplyQuote = document.getElementById('companionReplyQuote');
+  const companionReplySource = document.getElementById('companionReplySource');
+  const companionAgainBtn = document.getElementById('companionAgainBtn');
+  const companionDismissBtn = document.getElementById('companionDismissBtn');
+
+  const COMPANION_PERSONAS = {
+    traveler: {
+      zh: { name: '🧥 斗篷小旅人', prompt: '请以「浮山上的斗篷小旅人」口吻，结合此刻山景写一句 28 字以内温暖治愈、略带哲思的短语，不要引号。', fallback: ['山道弯弯绕绕，但每一步都算作风景。', '我替你把灯提在山腰，走累了就来古亭歇一口气。', '风吹过松针的声音，像在说一切都来得及。'] },
+      en: { name: '🧥 Cloaked Traveler', prompt: 'Speak as a gentle cloaked traveler walking a floating mountain. Write one poetic, comforting line under 18 words, no quotes.', fallback: ['Every winding stone step is already part of the view.', 'I left my lantern glowing on the ridge whenever you need a pause.', 'The pines whisper that you are right on time.'] }
+    },
+    cat: {
+      zh: { name: '🐱 云端小猫', prompt: '请以「浮山上的慵懒云猫」口吻，结合此刻天气写一句 26 字以内软萌治愈的话，可带一声轻轻的喵，不要引号。', fallback: ['喵～石阶晒得暖暖的，不如先伸个懒腰再想心事。', '喵，我帮你把刚才那朵发愁的云拍散啦。', '山风软软的，今天也允许自己什么都不做一会儿。'] },
+      en: { name: '🐱 Cloud Cat', prompt: 'Speak as a cozy cloud cat resting on a floating mountain. Write one gentle, playful comforting line under 18 words, no quotes.', fallback: ['Meow~ the sun-warmed stone step says it is time for a slow stretch.', 'I batted away that heavy little cloud for you. Rest easy.', 'Even a mountain takes a nap between breezes.'] }
+    },
+    dog: {
+      zh: { name: '🐶 摇尾小狗', prompt: '请以「浮山上的元气摇尾小狗」口吻，写一句 26 字以内热情忠诚、让人会心一笑的鼓励短语，不要引号。', fallback: ['汪！你一回来整座山的松果都跟着开心起来了！', '不管今天走了多远，我都在石桥口等你一起看云！', '汪汪！刚才追了一片落叶，送给你当今日幸运签！'] },
+      en: { name: '🐶 Happy Puppy', prompt: 'Speak as a joyful little dog trotting on a floating mountain. Write one warm, cheerful line under 18 words, no quotes.', fallback: ['Woof! The whole ridge brightened the moment you came back!', 'I chased a drifting leaf across the bridge just to bring it to you!', 'Whatever today held, I am glad we are watching the sky together!'] }
+    },
+    panda: {
+      zh: { name: '🐼 啃竹熊猫', prompt: '请以「浮山上的佛系啃竹小熊猫」口吻，写一句 26 字以内松弛感满满的治愈短语，不要引号。', fallback: ['咔嚓咔嚓……天大的事，也得先吃完这根嫩竹再说。', '滚圆一点挺好的，顺着山坡慢慢滚也能到想去的地方。', '别着急，云都飘得比你慢呢。'] },
+      en: { name: '🐼 Bamboo Panda', prompt: 'Speak as a relaxed panda munching bamboo on a floating mountain. Write one chill, comforting line under 18 words, no quotes.', fallback: ['Crunch, crunch… big worries can wait until after this bamboo shoot.', 'Even the clouds drift slower than you think—no rush today.', 'Take a slow seat on the moss; the mountain is not going anywhere.'] }
+    },
+    deer: {
+      zh: { name: '🦌 林间白鹿', prompt: '请以「浮山上的空灵白鹿」口吻，结合星海与四季写一句 28 字以内清澈诗意的回应，不要引号。', fallback: ['鹿角沾过今夜星霜，愿你心里始终留有一片澄明苔原。', '静水映得出整片星海，安宁的心也是。', '不必追赶远方的光，你停驻的地方自有微风来访。'] },
+      en: { name: '🦌 White Forest Deer', prompt: 'Speak as a serene white deer on a floating star-sea mountain. Write one luminous poetic line under 18 words, no quotes.', fallback: ['Still water reflects the whole star-sea; a quiet heart does the same.', 'My antlers caught tonight’s starlight—may calm walk beside you.', 'Pause here; the gentlest wind always finds those who wait.'] }
+    }
+  };
+
+  let companionTalkBusy = false;
+  let lastCompanionId = state.companionId || 'traveler';
+
+  async function triggerCompanionTalk(cid) {
+    const id = COMPANION_PERSONAS[cid] ? cid : 'traveler';
+    lastCompanionId = id;
+    if (!companionReplyCard) {
+      showToast(t(`companionGreet_${id}`));
+      return;
+    }
+    if (companionTalkBusy) return;
+    companionTalkBusy = true;
+
+    const lang = getLang() === 'en' ? 'en' : 'zh';
+    const persona = COMPANION_PERSONAS[id][lang] || COMPANION_PERSONAS.traveler.zh;
+    const seasonObj = getSeasonProfile(state.day);
+    const seasonName = getLocalizedSeasonName(seasonObj);
+    const weatherLabel = getEffectiveWeatherLabel();
+    const formLabel = t(`form_${state.mountainForm || 'stone'}`);
+
+    companionReplyTitle.textContent = `${persona.name} · ${seasonName} · ${weatherLabel}`;
+    companionReplyQuote.textContent = lang === 'en' ? 'Listening to the mountain breeze…' : '正倾听山风，为你写下一句回音…';
+    companionReplySource.textContent = lang === 'en' ? 'AI Companion Whisper' : 'AI 山中伴侣回响';
+    if (companionAgainBtn) companionAgainBtn.textContent = lang === 'en' ? '✦ Hear another' : '✦ 再听一句';
+    dismissFloatingCards('companionReplyCard');
+    settingsUI?.closeDrawer?.();
+    orbitCompassEl?.classList.remove('open');
+    companionReplyCard.style.display = 'block';
+    wakeHud();
+
+    try {
+      const promptText = lang === 'en'
+        ? `${persona.prompt} Context: season=${seasonName}, weather=${weatherLabel}, mountain=${formLabel}.`
+        : `${persona.prompt} 当前情境：季节=${seasonName}，天气=${weatherLabel}，山体=${formLabel}。`;
+      const res = await api.askDandelion({
+        question: promptText,
+        season: seasonName,
+        weather: weatherLabel,
+        lang: getLang(),
+        mode: 'companion',
+        companion: id,
+        seed: state.currentSeed
+      });
+      const ans = (res?.answer || '').trim();
+      const useFallback = !ans || res?.source === 'fallback';
+      companionReplyQuote.textContent = useFallback
+        ? persona.fallback[Math.floor(Math.random() * persona.fallback.length)]
+        : ans;
+      companionReplySource.textContent = useFallback
+        ? (lang === 'en' ? 'Mountain Companion · Local Whisper' : '山中伴侣 · 灵犀寄语')
+        : (lang === 'en' ? 'AI Companion · Live Reply' : 'AI 山中伴侣 · 实时生成');
+      audio.playChime(659.25);
+    } catch {
+      companionReplyQuote.textContent = persona.fallback[Math.floor(Math.random() * persona.fallback.length)];
+      companionReplySource.textContent = lang === 'en' ? 'Mountain Companion · Local Whisper' : '山中伴侣 · 灵犀寄语';
+    } finally {
+      companionTalkBusy = false;
+    }
+  }
+
+  if (companionAgainBtn) {
+    companionAgainBtn.onclick = () => {
+      audio.unlock();
+      audio.playChime(587);
+      triggerCompanionTalk(lastCompanionId);
+    };
+  }
+  if (companionDismissBtn) {
+    companionDismissBtn.onclick = () => {
+      if (companionReplyCard) companionReplyCard.style.display = 'none';
+    };
+  }
+
   renderer = new ThreeWebGLRenderer(container, state, {
     t,
     onRelicTap: galaxyNav.onRelicTap,
@@ -629,7 +781,7 @@ try {
       audio.unlock();
       if (type === 'companion') {
         audio.playChime(587);
-        showToast(t(`companionGreet_${payload || 'traveler'}`));
+        triggerCompanionTalk(payload || state.companionId || 'traveler');
       } else if (type === 'ants') {
         audio.playChime(784);
         showToast(t('toastMicroAnts'));

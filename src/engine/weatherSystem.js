@@ -27,20 +27,32 @@ export function createWeatherSystem({ scene, particleCount = 280, particleTex = 
     if (isTempleRain) {
       mat.color.setHex(0x7dd3fc);
       mat.size = 0.095;
+      mat.opacity = 0.86 * mountainVis;
     } else if (effectiveWeather === 'rain') {
       mat.color.setHex(0x88c9f9);
-      mat.size = 0.088;
+      mat.size = 0.092;
+      mat.opacity = 0.84 * mountainVis;
     } else if (effectiveWeather === 'snow') {
       mat.color.setHex(0xffffff);
-      mat.size = 0.145;
+      mat.size = 0.16;
+      mat.opacity = 0.88 * mountainVis;
     } else if (effectiveWeather === 'fog') {
       mat.color.setHex(0xd6e4f0);
-      mat.size = 0.22;
+      mat.size = 0.28;
+      mat.opacity = 0.52 * mountainVis;
+    } else if (effectiveWeather === 'aurora') {
+      mat.color.setHex(0x7cf5d6);
+      mat.size = 0.13;
+      mat.opacity = 0.68 * mountainVis;
+    } else if (effectiveWeather === 'clear') {
+      mat.color.setHex(seasonA.particleHex);
+      mat.size = 0.11;
+      mat.opacity = 0.34 * mountainVis;
     } else {
       mat.color.setHex(seasonA.particleHex);
       mat.size = 0.135;
+      mat.opacity = 0.72 * mountainVis;
     }
-    mat.opacity = (isTempleRain ? 0.84 : 0.72) * mountainVis;
 
     if (mountainVis <= 0.02) return;
     const wPos = points.geometry.attributes.position;

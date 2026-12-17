@@ -513,10 +513,13 @@ export function createGalaxyNav(deps) {
     };
   });
 
-  document.getElementById('galaxySpinBtn').onclick = (e) => {
-    state.galaxyAutoSpin = !state.galaxyAutoSpin;
-    e.currentTarget.classList.toggle('active', state.galaxyAutoSpin);
-  };
+  const galaxySpinBtnEl = document.getElementById('galaxySpinBtn');
+  if (galaxySpinBtnEl) {
+    galaxySpinBtnEl.onclick = (e) => {
+      state.galaxyAutoSpin = !state.galaxyAutoSpin;
+      e.currentTarget.classList.toggle('active', state.galaxyAutoSpin);
+    };
+  }
 
   refreshScaleLabelUI();
 

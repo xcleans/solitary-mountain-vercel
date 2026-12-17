@@ -2,7 +2,7 @@ import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
 import { COMPANION_LIST } from '../engine/microWorld.js';
-import { ART_STYLE_LIST } from '../engine/mountainEcology.js';
+import { ART_STYLE_LIST, MOUNTAIN_FORM_LIST } from '../engine/mountainEcology.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
@@ -85,6 +85,7 @@ export function createSettingsUI(deps) {
       const cel = getRealCelestialInfo(new Date(), getLang());
       const syncRealSky = localStorage.getItem('fushan_sync_real_sky') === '1';
       const curStyle = state.artStyle || 'ethereal';
+      const curForm = state.mountainForm || 'stone';
       drawerBodyEl.innerHTML = `
         <div class="section-title">${t('secArtStyle')}</div>
         <div class="card-box">
@@ -92,6 +93,16 @@ export function createSettingsUI(deps) {
           <div class="pill-row">
             ${ART_STYLE_LIST.map((st) =>
               `<button class="btn small glass art-style-btn ${curStyle === st.id ? 'active' : ''}" data-style="${st.id}">${t(`style_${st.id}`)}</button>`
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="section-title">${t('secMountainForm')}</div>
+        <div class="card-box">
+          <div class="muted" style="margin-bottom:6px">${t('mountainFormDesc')}</div>
+          <div class="pill-row">
+            ${MOUNTAIN_FORM_LIST.map((mf) =>
+              `<button class="btn small glass mountain-form-btn ${curForm === mf.id ? 'active' : ''}" data-form="${mf.id}">${t(`form_${mf.id}`)}</button>`
             ).join('')}
           </div>
         </div>
@@ -221,6 +232,15 @@ export function createSettingsUI(deps) {
           localStorage.setItem('fushan_art_style', state.artStyle);
           updateSeasonUI();
           showToast(t('toastStyleSwitched', { name: t(`style_${state.artStyle}`) }));
+          renderDrawerBody();
+        };
+      });
+      drawerBodyEl.querySelectorAll('.mountain-form-btn').forEach((btn) => {
+        btn.onclick = () => {
+          state.mountainForm = btn.dataset.form || 'stone';
+          localStorage.setItem('fushan_mountain_form', state.mountainForm);
+          updateSeasonUI();
+          showToast(t('toastFormSwitched', { name: t(`form_${state.mountainForm}`) }));
           renderDrawerBody();
         };
       });

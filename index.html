@@ -307,8 +307,11 @@
   </div>
 
   <!-- 逆熵回溯：记忆重现轻浮横幅（不遮挡 3D 浮山） -->
-  <div id="memoryRewindBanner" class="dandelion-reply-card glass" style="display:none">
-    <div class="oracle-sign-meta" id="memoryRewindMeta"></div>
+  <div id="memoryRewindBanner" class="dandelion-reply-card memory-rewind-banner glass" style="display:none" role="dialog" aria-label="逆熵回溯">
+    <div class="rewind-banner-head">
+      <div class="oracle-sign-meta" id="memoryRewindMeta"></div>
+      <button class="rewind-close-btn" id="memoryRewindCloseBtn" type="button" aria-label="关闭">✕</button>
+    </div>
     <div class="oracle-sign-quote" id="memoryRewindQuote"></div>
     <div class="dandelion-reply-foot">
       <span class="oracle-sign-meta" id="memoryRewindSub" data-i18n="memoryRewindSub">⏪ 逆熵回溯中 · 重返那一刻的山风与天色</span>

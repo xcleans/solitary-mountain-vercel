@@ -79,6 +79,12 @@ export function createRitualsUI(deps) {
     lanternDockEl.style.display = 'none';
     lanternReplyCard.style.display = 'none';
     twinDockEl.style.display = 'none';
+    const mrb = document.getElementById('memoryRewindBanner');
+    if (mrb && mrb.style.display !== 'none') {
+      mrb.style.display = 'none';
+      state.memoryRewindTarget = null;
+      state.reverseEntropy = false;
+    }
     hidePlanetLockDock();
     closeDandelionInline();
     wakeHud();

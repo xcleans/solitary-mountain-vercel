@@ -838,15 +838,39 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
 @media (max-width: 640px) {
   .star-drawer {
     top: auto;
-    left: 10px;
-    right: 10px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     width: auto;
-    max-height: 56vh;
+    max-height: 74dvh;
+    border-radius: 20px;
     transform: translateY(calc(100% + 24px));
   }
   .star-drawer.open {
     transform: translateY(0);
+  }
+  .star-drawer-head {
+    padding: 10px 12px 9px;
+    gap: 6px;
+  }
+  .star-drawer-tabs {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .star-drawer-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .star-drawer-body {
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .star-drawer-body input[type="text"],
+  .star-drawer-body input[type="number"] {
+    font-size: 16px;
   }
 }
 
@@ -1030,6 +1054,40 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
   z-index: 20; border-color: rgba(246, 213, 142, 0.42);
   box-shadow: 0 20px 54px rgba(0,0,0,0.52);
   animation: floatUpIn 0.45s ease;
+  pointer-events: auto;
+}
+.memory-rewind-banner {
+  z-index: 26;
+  max-height: 46dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.rewind-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rewind-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(238, 243, 251, 0.78);
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.rewind-close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-color: var(--ley-stroke);
 }
 .dandelion-reply-card .oracle-sign-quote {
   font-size: 15px; margin: 6px 0 10px; text-align: left;
@@ -1298,10 +1356,82 @@ body.hud-idle .hud-bottom.hud-auto-fade:focus-within {
   padding: 9px 14px;
 }
 
-/* 岁物图鉴：带季节色卡的情绪胶囊与安放/回溯操作栏 */
+/* 岁物图鉴：移动端友好横向标签轨、紧凑卡片与两步删除 */
+.archive-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.archive-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.archive-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--ley-stroke);
+}
+.archive-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  padding: 2px 2px 10px;
+  margin: 0 -2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.archive-tab-bar::-webkit-scrollbar {
+  display: none;
+}
+.archive-subtab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(238, 243, 251, 0.72);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.archive-subtab:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.archive-subtab.active {
+  color: var(--ley-stroke);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--ley-stroke);
+  box-shadow: 0 0 12px var(--ley-glow);
+  font-weight: 600;
+}
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.archive-card {
+  margin: 0 !important;
+  padding: 11px 12px 10px 15px !important;
+  word-break: break-word;
+}
 .capsule-card {
   position: relative;
-  padding-left: 16px !important;
+  padding-left: 15px !important;
   overflow: hidden;
 }
 .capsule-card::before {
@@ -1315,10 +1445,100 @@ body.hud-idle .hud-bottom.hud-auto-fade:focus-within {
 .capsule-meta-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 4px;
+}
+.archive-card-title {
+  color: var(--ley-stroke);
+  font-size: 12.5px;
+  line-height: 1.4;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.archive-question {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  min-width: 0;
+  flex: 1 1 140px;
+}
+.archive-submeta {
+  font-size: 10.5px;
+  color: rgba(238, 243, 251, 0.48);
+  margin-bottom: 6px;
+}
+.archive-submeta-inline {
+  font-size: 10.5px;
+  color: rgba(238, 243, 251, 0.5);
+  white-space: nowrap;
+}
+.archive-quote {
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: rgba(244, 248, 255, 0.94);
+  margin: 2px 0 8px;
+}
+.archive-quote.is-highlight {
+  color: var(--ley-stroke);
+  font-weight: 550;
+}
+.archive-quote.is-gold {
+  color: var(--gold);
+}
+.archive-almanac-quotes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.archive-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.archive-foot-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.archive-delete-btn {
+  margin-left: auto;
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: rgba(238, 243, 251, 0.54) !important;
+  padding: 4px 10px !important;
+  font-size: 11px !important;
+  border-radius: 999px !important;
+  white-space: nowrap;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.archive-delete-btn:hover {
+  color: #ff9aa8 !important;
+  border-color: rgba(255, 118, 138, 0.45) !important;
+  background: rgba(255, 86, 112, 0.1) !important;
+}
+.archive-delete-btn.confirming {
+  color: #ffd7dc !important;
+  border-color: rgba(255, 92, 116, 0.85) !important;
+  background: rgba(220, 48, 76, 0.34) !important;
+  font-weight: 600;
+}
+.archive-empty {
+  padding: 20px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: center;
 }
 .capsule-actions {
   display: flex;
@@ -1329,11 +1549,13 @@ body.hud-idle .hud-bottom.hud-auto-fade:focus-within {
 .season-tag {
   display: inline-block;
   font-size: 10px;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.14);
   color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .g-label:not(.nebula):hover {

@@ -76,8 +76,8 @@ export function createArchiveUI(deps) {
 
   function exitMemoryRewind() {
     state.memoryRewindTarget = null;
-    memoryRewindBannerEl.style.display = 'none';
-    hudBottomEl.style.display = 'flex';
+    if (memoryRewindBannerEl) memoryRewindBannerEl.style.display = 'none';
+    if (hudBottomEl) hudBottomEl.style.display = 'flex';
     if (preRewindSnapshot) {
       state.day = preRewindSnapshot.day;
       state.weatherOverride = preRewindSnapshot.weatherOverride;
@@ -85,145 +85,142 @@ export function createArchiveUI(deps) {
       state.reverseEntropy = preRewindSnapshot.reverseEntropy;
       preRewindSnapshot = null;
       updateSeasonUI();
-    } else if (activeTab === 'timeline') {
-      const events = [
-        ...(archive.oracles || []).map((o) => ({ kind: 'oracle', at: Number(o.at || 0), day: o.day, weather: o.weather, daytime: o.daytime, text: o.answer })),
-        ...(archive.lanterns || []).map((l) => ({ kind: 'lantern', at: Number(l.at || 0), day: l.day, weather: l.weather, daytime: l.daytime, text: l.text })),
-        ...(archive.dewdrops || []).map((d) => ({ kind: 'dew', at: Number(d.at || 0), day: state.day, weather: 'auto', daytime: 'auto', text: t('timelineDewItem', { mins: d.minutes || 5 }) }))
-      ].sort((a, b) => b.at - a.at).slice(0, 30);
-
-      listHtml = events.length
-        ? `<div class="timeline-track">${events.map((ev, idx) => {
-            const { c1, c2, season } = getSeasonStripColors(ev.day);
-            const dayNum = Math.floor(ev.day || state.day);
-            const icon = ev.kind === 'oracle' ? '🌬️' : (ev.kind === 'lantern' ? '🏮' : '💧');
-            return `
-            <div class="card-box capsule-card timeline-node" style="--cap-c1:${c1};--cap-c2:${c2}">
-              <div class="capsule-meta-row">
-                <span class="season-tag">${icon} D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
-                <span class="muted">${ev.at ? escapeHtml(fmtTime(ev.at)) : ''}</span>
-              </div>
-              <div style="margin:6px 0;color:var(--gold);font-size:12.5px">「${escapeHtml(ev.text)}」</div>
-              ${ev.kind !== 'dew' ? `<div class="actions"><button class="btn small glass active timeline-rewind-btn" data-idx="${idx}">${t('rewindBtn')}</button></div>` : ''}
-            </div>`;
-          }).join('')}</div>`
-        : `<div class="muted">${t('timelineEmpty')}</div>`;
-      containerEl._timelineEvents = events;
-    } else if (activeTab === 'almanac') {
-      const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-      const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      const mOracles = (archive.oracles || []).filter((o) => Number(o.at || 0) >= monthStart);
-      const mLanterns = (archive.lanterns || []).filter((l) => Number(l.at || 0) >= monthStart);
-      const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || 0) >= monthStart);
-      const mDew = (archive.dewdrops || []).filter((d) => Number(d.at || 0) >= monthStart);
-      const mFocus = mDew.reduce((acc, d) => acc + Number(d.minutes || 0), 0) || Number(archive.focusMinutes || 0);
-      const highlights = [
-        ...mOracles.slice(0, 2).map((o) => o.answer),
-        ...mLanterns.slice(0, 1).map((l) => l.text)
-      ].filter(Boolean);
-      const unlocked = isCollectorUnlocked();
-      listHtml = `
-        <div class="card-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-            <strong style="color:var(--ley-stroke)">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
-            <span class="season-tag">${unlocked ? t('almanacBadgeVip') : t('almanacBadgePreview')}</span>
-          </div>
-          <div class="muted" style="line-height:1.8">
-            ${escapeHtml(t('almanacSummaryLine', {
-              oracles: mOracles.length,
-              lanterns: mLanterns.length,
-              relics: mRelics.length,
-              mins: mFocus
-            }))}
-          </div>
-          ${highlights.length ? `
-            <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
-              ${highlights.map((h) => `<div style="color:var(--gold);font-size:12px">「${escapeHtml(h)}」</div>`).join('')}
-            </div>
-          ` : `<div class="muted" style="margin-top:8px">${escapeHtml(t('almanacEmptyQuote'))}</div>`}
-          <div class="actions" style="margin-top:10px">
-            <button class="btn small glass active" id="exportAlmanacBtn">${t('almanacExportBtn')}</button>
-          </div>
-        </div>
-      `;
     } else {
       state.reverseEntropy = false;
+      updateSeasonUI();
     }
     showToast(t('toastMemoryExit'));
     wakeHud();
   }
 
-  document.getElementById('exitMemoryRewindBtn').onclick = exitMemoryRewind;
+  const exitRewindBtnEl = document.getElementById('exitMemoryRewindBtn');
+  const closeRewindBtnEl = document.getElementById('memoryRewindCloseBtn');
+  if (exitRewindBtnEl) exitRewindBtnEl.addEventListener('click', (e) => { e.stopPropagation(); exitMemoryRewind(); });
+  if (closeRewindBtnEl) closeRewindBtnEl.addEventListener('click', (e) => { e.stopPropagation(); exitMemoryRewind(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && memoryRewindBannerEl && memoryRewindBannerEl.style.display !== 'none') {
+      exitMemoryRewind();
+    }
+  });
+
+  function deleteArchiveItem(kind, idx) {
+    const i = Number(idx);
+    if (!Number.isInteger(i) || i < 0) return false;
+    if (kind === 'relics') {
+      if (!Array.isArray(archive.relics) || i >= archive.relics.length) return false;
+      const [removed] = archive.relics.splice(i, 1);
+      saveArchive();
+      if (removed?.placed) syncPlacedRelicsToMountain();
+      return true;
+    }
+    if (kind === 'lanterns') {
+      if (!Array.isArray(archive.lanterns) || i >= archive.lanterns.length) return false;
+      archive.lanterns.splice(i, 1);
+      saveArchive();
+      return true;
+    }
+    if (kind === 'oracles') {
+      if (!Array.isArray(archive.oracles) || i >= archive.oracles.length) return false;
+      archive.oracles.splice(i, 1);
+      saveArchive();
+      return true;
+    }
+    if (kind === 'dewdrops') {
+      if (!Array.isArray(archive.dewdrops) || i >= archive.dewdrops.length) return false;
+      const [removed] = archive.dewdrops.splice(i, 1);
+      if (removed?.minutes && archive.focusMinutes) {
+        archive.focusMinutes = Math.max(0, Number(archive.focusMinutes) - Number(removed.minutes));
+      }
+      saveArchive();
+      return true;
+    }
+    return false;
+  }
 
   function renderArchiveInto(containerEl, activeTab = 'relics', onTabChange) {
     if (!containerEl) return;
     const locale = getLangMeta().htmlLang;
-    const fmtTime = (ts) => new Date(ts).toLocaleDateString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const fmtTime = (ts) => {
+      if (!ts) return '';
+      return new Date(ts).toLocaleDateString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    };
     let listHtml = '';
 
     if (activeTab === 'relics') {
-      listHtml = archive.relics.length
-        ? archive.relics.map((r, idx) => {
+      const relics = archive.relics || [];
+      listHtml = relics.length
+        ? `<div class="archive-list">${relics.map((r, idx) => {
             const { c1, c2, season } = getSeasonStripColors(r.day);
             const dayNum = Math.floor(r.day || state.day);
             return `
-            <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
+            <article class="card-box capsule-card archive-card" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
-                <strong style="color:var(--ley-stroke)">${escapeHtml(getLocalizedRelicName(r, getLang()))}</strong>
+                <strong class="archive-card-title">${escapeHtml(getLocalizedRelicName(r, getLang()))}</strong>
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
-              <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(t('archiveRelicFrom', { id: r.fromPlanetId }))} · ${escapeHtml(fmtTime(r.at))}</div>
-              <div>「${escapeHtml(r.note)}」</div>
-              <div class="capsule-actions">
-                <button class="btn small glass ${r.placed ? 'active' : ''} relic-place-btn" data-idx="${idx}">${r.placed ? t('relicPlacedBtn') : t('relicPlaceBtn')}</button>
+              <div class="archive-submeta">${escapeHtml(t('archiveRelicFrom', { id: r.fromPlanetId }))}${r.at ? ` · ${escapeHtml(fmtTime(r.at))}` : ''}</div>
+              <div class="archive-quote">「${escapeHtml(r.note)}」</div>
+              <div class="archive-card-foot">
+                <div class="archive-foot-main">
+                  <button class="btn small glass ${r.placed ? 'active' : ''} relic-place-btn" type="button" data-idx="${idx}">${r.placed ? t('relicPlacedBtn') : t('relicPlaceBtn')}</button>
+                </div>
+                <button class="btn small archive-delete-btn" type="button" data-del-kind="relics" data-del-idx="${idx}" aria-label="${escapeHtml(t('archiveDeleteBtn'))}">${escapeHtml(t('archiveDeleteBtn'))}</button>
               </div>
-            </div>`;
-          }).join('')
-        : `<p class="muted">${t('archiveRelicsEmpty')}</p>`;
+            </article>`;
+          }).join('')}</div>`
+        : `<div class="archive-empty">${t('archiveRelicsEmpty')}</div>`;
     } else if (activeTab === 'lanterns') {
-      listHtml = archive.lanterns.length
-        ? archive.lanterns.map((l, idx) => {
+      const lanterns = archive.lanterns || [];
+      listHtml = lanterns.length
+        ? `<div class="archive-list">${lanterns.map((l, idx) => {
             const { c1, c2, season } = getSeasonStripColors(l.day);
             const dayNum = Math.floor(l.day || state.day);
             return `
-            <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
+            <article class="card-box capsule-card archive-card" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
-                <strong style="color:var(--ley-stroke)">${l.echoed ? '✦ ' : ''}${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
+                <strong class="archive-card-title">${l.echoed ? '✦ ' : ''}${escapeHtml(t('archiveLanternFrom', { id: l.fromPlanetId }))}</strong>
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
-              <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(l.at))}</div>
-              <div>「${escapeHtml(l.text)}」</div>
-              <div class="capsule-actions">
-                <button class="btn small glass lantern-rewind-btn" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
-                <button class="btn small glass active lantern-export-btn" data-idx="${idx}">${t('capsuleExportLanternBtn')}</button>
+              <div class="archive-submeta">${escapeHtml(fmtTime(l.at))}</div>
+              <div class="archive-quote">「${escapeHtml(l.text)}」</div>
+              <div class="archive-card-foot">
+                <div class="archive-foot-main">
+                  <button class="btn small glass lantern-rewind-btn" type="button" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
+                  <button class="btn small glass active lantern-export-btn" type="button" data-idx="${idx}">${t('capsuleExportLanternBtn')}</button>
+                </div>
+                <button class="btn small archive-delete-btn" type="button" data-del-kind="lanterns" data-del-idx="${idx}" aria-label="${escapeHtml(t('archiveDeleteBtn'))}">${escapeHtml(t('archiveDeleteBtn'))}</button>
               </div>
-            </div>`;
-          }).join('')
-        : `<p class="muted">${t('archiveLanternsEmpty')}</p>`;
+            </article>`;
+          }).join('')}</div>`
+        : `<div class="archive-empty">${t('archiveLanternsEmpty')}</div>`;
     } else if (activeTab === 'timeline') {
       const events = [
-        ...(archive.oracles || []).map((o) => ({ kind: 'oracle', at: Number(o.at || 0), day: o.day, weather: o.weather, daytime: o.daytime, text: o.answer })),
-        ...(archive.lanterns || []).map((l) => ({ kind: 'lantern', at: Number(l.at || 0), day: l.day, weather: l.weather, daytime: l.daytime, text: l.text })),
-        ...(archive.dewdrops || []).map((d) => ({ kind: 'dew', at: Number(d.at || 0), day: state.day, weather: 'auto', daytime: 'auto', text: t('timelineDewItem', { mins: d.minutes || 5 }) }))
+        ...(archive.oracles || []).map((o, i) => ({ kind: 'oracle', delKind: 'oracles', delIdx: i, at: Number(o.at || 0), day: o.day, weather: o.weather, daytime: o.daytime, text: o.answer })),
+        ...(archive.lanterns || []).map((l, i) => ({ kind: 'lantern', delKind: 'lanterns', delIdx: i, at: Number(l.at || 0), day: l.day, weather: l.weather, daytime: l.daytime, text: l.text })),
+        ...(archive.dewdrops || []).map((d, i) => ({ kind: 'dew', delKind: 'dewdrops', delIdx: i, at: Number(d.at || 0), day: state.day, weather: 'auto', daytime: 'auto', text: t('timelineDewItem', { mins: d.minutes || 5 }) }))
       ].sort((a, b) => b.at - a.at).slice(0, 30);
 
       listHtml = events.length
-        ? `<div class="timeline-track">${events.map((ev, idx) => {
+        ? `<div class="archive-list timeline-track">${events.map((ev, idx) => {
             const { c1, c2, season } = getSeasonStripColors(ev.day);
             const dayNum = Math.floor(ev.day || state.day);
             const icon = ev.kind === 'oracle' ? '🌬️' : (ev.kind === 'lantern' ? '🏮' : '💧');
             return `
-            <div class="card-box capsule-card timeline-node" style="--cap-c1:${c1};--cap-c2:${c2}">
+            <article class="card-box capsule-card archive-card timeline-node" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
                 <span class="season-tag">${icon} D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
-                <span class="muted">${ev.at ? escapeHtml(fmtTime(ev.at)) : ''}</span>
+                <span class="archive-submeta-inline">${escapeHtml(fmtTime(ev.at))}</span>
               </div>
-              <div style="margin:6px 0;color:var(--gold);font-size:12.5px">「${escapeHtml(ev.text)}」</div>
-              ${ev.kind !== 'dew' ? `<div class="actions"><button class="btn small glass active timeline-rewind-btn" data-idx="${idx}">${t('rewindBtn')}</button></div>` : ''}
-            </div>`;
+              <div class="archive-quote is-gold">「${escapeHtml(ev.text)}」</div>
+              <div class="archive-card-foot">
+                <div class="archive-foot-main">
+                  ${ev.kind !== 'dew' ? `<button class="btn small glass active timeline-rewind-btn" type="button" data-idx="${idx}">${t('capsuleRewindBtn')}</button>` : ''}
+                </div>
+                <button class="btn small archive-delete-btn" type="button" data-del-kind="${ev.delKind}" data-del-idx="${ev.delIdx}" aria-label="${escapeHtml(t('archiveDeleteBtn'))}">${escapeHtml(t('archiveDeleteBtn'))}</button>
+              </div>
+            </article>`;
           }).join('')}</div>`
-        : `<div class="muted">${t('timelineEmpty')}</div>`;
+        : `<div class="archive-empty">${t('timelineEmpty')}</div>`;
       containerEl._timelineEvents = events;
     } else if (activeTab === 'almanac') {
       const now = new Date();
@@ -231,7 +228,7 @@ export function createArchiveUI(deps) {
       const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const mOracles = (archive.oracles || []).filter((o) => Number(o.at || 0) >= monthStart);
       const mLanterns = (archive.lanterns || []).filter((l) => Number(l.at || 0) >= monthStart);
-      const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || 0) >= monthStart);
+      const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || r.at || 0) >= monthStart);
       const mDew = (archive.dewdrops || []).filter((d) => Number(d.at || 0) >= monthStart);
       const mFocus = mDew.reduce((acc, d) => acc + Number(d.minutes || 0), 0) || Number(archive.focusMinutes || 0);
       const highlights = [
@@ -240,12 +237,12 @@ export function createArchiveUI(deps) {
       ].filter(Boolean);
       const unlocked = isCollectorUnlocked();
       listHtml = `
-        <div class="card-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-            <strong style="color:var(--ley-stroke)">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
+        <article class="card-box archive-card">
+          <div class="capsule-meta-row">
+            <strong class="archive-card-title">${escapeHtml(t('almanacCardTitle', { month: monthLabel }))}</strong>
             <span class="season-tag">${unlocked ? t('almanacBadgeVip') : t('almanacBadgePreview')}</span>
           </div>
-          <div class="muted" style="line-height:1.8">
+          <div class="muted" style="line-height:1.75;margin-top:4px">
             ${escapeHtml(t('almanacSummaryLine', {
               oracles: mOracles.length,
               lanterns: mLanterns.length,
@@ -254,47 +251,47 @@ export function createArchiveUI(deps) {
             }))}
           </div>
           ${highlights.length ? `
-            <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
-              ${highlights.map((h) => `<div style="color:var(--gold);font-size:12px">「${escapeHtml(h)}」</div>`).join('')}
+            <div class="archive-almanac-quotes">
+              ${highlights.map((h) => `<div class="archive-quote is-gold">「${escapeHtml(h)}」</div>`).join('')}
             </div>
           ` : `<div class="muted" style="margin-top:8px">${escapeHtml(t('almanacEmptyQuote'))}</div>`}
-          <div class="actions" style="margin-top:10px">
-            <button class="btn small glass active" id="exportAlmanacBtn">${t('almanacExportBtn')}</button>
+          <div class="archive-card-foot">
+            <div class="archive-foot-main">
+              <button class="btn small glass active" type="button" id="exportAlmanacBtn">${t('almanacExportBtn')}</button>
+            </div>
           </div>
-        </div>
+        </article>
       `;
     } else {
-      listHtml = archive.oracles.length
-        ? archive.oracles.map((o, idx) => {
+      const oracles = archive.oracles || [];
+      listHtml = oracles.length
+        ? `<div class="archive-list">${oracles.map((o, idx) => {
             const { c1, c2, season } = getSeasonStripColors(o.day);
             const dayNum = Math.floor(o.day || state.day);
             return `
-            <div class="card-box capsule-card" style="--cap-c1:${c1};--cap-c2:${c2}">
+            <article class="card-box capsule-card archive-card" style="--cap-c1:${c1};--cap-c2:${c2}">
               <div class="capsule-meta-row">
-                <span class="muted">${escapeHtml(t('archiveOracleQ', { q: o.question }))}</span>
+                <span class="archive-question">${escapeHtml(t('archiveOracleQ', { q: o.question }))}</span>
                 <span class="season-tag">D${dayNum} · ${escapeHtml(getLocalizedSeasonName(season))}</span>
               </div>
-              <div class="muted" style="font-size:11px;margin-bottom:4px">${escapeHtml(fmtTime(o.at))}</div>
-              <strong style="color:var(--ley-stroke)">「${escapeHtml(o.answer)}」</strong>
-              <div class="capsule-actions">
-                <button class="btn small glass oracle-rewind-btn" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
-                <button class="btn small glass active oracle-reexport-btn" data-idx="${idx}">${t('capsuleReexportOracleBtn')}</button>
+              <div class="archive-submeta">${escapeHtml(fmtTime(o.at))}</div>
+              <div class="archive-quote is-highlight">「${escapeHtml(o.answer)}」</div>
+              <div class="archive-card-foot">
+                <div class="archive-foot-main">
+                  <button class="btn small glass oracle-rewind-btn" type="button" data-idx="${idx}">${t('capsuleRewindBtn')}</button>
+                  <button class="btn small glass active oracle-reexport-btn" type="button" data-idx="${idx}">${t('capsuleReexportOracleBtn')}</button>
+                </div>
+                <button class="btn small archive-delete-btn" type="button" data-del-kind="oracles" data-del-idx="${idx}" aria-label="${escapeHtml(t('archiveDeleteBtn'))}">${escapeHtml(t('archiveDeleteBtn'))}</button>
               </div>
-            </div>`;
-          }).join('')
-        : `<p class="muted">${t('archiveOraclesEmpty')}</p>`;
+            </article>`;
+          }).join('')}</div>`
+        : `<div class="archive-empty">${t('archiveOraclesEmpty')}</div>`;
     }
 
     const dewCount = Array.isArray(archive.dewdrops) ? archive.dewdrops.length : 0;
     const focusMins = Number(archive.focusMinutes || 0);
     const totalActs = (archive.oracles?.length || 0) + (archive.lanterns?.length || 0) + (archive.relics?.length || 0);
     const ageLv = (totalActs >= 16 || focusMins >= 60) ? 3 : ((totalActs >= 8 || focusMins >= 30) ? 2 : ((totalActs >= 3 || focusMins >= 15) ? 1 : 0));
-    const ageHtml = ageLv > 0
-      ? `<div class="focus-stats-bar">⛰ ${escapeHtml(t(`ageLevel_${ageLv}`))}</div>`
-      : '';
-    const focusHtml = dewCount > 0
-      ? `<div class="focus-stats-bar">✦ ${escapeHtml(t('focusStatsLabel', { mins: focusMins, count: dewCount }))}</div>`
-      : '';
 
     const placedRelics = (archive.relics || []).filter((r) => r.placed);
     const kinds = new Set(placedRelics.map((r) => r.kind || ''));
@@ -304,28 +301,70 @@ export function createArchiveUI(deps) {
     }
     if (kinds.has('hourglass') || kinds.has('chrono_watch')) synergies.push(t('synergyChrono'));
     if (kinds.has('wind_chime') || kinds.has('bell') || kinds.has('crescent')) synergies.push(t('synergyHalo'));
-    const synergyHtml = synergies.length > 0
-      ? `<div class="focus-stats-bar">✧ ${escapeHtml(t('synergyPrefix'))}${escapeHtml(synergies.join(' · '))}</div>`
+
+    const summaryChips = [];
+    if (ageLv > 0) summaryChips.push(`<span class="archive-stat-chip">⛰ ${escapeHtml(t(`ageLevel_${ageLv}`))}</span>`);
+    if (dewCount > 0) summaryChips.push(`<span class="archive-stat-chip">✦ ${escapeHtml(t('focusStatsLabel', { mins: focusMins, count: dewCount }))}</span>`);
+    if (synergies.length > 0) summaryChips.push(`<span class="archive-stat-chip">✧ ${escapeHtml(t('synergyPrefix'))}${escapeHtml(synergies.join(' · '))}</span>`);
+    const summaryHtml = summaryChips.length
+      ? `<div class="archive-summary-strip">${summaryChips.join('')}</div>`
       : '';
 
     containerEl.innerHTML = `
-      ${ageHtml}
-      ${focusHtml}
-      ${synergyHtml}
-      <div class="tab-bar">
-        <button class="btn small glass ${activeTab === 'relics' ? 'active' : ''}" data-tab="relics">${t('tabRelics', { n: archive.relics.length })}</button>
-        <button class="btn small glass ${activeTab === 'lanterns' ? 'active' : ''}" data-tab="lanterns">${t('tabLanterns', { n: archive.lanterns.length })}</button>
-        <button class="btn small glass ${activeTab === 'oracles' ? 'active' : ''}" data-tab="oracles">${t('tabOracles', { n: archive.oracles.length })}</button>
-        <button class="btn small glass ${activeTab === 'timeline' ? 'active' : ''}" data-tab="timeline">${t('tabTimeline')}</button>
-        <button class="btn small glass ${activeTab === 'almanac' ? 'active' : ''}" data-tab="almanac">${t('tabAlmanac')}</button>
+      <div class="archive-shell">
+        ${summaryHtml}
+        <div class="archive-tab-bar" role="tablist">
+          <button class="archive-subtab ${activeTab === 'relics' ? 'active' : ''}" type="button" role="tab" aria-selected="${activeTab === 'relics'}" data-tab="relics">${t('tabRelics', { n: (archive.relics || []).length })}</button>
+          <button class="archive-subtab ${activeTab === 'lanterns' ? 'active' : ''}" type="button" role="tab" aria-selected="${activeTab === 'lanterns'}" data-tab="lanterns">${t('tabLanterns', { n: (archive.lanterns || []).length })}</button>
+          <button class="archive-subtab ${activeTab === 'oracles' ? 'active' : ''}" type="button" role="tab" aria-selected="${activeTab === 'oracles'}" data-tab="oracles">${t('tabOracles', { n: (archive.oracles || []).length })}</button>
+          <button class="archive-subtab ${activeTab === 'timeline' ? 'active' : ''}" type="button" role="tab" aria-selected="${activeTab === 'timeline'}" data-tab="timeline">${t('tabTimeline')}</button>
+          <button class="archive-subtab ${activeTab === 'almanac' ? 'active' : ''}" type="button" role="tab" aria-selected="${activeTab === 'almanac'}" data-tab="almanac">${t('tabAlmanac')}</button>
+        </div>
+        <div class="archive-panel">${listHtml}</div>
       </div>
-      <div>${listHtml}</div>
     `;
+
+    // Keep active subtab scrolled nicely into view on narrow phones
+    const activeTabBtn = containerEl.querySelector('.archive-subtab.active');
+    if (activeTabBtn && typeof activeTabBtn.scrollIntoView === 'function') {
+      activeTabBtn.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+    }
 
     containerEl.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.onclick = () => {
         onTabChange?.(btn.dataset.tab);
         renderArchiveInto(containerEl, btn.dataset.tab, onTabChange);
+      };
+    });
+
+    // Two-tap inline delete confirmation (safe on touch screens, no ugly browser alert)
+    containerEl.querySelectorAll('.archive-delete-btn').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.dataset.confirming === '1') {
+          const ok = deleteArchiveItem(btn.dataset.delKind, btn.dataset.delIdx);
+          if (ok) {
+            audio.playChime(329.63);
+            showToast(t('archiveDeletedToast'));
+            renderArchiveInto(containerEl, activeTab, onTabChange);
+          }
+          return;
+        }
+        // Reset any other armed delete buttons
+        containerEl.querySelectorAll('.archive-delete-btn[data-confirming="1"]').forEach((other) => {
+          other.dataset.confirming = '0';
+          other.classList.remove('confirming');
+          other.textContent = t('archiveDeleteBtn');
+        });
+        btn.dataset.confirming = '1';
+        btn.classList.add('confirming');
+        btn.textContent = t('archiveDeleteConfirmBtn');
+        setTimeout(() => {
+          if (btn.isConnected && btn.dataset.confirming === '1') {
+            btn.dataset.confirming = '0';
+            btn.classList.remove('confirming');
+            btn.textContent = t('archiveDeleteBtn');
+          }
+        }, 3200);
       };
     });
 
@@ -404,7 +443,7 @@ export function createArchiveUI(deps) {
         const monthLabel = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const mOracles = (archive.oracles || []).filter((o) => Number(o.at || 0) >= monthStart);
         const mLanterns = (archive.lanterns || []).filter((l) => Number(l.at || 0) >= monthStart);
-        const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || 0) >= monthStart);
+        const mRelics = (archive.relics || []).filter((r) => Number(r.claimedAt || r.at || 0) >= monthStart);
         const mDew = (archive.dewdrops || []).filter((d) => Number(d.at || 0) >= monthStart);
         const mFocus = mDew.reduce((acc, d) => acc + Number(d.minutes || 0), 0) || Number(archive.focusMinutes || 0);
         exportMonthlyAlmanacCard?.({

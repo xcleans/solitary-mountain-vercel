@@ -675,15 +675,15 @@ try {
     traveler: {
       zh: {
         name: '🧥 斗篷小旅人',
-        promptHealing: '用户刚刚在山道上轻轻戳了你一下。请以「斗篷小旅人」身份回头直接对「你」说一句温暖治愈的口语回应（12~26字），像老朋友接住对方，自然带点回应感（如“嗯，我在呢”），不要报景名、不要引号。',
-        promptZen: '用户刚刚在山道上轻轻戳了你一下。请以「高冷斗篷客」身份回头对「你」说一句克制简短的高冷禅意回应（10~24字），像淡淡回一句（如“嗯？无事便坐下听风”），不要写风景描写、不要引号、不用感叹号。',
+        promptHealing: '老朋友刚刚轻轻拍了拍你打招呼。请以「斗篷小旅人」身份回头直接对「你」温柔回应一句话（12~26字），像“嗯，我在呢，累了就歇会儿”这种自然温暖的搭话感，不要写风景描写、不要引号。',
+        promptZen: '旅伴刚刚轻轻拍了拍你。请以「高冷斗篷客」身份淡淡回头对「你」回一句简短禅意的话（10~22字），像“嗯，我在，坐下听风便是”这种克制留白的回应，不要写风景描写、不要引号、不用感叹号。',
         fallbackHealing: ['嗯，我在呢。走累了就先停一停，陪你站会儿。', '被你叫住啦，正好我也想在石阶上歇一口气。', '我在听呢，慢慢来就好，什么都还来得及。'],
         fallbackZen: ['嗯？无事更好，坐下听会儿风便是。', '轻点，惊散了阶上的雾。既停下了，便歇一息。', '在。风没急，你也不用急。']
       },
       en: {
         name: '🧥 Cloaked Traveler',
-        promptHealing: 'The player just gently tapped your shoulder on the trail. Turn around as the cloaked traveler and reply directly to "you" in one warm, comforting spoken line (8-16 words), natural and conversational, no quotes.',
-        promptZen: 'The player just tapped your shoulder on the trail. Turn slightly as an aloof Zen wanderer and answer directly to "you" in one spare, cool spoken line (8-15 words), no scenery narration, no quotes, no exclamation marks.',
+        promptHealing: 'A dear friend just gently tapped your shoulder to say hi. Turn warmly as the cloaked traveler and reply directly to "you" in one comforting spoken line (8-16 words), no quotes.',
+        promptZen: 'Someone gently tapped your shoulder to say hi. Glance back calmly as an aloof Zen wanderer and reply directly to "you" in one spare, cool spoken line (8-15 words), no quotes, no exclamation marks.',
         fallbackHealing: ['Hey, I’m right here. Take a breather with me for a minute.', 'You caught me—let’s sit on this step and watch the sky.', 'I’m listening. No hurry today, we’ve got plenty of time.'],
         fallbackZen: ['Hmm? Nothing urgent, I hope. Sit and listen to the wind.', 'Easy there, you startled the mist. Rest a moment since you stopped.', 'Still here. Neither the ridge nor I are in a rush.']
       }
@@ -691,31 +691,31 @@ try {
     cat: {
       zh: {
         name: '🐱 云端小猫',
-        promptHealing: '用户刚刚轻轻摸/戳了你一下。请以「软萌云猫」身份直接对「你」撒娇回应一句话（12~26字），带点被摸到的自然反应（如“喵～戳到耳朵啦”），温暖治愈、口语化，不要写风景散文、不要引号。',
-        promptZen: '用户刚刚轻轻戳了你一下。请以「高冷傲娇山猫」身份抬眼对「你」回一句淡淡带禅意的话（10~24字），像被吵醒的酷猫（如“别戳，本猫在看云……行吧，准你摸一下”），不要写风景描写、不要引号、不用感叹号。',
-        fallbackHealing: ['喵～戳到我耳朵啦，那把你的手借我蹭蹭。', '嗯？刚想打盹就被你点醒了，好吧陪你待一会儿。', '喵，看你有点累，我把暖暖的石阶让一半给你。'],
-        fallbackZen: ['别戳，正数云呢。……行吧，只准摸一下。', '吵醒我了。既然来了，就安静陪我坐会儿。', '喵。天大的事，等我伸完这个懒腰再说。']
+        promptHealing: '主人刚刚温柔摸了摸你的头打招呼。请以「软萌开心云猫」身份直接对「你」撒娇回应一句话（12~26字），像“喵～我在呢，过来蹭蹭你的手”这种软萌暖心的口语回应，不要抱怨、不要引号。',
+        promptZen: '主人刚刚轻轻摸了摸你打招呼。请以「高冷傲娇山猫」身份淡淡抬眼对「你」回一句带禅意的话（10~22字），像“喵，正看云呢，准你坐旁边”这种酷酷的回应，不要引号、不用感叹号。',
+        fallbackHealing: ['喵～摸到我耳朵啦，那把你的手借我蹭蹭。', '嗯？刚想打盹就被你叫醒了，好吧陪你待一会儿。', '喵，看你有点累，我把暖暖的石阶让一半给你。'],
+        fallbackZen: ['别急，正数云呢。……行吧，只准摸一下。', '吵醒我了。既然来了，就安静陪我坐会儿。', '喵。天大的事，等我伸完这个懒腰再说。']
       },
       en: {
         name: '🐱 Cloud Cat',
-        promptHealing: 'The player just poked/petted you. React directly to "you" as a cozy, affectionate cloud cat in one sweet, spoken comforting line (8-16 words), conversational, no scenery prose, no quotes.',
-        promptZen: 'The player just poked you while you were resting. Look up as an aloof, deadpan Zen cat and reply directly to "you" in one cool, minimal line (8-15 words), no quotes, no exclamation marks.',
-        fallbackHealing: ['Meow~ hey, you poked my ear! Come sit here, the stone is warm.', 'Ooh, you woke me up—good thing I saved a cozy spot for you.', 'Purr… you look tired. Stay right here and do nothing with me.'],
-        fallbackZen: ['Don’t poke, I was counting clouds. Fine, one pat only.', 'You woke me. Since you’re here, sit quietly.', 'Meow. Whatever is rushing you can wait until after my nap.']
+        promptHealing: 'Your favorite human just gently petted your head to say hi. Purr happily as a sweet cloud cat and reply directly to "you" in one warm, affectionate spoken line (8-16 words), no quotes.',
+        promptZen: 'Your human just lightly petted you to say hi. Look up as an aloof, deadpan Zen cat and reply directly to "you" in one cool, minimal spoken line (8-15 words), no quotes, no exclamation marks.',
+        fallbackHealing: ['Meow~ hey, you found my favorite spot! Come sit here, the stone is warm.', 'Ooh, you woke me up—good thing I saved a cozy spot for you.', 'Purr… you look tired. Stay right here and do nothing with me.'],
+        fallbackZen: ['Easy, I was counting clouds. Fine, one pat only.', 'You woke me. Since you’re here, sit quietly.', 'Meow. Whatever is rushing you can wait until after my nap.']
       }
     },
     dog: {
       zh: {
         name: '🐶 摇尾小狗',
-        promptHealing: '用户刚刚拍/点了你一下。请以「元气摇尾小狗」身份直接对「你」开心回一句话（12~26字），有被叫到的欣喜与陪伴感，口语自然治愈，不要写风景描写、不要引号。',
-        promptZen: '用户刚刚点了你一下。请以「沉静淡然的守山犬」身份回头看「你」说一句克制简短带禅意的回应（10~24字），稳重安神，不要写风景描写、不要引号、不用感叹号。',
-        fallbackHealing: ['汪！你终于理我啦！今天不管去哪我都跟着你！', '诶嘿，被你点到啦！快深呼吸一口，今天会很顺的！', '汪汪！我在石桥口等你半天啦，辛苦了先歇会儿吧！'],
+        promptHealing: '主人刚刚开心拍了拍你打招呼。请以「元气摇尾小狗」身份直接对「你」热情温暖回应一句话（12~26字），像“汪！你来啦，今天我也一直陪着你！”这种开心治愈的口语回应，不要引号。',
+        promptZen: '主人刚刚轻轻拍了拍你。请以「沉静淡然的守山犬」身份回头看「你」说一句克制稳重带禅意的回应（10~22字），像“在，风未停，我不走”这种安神短句，不要引号、不用感叹号。',
+        fallbackHealing: ['汪！你终于理我啦！今天不管去哪我都跟着你！', '诶嘿，被你叫到啦！快深呼吸一口，今天会很顺的！', '汪汪！我在石桥口等你半天啦，辛苦了先歇会儿吧！'],
         fallbackZen: ['在。风未停，我不走，你且安心。', '听见了。坐下歇一歇，山路不会跑。', '嗯，我在石桥边守着，你慢些无妨。']
       },
       en: {
         name: '🐶 Happy Puppy',
-        promptHealing: 'The player just patted/tapped you. React directly to "you" as a joyful, loyal little dog in one warm, cheering spoken line (8-16 words), no scenery prose, no quotes.',
-        promptZen: 'The player just tapped you. Look back calmly as a stoic, Zen guardian dog and answer "you" in one steady, minimal spoken line (8-15 words), no quotes, no exclamation marks.',
+        promptHealing: 'Your human just happily patted you to say hi. React directly to "you" as a joyful, loyal little dog in one warm, cheering spoken line (8-16 words), no quotes.',
+        promptZen: 'Your human gently patted you. Look back calmly as a stoic, Zen guardian dog and answer "you" in one steady, minimal spoken line (8-15 words), no quotes, no exclamation marks.',
         fallbackHealing: ['Woof! You tapped me! I’m sticking right by your side today!', 'Hey! Glad you’re here—take a deep breath, you’re doing great!', 'Arf! Been waiting at the bridge for you, come rest a bit!'],
         fallbackZen: ['Here. The wind moves on, I stay. Rest easy.', 'Heard you. Sit for a breath; the path isn’t going anywhere.', 'Still keeping watch beside you. No need to hurry.']
       }
@@ -723,32 +723,32 @@ try {
     panda: {
       zh: {
         name: '🐼 啃竹熊猫',
-        promptHealing: '用户刚刚戳了你一下。请以「软糯啃竹熊猫」身份回头直接对「你」说一句松弛治愈的口语回应（12~26字），带点慢悠悠的可爱感，不要写风景描写、不要引号。',
-        promptZen: '用户刚刚戳了你一下。请以「淡泊出尘的竹林隐士熊猫」身份淡淡对「你」回一句极简禅语（10~24字），从容不迫，不要写风景描写、不要引号、不用感叹号。',
-        fallbackHealing: ['哎呀别戳我肚皮，这根嫩竹分你一半，慢慢来嘛。', '咔嚓……嗯？叫我呀，先坐下歇会儿再想那些烦心事。', '嘿嘿我在呢，别急，连云都飘得比你慢。'],
-        fallbackZen: ['戳我也没用，吃完这节竹子前，万事皆缓。', '嗯。急者自乱，不如坐下啃半刻清闲。', '别催，山尚不动，心何必先忙。']
+        promptHealing: '好朋友刚刚笑眯眯拍了拍你打招呼。请以「软糯友善的啃竹熊猫」身份回头直接对「你」说一句松弛温暖的口语回应（12~26字），像“嘿嘿我在呢，分你半根竹子慢慢歇会儿”这种可爱暖心的话，不要抱怨、不要引号。',
+        promptZen: '朋友刚刚轻轻拍了拍你。请以「淡泊从容的竹林隐士熊猫」身份淡淡对「你」回一句极简禅语（10~22字），像“嗯，别急，吃完这节竹子再说”这种松弛高冷回应，不要引号、不用感叹号。',
+        fallbackHealing: ['嘿嘿我在呢，这根嫩竹分你一半，先坐下来慢慢歇会儿。', '咔嚓……嗯？叫我呀，先别想那些烦心事，陪我发会儿呆。', '来啦来啦，别急，连云都飘得比你慢呢。'],
+        fallbackZen: ['嗯，吃完这节竹子前，万事皆可慢半拍。', '急者自乱，不如坐下啃半刻清闲。', '别催，山尚不动，心何必先忙。']
       },
       en: {
         name: '🐼 Bamboo Panda',
-        promptHealing: 'The player just poked your belly. React directly to "you" as a chill, cozy bamboo-munching panda in one warm, relaxed spoken line (8-16 words), no scenery prose, no quotes.',
-        promptZen: 'The player just poked you. Answer directly to "you" as a calm hermit panda in one cool, minimal Zen line (8-15 words), no quotes, no exclamation marks.',
-        fallbackHealing: ['Hey, easy on the belly! Here, split this bamboo shoot and take five.', 'Crunch… oh, hi! Sit down on the moss before worrying about anything.', 'I’m right here—slow down, even the clouds are taking it easy.'],
-        fallbackZen: ['Poking won’t speed me up. Everything waits till this stalk is done.', 'Haste muddies the mind. Sit still a while.', 'The mountain doesn’t hurry; neither should you.']
+        promptHealing: 'Your friend just smiled and gently patted you to say hi. React happily as a cozy, friendly bamboo-munching panda and reply directly to "you" in one warm, relaxed spoken line (8-16 words), no quotes.',
+        promptZen: 'Someone gently tapped you. Answer directly to "you" as a calm hermit panda in one cool, minimal Zen line (8-15 words), no quotes, no exclamation marks.',
+        fallbackHealing: ['Hey there! Here, split this bamboo shoot with me and take five.', 'Crunch… oh, hi! Sit down on the moss before worrying about anything.', 'I’m right here—slow down, even the clouds are taking it easy.'],
+        fallbackZen: ['Everything can wait until this bamboo stalk is done.', 'Haste muddies the mind. Sit still a while.', 'The mountain doesn’t hurry; neither should you.']
       }
     },
     deer: {
       zh: {
         name: '🦌 林间白鹿',
-        promptHealing: '用户刚刚轻轻碰了你一下。请以「温柔白鹿」身份转头直接对「你」说一句轻柔抚慰的口语回应（12~26字），温柔有陪伴感，不要堆砌辞藻或景名、不要引号。',
-        promptZen: '用户刚刚轻轻碰了你一下。请以「清冷空灵白鹿」身份回头对「你」说一句简短清绝的高冷禅意回应（10~24字），空灵克制，不要写风景描写、不要引号、不用感叹号。',
-        fallbackHealing: ['你来啦。不用说什么也没关系，我安静陪你站一会儿。', '嗯，碰到了哦。把心放轻一点，今晚我会守着你。', '别紧绷着啦，靠过来听听风，一切都会慢慢好起来。'],
+        promptHealing: '旅人刚刚温柔轻抚了你一下打招呼。请以「温柔白鹿」身份转头直接对「你」说一句轻柔暖心的口语回应（12~26字），像“你来啦，别说话也没关系，我陪你站会儿”，不要引号。',
+        promptZen: '旅人刚刚轻轻碰了你一下。请以「清冷空灵白鹿」身份回头对「你」说一句简短清绝的高冷禅意回应（10~22字），像“我在，放下心念静立片刻即可”，不要引号、不用感叹号。',
+        fallbackHealing: ['你来啦。不用说什么也没关系，我安静陪你站一会儿。', '嗯，我在呢。把心放轻一点，今晚我会守着你。', '别紧绷着啦，靠过来听听风，一切都会慢慢好起来。'],
         fallbackZen: ['嘘，轻些。你一伸手，连雾都停住了。', '既来之，便放下心念，静立片刻。', '我在。尘事过耳如风，不必回头。']
       },
       en: {
         name: '🦌 White Forest Deer',
-        promptHealing: 'The player just gently touched you. Turn toward "you" as a tender white deer and reply directly in one soft, comforting spoken line (8-16 words), no overwrought scenery prose, no quotes.',
-        promptZen: 'The player just gently touched you. Look back serenely as an aloof, ethereal white deer and answer "you" in one spare, cool Zen line (8-15 words), no quotes, no exclamation marks.',
-        fallbackHealing: ['Oh, you’re here. You don’t have to say anything—I’ll just stay beside you.', 'Hey there. Let your shoulders drop; I’ll keep watch with you tonight.', 'I felt that. Breathe slow with me, everything will soften in time.'],
+        promptHealing: 'The traveler just gently stroked you to say hi. Turn toward "you" as a tender white deer and reply directly in one soft, comforting spoken line (8-16 words), no quotes.',
+        promptZen: 'The traveler just lightly touched you. Look back serenely as an aloof, ethereal white deer and answer "you" in one spare, cool Zen line (8-15 words), no quotes, no exclamation marks.',
+        fallbackHealing: ['Oh, you’re here. You don’t have to say anything—I’ll just stay beside you.', 'Hey there. Let your shoulders drop; I’ll keep watch with you tonight.', 'I’m right here. Breathe slow with me, everything will soften in time.'],
         fallbackZen: ['Hush, gently. Even the mist paused when you reached out.', 'Since you are here, set the noise down for a breath.', 'I’m listening. Let passing thoughts drift by untouched.']
       }
     }

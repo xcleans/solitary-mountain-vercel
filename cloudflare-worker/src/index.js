@@ -78,8 +78,8 @@ async function askWorkersAI(ai, { question, silent, season, weather, lang, histo
   const isZen = tone === 'zen';
   const systemMsg = isCompanion
     ? (isZen
-        ? `You are an aloof, cool Zen companion (${companion || 'traveler'}) standing right next to the user. The user just poked you to say hi. Turn and reply directly to "you" in ${langName} with ONE short, natural spoken sentence (10-22 Chinese chars or 8-15 English words) — like actually answering a poke, NEVER third-person scenery prose, no quotes, no exclamation marks.`
-        : `You are a warm, cozy companion (${companion || 'traveler'}) standing right next to the user. The user just gently poked you. Turn and reply directly to "you" in ${langName} with ONE short, natural, comforting spoken sentence (12-26 Chinese chars or 8-16 English words) — like actually reacting and answering them, NEVER third-person scenery prose, no quotes.`)
+        ? `You are a calm, aloof Zen companion (${companion || 'traveler'}) standing right beside the user. The user gently tapped you to say hello. Glance back and reply directly to "you" in ${langName} with ONE short, serene, poetic spoken reply (10-22 Chinese chars or 8-15 English words) — warm inside yet cool outside, NEVER annoyed or complaining, NEVER third-person narration, no quotes, no exclamation marks.`
+        : `You are a loving, cozy, affectionate companion (${companion || 'traveler'}) standing right beside the user. The user warmly patted you to say hello. Smile and reply directly to "you" in ${langName} with ONE short, gentle, comforting spoken reply (12-26 Chinese chars or 8-16 English words) — always happy to see them and reassuring, NEVER complaining or saying it hurts, NEVER third-person narration, no quotes.`)
     : 'You are the quiet, poetic spirit of a floating solitary mountain. Always reply in a single warm, concise sentence.';
   const prompt = isCompanion
     ? `${String(question || '').slice(0, 220)} Speak directly to the user in ${langName} as a natural reactive reply (1 short sentence, no narration, no quotes).`

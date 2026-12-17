@@ -10,14 +10,14 @@ const SILENT_PROMPTS = {
 export default async function handler(req, res) {
   if (applyCors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-  const { question, silent, planetId, season, weather, lang, history, collector } = req.body || {};
+  const { question, silent, planetId, season, weather, lang, history, collector, mode, companion, tone, mountainForm } = req.body || {};
   const limit = collector ? 60 : 20;
   if (!(await checkRateLimit(req, limit, collector ? 'oracle_vip' : 'oracle'))) {
     return res.status(429).json({ ok: false, error: 'Too many requests' });
   }
 
   const lc = String(lang || 'zh').toLowerCase().startsWith('en') ? 'en' : (String(lang || 'zh').toLowerCase().startsWith('ja') ? 'ja' : 'zh');
-  const rawQ = cleanText(question, 160);
+  const rawQ = cleanText(question, 220);
   const effectiveQ = rawQ || (silent ? SILENT_PROMPTS[lc] : '');
   if (!effectiveQ) return res.status(400).json({ ok: false, error: 'Missing question' });
 
@@ -37,7 +37,11 @@ export default async function handler(req, res) {
     season: cleanText(season, 24),
     weather: cleanText(weather, 24),
     lang: lc,
-    history: safeHistory
+    history: safeHistory,
+    mode: mode === 'companion' ? 'companion' : 'oracle',
+    companion: cleanId(companion, 20),
+    tone: tone === 'zen' || tone === 'healing' ? tone : '',
+    mountainForm: cleanText(mountainForm, 32)
   });
   return res.status(200).json({ ok: true, ...result });
 }

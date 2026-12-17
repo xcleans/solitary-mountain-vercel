@@ -673,29 +673,90 @@ try {
 
   const COMPANION_PERSONAS = {
     traveler: {
-      zh: { name: '🧥 斗篷小旅人', prompt: '请以「浮山上的斗篷小旅人」口吻，结合此刻山景写一句 28 字以内温暖治愈、略带哲思的短语，不要引号。', fallback: ['山道弯弯绕绕，但每一步都算作风景。', '我替你把灯提在山腰，走累了就来古亭歇一口气。', '风吹过松针的声音，像在说一切都来得及。'] },
-      en: { name: '🧥 Cloaked Traveler', prompt: 'Speak as a gentle cloaked traveler walking a floating mountain. Write one poetic, comforting line under 18 words, no quotes.', fallback: ['Every winding stone step is already part of the view.', 'I left my lantern glowing on the ridge whenever you need a pause.', 'The pines whisper that you are right on time.'] }
+      zh: {
+        name: '🧥 斗篷小旅人',
+        promptHealing: '请以「浮山上的斗篷小旅人」口吻，用温暖治愈、贴心陪伴的语气，结合此刻山景写一句 28 字以内安慰人的短语，不要引号。',
+        promptZen: '请以「浮山上的独行斗篷客」口吻，用高冷清绝、极简禅意的语气，结合此刻山景写一句 26 字以内留白诗语，不要引号，不用感叹号。',
+        fallbackHealing: ['山道弯弯绕绕，但每一步都算作风景，我陪你慢慢走。', '我替你把灯提在山腰，走累了就来古亭歇一口气。', '风吹过松针的声音，像在说一切都还来得及。'],
+        fallbackZen: ['云去山不留，人来风不问。', '灯火只照三尺石阶，远处的雾自有它的归期。', '万壑皆寂时，脚步声便是最轻的回答。']
+      },
+      en: {
+        name: '🧥 Cloaked Traveler',
+        promptHealing: 'Speak as a warm, comforting cloaked traveler on a floating mountain. Write one tender healing line under 18 words, no quotes.',
+        promptZen: 'Speak as an aloof, minimalist mountain wanderer. Write one cool, poetic Zen aphorism under 16 words, no quotes, no exclamation marks.',
+        fallbackHealing: ['Every winding stone step is already part of the view—no need to hurry.', 'I left my lantern glowing on the ridge whenever you need a warm pause.', 'The pines whisper that you are right on time.'],
+        fallbackZen: ['Clouds pass without permission; the ridge keeps its silence.', 'A lantern lights one stone; the mist keeps the rest.', 'When the valley stills, the wind needs no answer.']
+      }
     },
     cat: {
-      zh: { name: '🐱 云端小猫', prompt: '请以「浮山上的慵懒云猫」口吻，结合此刻天气写一句 26 字以内软萌治愈的话，可带一声轻轻的喵，不要引号。', fallback: ['喵～石阶晒得暖暖的，不如先伸个懒腰再想心事。', '喵，我帮你把刚才那朵发愁的云拍散啦。', '山风软软的，今天也允许自己什么都不做一会儿。'] },
-      en: { name: '🐱 Cloud Cat', prompt: 'Speak as a cozy cloud cat resting on a floating mountain. Write one gentle, playful comforting line under 18 words, no quotes.', fallback: ['Meow~ the sun-warmed stone step says it is time for a slow stretch.', 'I batted away that heavy little cloud for you. Rest easy.', 'Even a mountain takes a nap between breezes.'] }
+      zh: {
+        name: '🐱 云端小猫',
+        promptHealing: '请以「浮山上的软萌云猫」口吻，用温暖治愈、撒娇陪伴的语气，结合此刻天气写一句 26 字以内的话，可带一声轻轻的喵，不要引号。',
+        promptZen: '请以「浮山上的高冷山猫」口吻，用漫不经心、略带傲娇又清冷禅意的语气，写一句 24 字以内的短语，不要引号，不用感叹号。',
+        fallbackHealing: ['喵～石阶晒得暖暖的，不如先伸个懒腰再想心事。', '喵，我帮你把刚才那朵发愁的云拍散啦。', '山风软软的，今天也允许自己什么都不做一会儿。'],
+        fallbackZen: ['看云百年，不如石上小憩片刻。', '人类总爱追风，风其实从不回头。', '喵。星河自转，不必替明天操心。']
+      },
+      en: {
+        name: '🐱 Cloud Cat',
+        promptHealing: 'Speak as a cozy, affectionate cloud cat on a floating mountain. Write one soft healing line under 18 words, no quotes.',
+        promptZen: 'Speak as an aloof, Zen mountain cat observing the cosmos. Write one cool, detached poetic line under 16 words, no quotes, no exclamation marks.',
+        fallbackHealing: ['Meow~ the sun-warmed stone step says it is time for a slow stretch.', 'I batted away that heavy little cloud for you. Rest easy.', 'Even a mountain takes a nap between breezes.'],
+        fallbackZen: ['A hundred drifting clouds are worth less than one quiet nap.', 'Mortals chase the wind; the wind never looks back.', 'Stars turn on their own schedule. Sit still.']
+      }
     },
     dog: {
-      zh: { name: '🐶 摇尾小狗', prompt: '请以「浮山上的元气摇尾小狗」口吻，写一句 26 字以内热情忠诚、让人会心一笑的鼓励短语，不要引号。', fallback: ['汪！你一回来整座山的松果都跟着开心起来了！', '不管今天走了多远，我都在石桥口等你一起看云！', '汪汪！刚才追了一片落叶，送给你当今日幸运签！'] },
-      en: { name: '🐶 Happy Puppy', prompt: 'Speak as a joyful little dog trotting on a floating mountain. Write one warm, cheerful line under 18 words, no quotes.', fallback: ['Woof! The whole ridge brightened the moment you came back!', 'I chased a drifting leaf across the bridge just to bring it to you!', 'Whatever today held, I am glad we are watching the sky together!'] }
+      zh: {
+        name: '🐶 摇尾小狗',
+        promptHealing: '请以「浮山上的元气摇尾小狗」口吻，用温暖治愈、热情忠诚的语气写一句 26 字以内让人会心一笑的鼓励短语，不要引号。',
+        promptZen: '请以「浮山上静坐观云的守山犬」口吻，用沉静淡然、略带禅意与克制的语气写一句 24 字以内短语，不要引号，不用感叹号。',
+        fallbackHealing: ['汪！你一回来整座山的松果都跟着开心起来了！', '不管今天走了多远，我都在石桥口等你一起看云！', '汪汪！刚才追了一片落叶，送给你当今日幸运签！'],
+        fallbackZen: ['守石桥者不问归期，风至便知有人来。', '落叶归泥，山色如旧，静坐即安。', '群山无言，唯有足音与星辉相认。']
+      },
+      en: {
+        name: '🐶 Happy Puppy',
+        promptHealing: 'Speak as a joyful, loyal little dog on a floating mountain. Write one warm, healing cheerful line under 18 words, no quotes.',
+        promptZen: 'Speak as a calm, stoic guardian hound sitting on a mountain ridge. Write one serene Zen line under 16 words, no quotes, no exclamation marks.',
+        fallbackHealing: ['Woof! The whole ridge brightened the moment you came back!', 'I chased a drifting leaf across the bridge just to bring it to you!', 'Whatever today held, I am glad we are watching the sky together!'],
+        fallbackZen: ['A quiet watchman never hurries the tide of clouds.', 'Leaves settle where they must; stillness outlasts the storm.', 'The ridge remembers footsteps long after the noise fades.']
+      }
     },
     panda: {
-      zh: { name: '🐼 啃竹熊猫', prompt: '请以「浮山上的佛系啃竹小熊猫」口吻，写一句 26 字以内松弛感满满的治愈短语，不要引号。', fallback: ['咔嚓咔嚓……天大的事，也得先吃完这根嫩竹再说。', '滚圆一点挺好的，顺着山坡慢慢滚也能到想去的地方。', '别着急，云都飘得比你慢呢。'] },
-      en: { name: '🐼 Bamboo Panda', prompt: 'Speak as a relaxed panda munching bamboo on a floating mountain. Write one chill, comforting line under 18 words, no quotes.', fallback: ['Crunch, crunch… big worries can wait until after this bamboo shoot.', 'Even the clouds drift slower than you think—no rush today.', 'Take a slow seat on the moss; the mountain is not going anywhere.'] }
+      zh: {
+        name: '🐼 啃竹熊猫',
+        promptHealing: '请以「浮山上的软糯啃竹熊猫」口吻，用松弛温暖、治愈慢生活的语气写一句 26 字以内短语，不要引号。',
+        promptZen: '请以「浮山竹林里的清冷隐士熊猫」口吻，用淡泊出尘、极简禅意的语气写一句 24 字以内短语，不要引号，不用感叹号。',
+        fallbackHealing: ['咔嚓咔嚓……天大的事，也得先吃完这根嫩竹再说。', '滚圆一点挺好的，顺着山坡慢慢滚也能到想去的地方。', '别着急，云都飘得比你慢呢，先坐下来歇会儿吧。'],
+        fallbackZen: ['竹露滴石，急者自乱，缓者自明。', '一节青竹足以度日，万丈红尘不过浮烟。', '云尚不争先，何必催促脚下苔痕。']
+      },
+      en: {
+        name: '🐼 Bamboo Panda',
+        promptHealing: 'Speak as a gentle, cozy panda munching bamboo on a floating mountain. Write one warm, comforting line under 18 words, no quotes.',
+        promptZen: 'Speak as a serene hermit panda in a misty bamboo grove. Write one cool, minimal Zen line under 16 words, no quotes, no exclamation marks.',
+        fallbackHealing: ['Crunch, crunch… big worries can wait until after this bamboo shoot.', 'Even the clouds drift slower than you think—no rush today.', 'Take a slow seat on the moss; the mountain is not going anywhere.'],
+        fallbackZen: ['Dew falls on bamboo without haste; clarity comes the same way.', 'One green stalk suffices; the rest is passing mist.', 'Even moss takes years to claim a stone.']
+      }
     },
     deer: {
-      zh: { name: '🦌 林间白鹿', prompt: '请以「浮山上的空灵白鹿」口吻，结合星海与四季写一句 28 字以内清澈诗意的回应，不要引号。', fallback: ['鹿角沾过今夜星霜，愿你心里始终留有一片澄明苔原。', '静水映得出整片星海，安宁的心也是。', '不必追赶远方的光，你停驻的地方自有微风来访。'] },
-      en: { name: '🦌 White Forest Deer', prompt: 'Speak as a serene white deer on a floating star-sea mountain. Write one luminous poetic line under 18 words, no quotes.', fallback: ['Still water reflects the whole star-sea; a quiet heart does the same.', 'My antlers caught tonight’s starlight—may calm walk beside you.', 'Pause here; the gentlest wind always finds those who wait.'] }
+      zh: {
+        name: '🦌 林间白鹿',
+        promptHealing: '请以「浮山上的温柔白鹿」口吻，用轻柔抚慰、温暖治愈的语气结合星海写一句 28 字以内短语，不要引号。',
+        promptZen: '请以「浮山上的高冷空灵白鹿」口吻，用清冷孤高、超然禅意的语气结合星海写一句 26 字以内诗句，不要引号，不用感叹号。',
+        fallbackHealing: ['鹿角沾过今夜星霜，愿你心里始终留有一片温暖柔软的苔原。', '累了就靠在松影下听听风，今夜的星光会轻轻照着你。', '不必追赶远方的光，你停驻的地方自有微风来拥抱你。'],
+        fallbackZen: ['静水不迎月，月自落澄潭。', '霜华满角，尘念如烟，过山便散。', '群星冷照千峰，独行者自成山海。']
+      },
+      en: {
+        name: '🦌 White Forest Deer',
+        promptHealing: 'Speak as a tender, comforting white deer on a floating mountain. Write one warm, soothing poetic line under 18 words, no quotes.',
+        promptZen: 'Speak as an ethereal, aloof white deer under a cold star-sea. Write one spare, transcendent Zen line under 16 words, no quotes, no exclamation marks.',
+        fallbackHealing: ['My antlers caught tonight’s starlight—may gentle warmth walk beside you.', 'Rest beneath the pines; the softest breeze always finds you here.', 'You never have to chase distant light; calm is already resting beside you.'],
+        fallbackZen: ['Still water never summons the moon, yet the moon descends.', 'Frost gathers on antler and stone; noise dissolves in thin air.', 'Cold stars witness a thousand peaks without a single word.']
+      }
     }
   };
 
   let companionTalkBusy = false;
   let lastCompanionId = state.companionId || 'traveler';
+  let lastCompanionTone = '';
 
   async function triggerCompanionTalk(cid) {
     const id = COMPANION_PERSONAS[cid] ? cid : 'traveler';
@@ -709,25 +770,35 @@ try {
 
     const lang = getLang() === 'en' ? 'en' : 'zh';
     const persona = COMPANION_PERSONAS[id][lang] || COMPANION_PERSONAS.traveler.zh;
-    const seasonObj = getSeasonProfile(state.day);
-    const seasonName = getLocalizedSeasonName(seasonObj);
-    const weatherLabel = getEffectiveWeatherLabel();
-    const formLabel = t(`form_${state.mountainForm || 'stone'}`);
-
-    companionReplyTitle.textContent = `${persona.name} · ${seasonName} · ${weatherLabel}`;
-    companionReplyQuote.textContent = lang === 'en' ? 'Listening to the mountain breeze…' : '正倾听山风，为你写下一句回音…';
-    companionReplySource.textContent = lang === 'en' ? 'AI Companion Whisper' : 'AI 山中伴侣回响';
-    if (companionAgainBtn) companionAgainBtn.textContent = lang === 'en' ? '✦ Hear another' : '✦ 再听一句';
-    dismissFloatingCards('companionReplyCard');
-    settingsUI?.closeDrawer?.();
-    orbitCompassEl?.classList.remove('open');
-    companionReplyCard.style.display = 'block';
-    wakeHud();
+    // 随机在「高冷禅语 (zen)」与「温暖治愈 (healing)」之间切换
+    const tone = Math.random() < 0.5 ? 'zen' : 'healing';
+    lastCompanionTone = tone;
+    const toneLabel = lang === 'en'
+      ? (tone === 'zen' ? 'Zen Whisper' : 'Warm Healing')
+      : (tone === 'zen' ? '高冷禅语' : '温暖治愈');
+    const fallbackPool = tone === 'zen' ? persona.fallbackZen : persona.fallbackHealing;
+    const pickFallback = () => fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
 
     try {
+      const seasonObj = getSeasonProfile(state.day);
+      const seasonName = getLocalizedSeasonName(seasonObj);
+      const weatherLabel = getLocalizedWeatherLabel(seasonObj);
+      const formLabel = t(`form_${state.mountainForm || 'stone'}`);
+
+      companionReplyTitle.textContent = `${persona.name} · ${toneLabel} · ${seasonName}`;
+      companionReplyQuote.textContent = lang === 'en' ? 'Listening to the mountain breeze…' : '正倾听山风，为你写下一句回音…';
+      companionReplySource.textContent = lang === 'en' ? `AI Companion · ${toneLabel}` : `AI 山中伴侣 · ${toneLabel}`;
+      if (companionAgainBtn) companionAgainBtn.textContent = lang === 'en' ? '✦ Hear another' : '✦ 再听一句';
+      dismissFloatingCards('companionReplyCard');
+      settingsUI?.closeDrawer?.();
+      orbitCompassEl?.classList.remove('open');
+      companionReplyCard.style.display = 'block';
+      wakeHud();
+
+      const personaPrompt = tone === 'zen' ? persona.promptZen : persona.promptHealing;
       const promptText = lang === 'en'
-        ? `${persona.prompt} Context: season=${seasonName}, weather=${weatherLabel}, mountain=${formLabel}.`
-        : `${persona.prompt} 当前情境：季节=${seasonName}，天气=${weatherLabel}，山体=${formLabel}。`;
+        ? `${personaPrompt} Context: season=${seasonName}, weather=${weatherLabel}, mountain=${formLabel}.`
+        : `${personaPrompt} 当前情境：季节=${seasonName}，天气=${weatherLabel}，山体=${formLabel}。`;
       const res = await api.askDandelion({
         question: promptText,
         season: seasonName,
@@ -735,20 +806,21 @@ try {
         lang: getLang(),
         mode: 'companion',
         companion: id,
+        tone,
+        mountainForm: formLabel,
         seed: state.currentSeed
       });
       const ans = (res?.answer || '').trim();
       const useFallback = !ans || res?.source === 'fallback';
-      companionReplyQuote.textContent = useFallback
-        ? persona.fallback[Math.floor(Math.random() * persona.fallback.length)]
-        : ans;
+      companionReplyQuote.textContent = useFallback ? pickFallback() : ans;
       companionReplySource.textContent = useFallback
-        ? (lang === 'en' ? 'Mountain Companion · Local Whisper' : '山中伴侣 · 灵犀寄语')
-        : (lang === 'en' ? 'AI Companion · Live Reply' : 'AI 山中伴侣 · 实时生成');
-      audio.playChime(659.25);
+        ? (lang === 'en' ? `${toneLabel} · Local Whisper` : `${toneLabel} · 灵犀寄语`)
+        : (lang === 'en' ? `AI Companion · ${toneLabel}` : `AI 伴侣实时生成 · ${toneLabel}`);
+      audio.playChime(tone === 'zen' ? 528 : 659.25);
     } catch {
-      companionReplyQuote.textContent = persona.fallback[Math.floor(Math.random() * persona.fallback.length)];
-      companionReplySource.textContent = lang === 'en' ? 'Mountain Companion · Local Whisper' : '山中伴侣 · 灵犀寄语';
+      companionReplyCard.style.display = 'block';
+      companionReplyQuote.textContent = pickFallback();
+      companionReplySource.textContent = lang === 'en' ? `${toneLabel} · Local Whisper` : `${toneLabel} · 灵犀寄语`;
     } finally {
       companionTalkBusy = false;
     }

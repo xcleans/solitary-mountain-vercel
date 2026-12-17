@@ -468,10 +468,10 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
   breathRing.position.y = 0.018;
 
   const companionHit = new THREE.Mesh(
-    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.SphereGeometry(0.36, 10, 10),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  companionHit.position.y = 0.14;
+  companionHit.position.y = 0.16;
   companionHit.userData = { microType: 'companion' };
   interactTargets.push(companionHit);
 

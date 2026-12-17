@@ -38,6 +38,19 @@ const SYSTEM_PROMPTS = {
   ja: 'あなたは『浮山』の山霊です。簡潔で詩的、穏やかで低エントロピーな日本語の余韻を 20〜42 文字だけで返してください。説教・箇条書き・感嘆符は禁止です。'
 };
 
+const COMPANION_SYSTEM_PROMPTS = {
+  healing: {
+    zh: '你是《浮山》中陪伴在用户身旁的山中伴侣，语气温暖治愈、温柔贴心、有真实陪伴感，严格贴合给定角色口吻，只输出 16~34 字的一句话，不说教、不加引号。',
+    en: 'You are a warm, affectionate mountain companion standing beside the player on Solitary Mountain. Match the requested persona with tender, comforting warmth in ONE sentence (10 to 20 words), no quotes, no lecturing.',
+    ja: 'あなたは『浮山』でプレイヤーのそばに寄り添う山の相棒です。温かく優しい癒やしの口調で、指定されたキャラクターらしく 18〜36 文字の一言だけを返してください。引用符は不要です。'
+  },
+  zen: {
+    zh: '你是《浮山》中清冷出尘的山中伴侣，语气高冷淡然、极简禅意、点到为止，贴合给定角色神韵，只输出 14~30 字的一句留白诗语，不甜腻、不加引号、不用感叹号。',
+    en: 'You are an aloof, serene mountain companion on Solitary Mountain. Match the requested persona in a cool, minimalist Zen aphorism of ONE sentence (10 to 18 words), no quotes, no exclamation marks.',
+    ja: 'あなたは『浮山』の凛とした静かな山の相棒です。少し孤高で禅的な余白のある一言を 16〜32 文字だけで返してください。感嘆符と引用符は禁止です。'
+  }
+};
+
 function normalizeLang(lang) {
   const l = String(lang || 'zh').toLowerCase();
   if (l.startsWith('en')) return 'en';
@@ -92,16 +105,21 @@ async function callOpenAi(cfg, systemPrompt, userPrompt, history, signal) {
   return text.replace(/^["「『“]+|["」』”]+$/g, '').slice(0, 180);
 }
 
-export async function generateDandelionOracle({ question, planetId, season, weather, lang = 'zh', history = [] }) {
+export async function generateDandelionOracle({ question, planetId, season, weather, lang = 'zh', history = [], mode = 'oracle', companion = '', tone = '', mountainForm = '' }) {
   const cfg = getOracleEnv();
   const lc = normalizeLang(lang);
-  const systemPrompt = SYSTEM_PROMPTS[lc];
-  const userPrompt =
-    lc === 'en'
-      ? `Planet: ${planetId || 'FS-UNKNOWN'} | Season/Weather: ${season || 'Stillness'}/${weather || 'Breeze'} | Inquiry: "${question}"`
-      : lc === 'ja'
-        ? `星図：${planetId || 'FS-UNKNOWN'}｜季節・天気：${season || '静寂'}/${weather || '微風'}｜問い：「${question}」`
-        : `星球：${planetId || 'FS-UNKNOWN'} | 季节天气：${season || '静谧'}/${weather || '微风'} | 疑问：「${question}」`;
+  const isCompanion = mode === 'companion';
+  const effectiveTone = tone === 'zen' || tone === 'healing' ? tone : (crypto.randomInt(0, 2) === 0 ? 'zen' : 'healing');
+  const systemPrompt = isCompanion
+    ? COMPANION_SYSTEM_PROMPTS[effectiveTone][lc]
+    : SYSTEM_PROMPTS[lc];
+  const userPrompt = isCompanion
+    ? question
+    : (lc === 'en'
+        ? `Planet: ${planetId || 'FS-UNKNOWN'} | Season/Weather: ${season || 'Stillness'}/${weather || 'Breeze'} | Inquiry: "${question}"`
+        : lc === 'ja'
+          ? `星図：${planetId || 'FS-UNKNOWN'}｜季節・天気：${season || '静寂'}/${weather || '微風'}｜問い：「${question}」`
+          : `星球：${planetId || 'FS-UNKNOWN'} | 季节天气：${season || '静谧'}/${weather || '微风'} | 疑问：「${question}」`);
 
   const chain = [];
   if (cfg.provider === 'gemini' && cfg.geminiKey) chain.push('gemini');

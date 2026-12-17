@@ -1950,17 +1950,18 @@ export class ThreeWebGLRenderer {
           return true;
         }
       }
-      // 优先检测微观世界伴侣 / 搬星尘蚁队 / 呼吸露珠点击
+      // 优先检测微观世界伴侣 / 搬星尘蚁队 / 呼吸露珠点击（伴侣优先于蚁队环形判定）
       if (this.microWorld?.group.visible && this.microWorld.interactTargets.length) {
         const mHits = this.raycaster.intersectObjects(this.microWorld.interactTargets, false);
         if (mHits.length > 0) {
-          const mud = mHits[0].object.userData;
-          if (mud?.microType === 'companion') {
+          const companionHit = mHits.find((h) => h.object.userData?.microType === 'companion');
+          if (companionHit) {
             this.microWorld.triggerCompanionGreet();
-            this.spawnPeakRipple(0xf6d58e, mHits[0].point, 0.55);
+            this.spawnPeakRipple(0xf6d58e, companionHit.point, 0.55);
             this.callbacks.onMicroTap?.('companion', this.microWorld.getCompanion());
             return true;
           }
+          const mud = mHits[0].object.userData;
           if (mud?.microType === 'ants') {
             this.microWorld.scatterAntsAt(mHits[0].point);
             this.callbacks.onMicroTap?.('ants');

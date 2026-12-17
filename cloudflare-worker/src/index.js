@@ -71,12 +71,21 @@ function broadcastEvent(env, ctx, event) {
   );
 }
 
-async function askWorkersAI(ai, { question, silent, season, weather, lang, history }) {
+async function askWorkersAI(ai, { question, silent, season, weather, lang, history, mode, companion, tone, mountainForm }) {
   if (!ai) return '';
   const langName = lang === 'en' ? 'English' : (lang === 'ja' ? 'Japanese' : 'Simplified Chinese');
-  const prompt = silent
-    ? `The traveler stands silently on a breathing floating mountain during ${season || 'autumn'} (${weather || 'clear'}). Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`
-    : `A traveler asks the mountain wind: "${String(question || '').slice(0, 160)}". Season: ${season || 'autumn'}, weather: ${weather || 'clear'}. Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`;
+  const isCompanion = mode === 'companion';
+  const isZen = tone === 'zen';
+  const systemMsg = isCompanion
+    ? (isZen
+        ? `You are an aloof, poetic Zen mountain companion (${companion || 'traveler'}) on a floating mountain. Always reply in ${langName} with ONE cool, minimalist, serene sentence without quotes or exclamation marks.`
+        : `You are a warm, comforting, affectionate mountain companion (${companion || 'traveler'}) on a floating mountain. Always reply in ${langName} with ONE gentle, cozy healing sentence without quotes.`)
+    : 'You are the quiet, poetic spirit of a floating solitary mountain. Always reply in a single warm, concise sentence.';
+  const prompt = isCompanion
+    ? `${String(question || '').slice(0, 220)} Reply strictly in ${langName}, ONE concise sentence only, no quotes, no explanation.`
+    : (silent
+        ? `The traveler stands silently on a breathing floating mountain during ${season || 'autumn'} (${weather || 'clear'}). Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`
+        : `A traveler asks the mountain wind: "${String(question || '').slice(0, 160)}". Season: ${season || 'autumn'}, weather: ${weather || 'clear'}. Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`);
   const histMsgs = Array.isArray(history)
     ? history.slice(-6).map((m) => ({
         role: m?.role === 'assistant' ? 'assistant' : 'user',
@@ -86,12 +95,12 @@ async function askWorkersAI(ai, { question, silent, season, weather, lang, histo
   try {
     const res = await ai.run('@cf/meta/llama-3.1-8b-instruct-fast', {
       messages: [
-        { role: 'system', content: 'You are the quiet, poetic spirit of a floating solitary mountain. Always reply in a single warm, concise sentence.' },
+        { role: 'system', content: systemMsg },
         ...histMsgs,
         { role: 'user', content: prompt }
       ],
       max_tokens: 110,
-      temperature: 0.78
+      temperature: 0.85
     });
     const text = String(res?.response || '').replace(/^["「『“]+|["」』”]+$/g, '').trim();
     return text.slice(0, 160);

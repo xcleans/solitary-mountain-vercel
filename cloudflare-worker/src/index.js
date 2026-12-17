@@ -78,11 +78,11 @@ async function askWorkersAI(ai, { question, silent, season, weather, lang, histo
   const isZen = tone === 'zen';
   const systemMsg = isCompanion
     ? (isZen
-        ? `You are an aloof, poetic Zen mountain companion (${companion || 'traveler'}) on a floating mountain. Always reply in ${langName} with ONE cool, minimalist, serene sentence without quotes or exclamation marks.`
-        : `You are a warm, comforting, affectionate mountain companion (${companion || 'traveler'}) on a floating mountain. Always reply in ${langName} with ONE gentle, cozy healing sentence without quotes.`)
+        ? `You are an aloof, cool Zen companion (${companion || 'traveler'}) standing right next to the user. The user just poked you to say hi. Turn and reply directly to "you" in ${langName} with ONE short, natural spoken sentence (10-22 Chinese chars or 8-15 English words) — like actually answering a poke, NEVER third-person scenery prose, no quotes, no exclamation marks.`
+        : `You are a warm, cozy companion (${companion || 'traveler'}) standing right next to the user. The user just gently poked you. Turn and reply directly to "you" in ${langName} with ONE short, natural, comforting spoken sentence (12-26 Chinese chars or 8-16 English words) — like actually reacting and answering them, NEVER third-person scenery prose, no quotes.`)
     : 'You are the quiet, poetic spirit of a floating solitary mountain. Always reply in a single warm, concise sentence.';
   const prompt = isCompanion
-    ? `${String(question || '').slice(0, 220)} Reply strictly in ${langName}, ONE concise sentence only, no quotes, no explanation.`
+    ? `${String(question || '').slice(0, 220)} Speak directly to the user in ${langName} as a natural reactive reply (1 short sentence, no narration, no quotes).`
     : (silent
         ? `The traveler stands silently on a breathing floating mountain during ${season || 'autumn'} (${weather || 'clear'}). Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`
         : `A traveler asks the mountain wind: "${String(question || '').slice(0, 160)}". Season: ${season || 'autumn'}, weather: ${weather || 'clear'}. Reply in ${langName} with ONE poetic, gentle, healing sentence (under 32 words, no quotes, no explanation).`);

@@ -1,4 +1,5 @@
-import dandelionOracleHandler from '../../api/dandelion/oracle.js';
+import { generateDandelionOracle } from '../../api/_lib/oracle.js';
+import { cleanId, cleanText } from '../../api/_lib/vault.js';
 import {
   handleD1Analytics,
   handleD1GalaxyOverview,
@@ -119,6 +120,164 @@ async function readJsonBody(request) {
   }
 }
 
+const SILENT_ORACLE_PROMPTS = {
+  zh: '无字问风：此刻心里默念无言，请山灵随当前季节与山风赐予一句当下回响',
+  en: 'Wordless inquiry to the wind: holding a quiet thought in mind, offer a gentle echo suited to this season and breeze.',
+  ja: '無言の問い：心の中で静かに思う問いに、今の季節と山風に寄り添う一言を授けてください。'
+};
+
+async function sha256Short(input) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(input || '')));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
+async function incrementKvCounter(cache, key, ttlSeconds) {
+  if (!cache) return 1;
+  try {
+    const cur = Number(await cache.get(key) || '0') || 0;
+    const next = cur + 1;
+    await cache.put(key, String(next), { expirationTtl: ttlSeconds });
+    return next;
+  } catch {
+    return 1;
+  }
+}
+
+async function handleEdgeOracleDispatch(request, env, ctx, body) {
+  const { question, silent, planetId, season, weather, lang, history, collector, mode, companion, tone, mountainForm } = body || {};
+  const lc = String(lang || 'zh').toLowerCase().startsWith('en') ? 'en' : (String(lang || 'zh').toLowerCase().startsWith('ja') ? 'ja' : 'zh');
+  const rawQ = cleanText(question, 240);
+  const effectiveQ = rawQ || (silent ? SILENT_ORACLE_PROMPTS[lc] : '');
+  if (!effectiveQ) {
+    return jsonResponse(env, 400, { ok: false, error: 'Missing question' });
+  }
+
+  // 1) Cloudflare KV 原生单 IP 限流（零 Upstash Redis 依赖）
+  const rawIp = request.headers.get('cf-connecting-ip')
+    || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim()
+    || 'unknown';
+  const ipHash = await sha256Short(`${env.FUSHAN_SESSION_SECRET || 'fushan'}:${rawIp}`);
+  const minuteBucket = Math.floor(Date.now() / 60000);
+  const todayUtc = new Date().toISOString().slice(0, 10);
+
+  const hardLimitBase = Math.max(5, Number(env.AI_IP_MINUTE_HARD_LIMIT || '20') || 20);
+  const hardLimit = collector ? hardLimitBase * 2 : hardLimitBase;
+  const openaiIpLimitBase = Math.max(2, Number(env.OPENAI_IP_MINUTE_LIMIT || '6') || 6);
+  const openaiIpLimit = collector ? openaiIpLimitBase * 2 : openaiIpLimitBase;
+  const openaiDailyLimit = Math.max(0, Number(env.OPENAI_DAILY_LIMIT || '400') || 400);
+
+  const ipMinKey = `rl:ai:ip:${ipHash}:${minuteBucket}`;
+  const ipMinCount = await incrementKvCounter(env.CACHE, ipMinKey, 90);
+  if (ipMinCount > hardLimit) {
+    console.log(JSON.stringify({ event: 'ai_rate_limited', ipHash, ipMinCount, hardLimit }));
+    return jsonResponse(env, 429, { ok: false, error: 'Too many requests' });
+  }
+
+  const safeHistory = Array.isArray(history)
+    ? history
+        .slice(-6)
+        .map((m) => ({
+          role: m?.role === 'assistant' ? 'assistant' : 'user',
+          text: cleanText(m?.text, 160)
+        }))
+        .filter((m) => m.text)
+    : [];
+
+  // 2) 分发决策：检查 OpenAI 密钥、单 IP 配额与全站日预算；超额时自动软降级到 Cloudflare Workers AI 兜底
+  const hasOpenAiKey = Boolean(env.FUSHAN_AI_API_KEY || env.OPENAI_API_KEY);
+  const hasGeminiKey = Boolean(env.GEMINI_API_KEY);
+  let dailyUsed = 0;
+  let allowOpenAi = false;
+  let degradeReason = '';
+
+  if (hasOpenAiKey && openaiDailyLimit > 0) {
+    const dailyKey = `ai:openai:day:${todayUtc}`;
+    dailyUsed = Number((env.CACHE ? await env.CACHE.get(dailyKey) : '0') || '0') || 0;
+    if (dailyUsed >= openaiDailyLimit) {
+      degradeReason = 'openai_daily_budget_reached';
+    } else if (ipMinCount > openaiIpLimit) {
+      degradeReason = 'openai_ip_soft_limit';
+    } else {
+      allowOpenAi = true;
+    }
+  } else if (!hasOpenAiKey) {
+    degradeReason = 'no_openai_key';
+  }
+
+  const reqPayload = {
+    question: effectiveQ,
+    planetId: cleanId(planetId, 32),
+    season: cleanText(season, 24),
+    weather: cleanText(weather, 24),
+    lang: lc,
+    history: safeHistory,
+    mode: mode === 'companion' ? 'companion' : 'oracle',
+    companion: cleanId(companion, 20),
+    tone: tone === 'zen' || tone === 'healing' ? tone : '',
+    mountainForm: cleanText(mountainForm, 32)
+  };
+
+  let data = null;
+
+  // 2a) OpenAI / Gemini 主通道
+  if (allowOpenAi || hasGeminiKey) {
+    const prevOpenAiKey = process.env.FUSHAN_AI_API_KEY;
+    const prevStdOpenAiKey = process.env.OPENAI_API_KEY;
+    if (!allowOpenAi) {
+      // 软限流触发时临时屏蔽 OpenAI Key，允许 Gemini 或直接走 Workers AI 兜底
+      process.env.FUSHAN_AI_API_KEY = '';
+      process.env.OPENAI_API_KEY = '';
+    }
+    try {
+      const result = await generateDandelionOracle(reqPayload);
+      if (result && result.source && result.source !== 'fallback' && result.answer) {
+        data = { ok: true, ...result };
+        if (result.source === 'openai' && env.CACHE) {
+          const dailyKey = `ai:openai:day:${todayUtc}`;
+          ctx.waitUntil(env.CACHE.put(dailyKey, String(dailyUsed + 1), { expirationTtl: 172800 }));
+        }
+      }
+    } finally {
+      if (!allowOpenAi) {
+        if (prevOpenAiKey !== undefined) process.env.FUSHAN_AI_API_KEY = prevOpenAiKey;
+        if (prevStdOpenAiKey !== undefined) process.env.OPENAI_API_KEY = prevStdOpenAiKey;
+      }
+    }
+  }
+
+  // 2b) Cloudflare Workers AI 免费边缘兜底
+  if (!data && env.AI) {
+    const cfAnswer = await askWorkersAI(env.AI, { ...body, question: effectiveQ, lang: lc, history: safeHistory });
+    if (cfAnswer) {
+      data = { ok: true, answer: cfAnswer, source: 'cf-workers-ai', lang: lc };
+    }
+  }
+
+  // 2c) 最终诗意签池兜底
+  if (!data) {
+    const fallbackRes = await generateDandelionOracle({ ...reqPayload, lang: lc });
+    data = { ok: true, answer: fallbackRes.answer, source: 'fallback', lang: lc };
+  }
+
+  console.log(
+    JSON.stringify({
+      event: 'ai_dispatch',
+      mode: reqPayload.mode,
+      companion: reqPayload.companion || null,
+      tone: reqPayload.tone || null,
+      route: data.source,
+      degradeReason: degradeReason || null,
+      ipMinCount,
+      dailyUsed: data.source === 'openai' ? dailyUsed + 1 : dailyUsed
+    })
+  );
+
+  return jsonResponse(env, 200, data, {
+    'X-AI-Route': data.source,
+    ...(degradeReason ? { 'X-AI-Degrade-Reason': degradeReason } : {})
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     syncProcessEnv(env);
@@ -135,27 +294,11 @@ export default {
       return stub.fetch(request);
     }
 
-    // 2) 答案蒲公英：优先 OpenAI 兼容接口 → Gemini → Cloudflare Workers AI 免费边缘兜底
+    // 2) 统一 AI 网关：KV 限流 + 日预算分发（OpenAI 优先 → Gemini → Cloudflare Workers AI 免费兜底）
     if (path === '/api/dandelion/oracle') {
       if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
       const body = await readJsonBody(request);
-      const headers = {};
-      request.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
-      if (!headers['x-forwarded-for'] && headers['cf-connecting-ip']) headers['x-forwarded-for'] = headers['cf-connecting-ip'];
-      let status = 200;
-      let data = null;
-      await dandelionOracleHandler(
-        { method: 'POST', headers, query: {}, body },
-        { setHeader() {}, status(c) { status = c; return this; }, json(d) { data = d; return this; }, end() { return this; } }
-      );
-      if (status === 200 && data?.source === 'fallback' && env.AI) {
-        const cfAnswer = await askWorkersAI(env.AI, body);
-        if (cfAnswer) {
-          data.answer = cfAnswer;
-          data.source = 'cf-workers-ai';
-        }
-      }
-      return jsonResponse(env, status, data || { ok: false, error: 'Oracle error' });
+      return await handleEdgeOracleDispatch(request, env, ctx, body);
     }
 
     // 3) 全部持久化与实时接口由 Cloudflare D1 + KV 承接（零 Upstash Redis 消耗）

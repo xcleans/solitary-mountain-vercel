@@ -247,16 +247,18 @@ export class FuShanApiClient {
       if (String(err?.message || '').includes('429') || String(err?.message || '').includes('Too many')) {
         throw err;
       }
-      // 外部 AI 异常时，优先走 Cloudflare Workers AI 边缘节点免费生成诗意回响
-      try {
-        const edgeRes = await fetch(`${EDGE_API_ORIGIN}/api/dandelion/oracle`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const edgeData = await edgeRes.json();
-        if (edgeRes.ok && edgeData?.ok && edgeData?.answer) return edgeData;
-      } catch {}
+      // 仅当当前 baseUrl 不是 api.flowupx.io 时，才跨源尝试边缘网关兜底，避免重复打同一网关
+      if (this.baseUrl !== EDGE_API_ORIGIN) {
+        try {
+          const edgeRes = await fetch(`${EDGE_API_ORIGIN}/api/dandelion/oracle`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const edgeData = await edgeRes.json();
+          if (edgeRes.ok && edgeData?.ok && edgeData?.answer) return edgeData;
+        } catch {}
+      }
       const pool = FALLBACK_ORACLES[payload?.lang] || FALLBACK_ORACLES.zh;
       return {
         ok: true,

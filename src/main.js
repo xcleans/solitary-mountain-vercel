@@ -770,12 +770,9 @@ try {
 
     const lang = getLang() === 'en' ? 'en' : 'zh';
     const persona = COMPANION_PERSONAS[id][lang] || COMPANION_PERSONAS.traveler.zh;
-    // 随机在「高冷禅语 (zen)」与「温暖治愈 (healing)」之间切换
+    // 随机切换回应风格，不在界面显示风格标签。
     const tone = Math.random() < 0.5 ? 'zen' : 'healing';
     lastCompanionTone = tone;
-    const toneLabel = lang === 'en'
-      ? (tone === 'zen' ? 'Zen Whisper' : 'Warm Healing')
-      : (tone === 'zen' ? '高冷禅语' : '温暖治愈');
     const fallbackPool = tone === 'zen' ? persona.fallbackZen : persona.fallbackHealing;
     const pickFallback = () => fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
 
@@ -785,9 +782,9 @@ try {
       const weatherLabel = getLocalizedWeatherLabel(seasonObj);
       const formLabel = t(`form_${state.mountainForm || 'stone'}`);
 
-      companionReplyTitle.textContent = `${persona.name} · ${toneLabel}`;
+      companionReplyTitle.textContent = persona.name;
       companionReplyQuote.textContent = lang === 'en' ? 'Turning around to answer you…' : '正回头看你，想说一句…';
-      companionReplySource.textContent = lang === 'en' ? `Mountain Companion · ${toneLabel}` : `山中伴侣 · ${toneLabel}`;
+      companionReplySource.textContent = lang === 'en' ? 'Mountain Companion' : '山中伴侣';
       if (companionAgainBtn) companionAgainBtn.textContent = lang === 'en' ? '✦ Poke again' : '✦ 再戳一下';
       dismissFloatingCards('companionReplyCard');
       settingsUI?.closeDrawer?.();
@@ -813,14 +810,12 @@ try {
       const ans = (res?.answer || '').trim();
       const useFallback = !ans || res?.source === 'fallback';
       companionReplyQuote.textContent = useFallback ? pickFallback() : ans;
-      companionReplySource.textContent = lang === 'en'
-        ? `Mountain Companion · ${toneLabel}`
-        : `山中伴侣 · ${toneLabel}`;
+      companionReplySource.textContent = lang === 'en' ? 'Mountain Companion' : '山中伴侣';
       audio.playChime(tone === 'zen' ? 528 : 659.25);
     } catch {
       companionReplyCard.style.display = 'block';
       companionReplyQuote.textContent = pickFallback();
-      companionReplySource.textContent = lang === 'en' ? `Mountain Companion · ${toneLabel}` : `山中伴侣 · ${toneLabel}`;
+      companionReplySource.textContent = lang === 'en' ? 'Mountain Companion' : '山中伴侣';
     } finally {
       companionTalkBusy = false;
     }

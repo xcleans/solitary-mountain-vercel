@@ -146,6 +146,24 @@ export class ThreeWebGLRenderer {
             scale: 1.05,
             samples: 12
           });
+          // 排除透明面片/云团/Sprite 光晕/镂空树叶卡/不可见点击碰撞体进入 GTAO 深度法线通道，避免产生方形或环形暗框
+          this.gtaoPass.overrideVisibility = () => {
+            const cache = this.gtaoPass._visibilityCache;
+            this.scene.traverse((obj) => {
+              cache.set(obj, obj.visible);
+              if (!obj.visible) return;
+              if (obj.isPoints || obj.isLine || obj.isSprite) {
+                obj.visible = false;
+                return;
+              }
+              const mat = obj.material;
+              if (!mat) return;
+              const skipMat = (m) => !m || m.visible === false || m.transparent === true || m.depthWrite === false || m.alphaTest > 0;
+              if (Array.isArray(mat) ? mat.some(skipMat) : skipMat(mat)) {
+                obj.visible = false;
+              }
+            });
+          };
           this.gtaoPass.enabled = false;
           this.composer.addPass(this.gtaoPass);
         } catch {
@@ -1530,7 +1548,15 @@ export class ThreeWebGLRenderer {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.debrisMat = new THREE.PointsMaterial({ color: 0xf6d58e, size: 0.068, transparent: true, opacity: 0.68 });
+    this.debrisMat = new THREE.PointsMaterial({
+      color: 0xf6d58e,
+      size: 0.09,
+      map: this.particleTex,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
     this.debrisPoints = new THREE.Points(geo, this.debrisMat);
     this.rootGroup.add(this.debrisPoints);
   }

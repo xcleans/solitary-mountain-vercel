@@ -787,7 +787,7 @@ try {
 
       companionReplyTitle.textContent = `${persona.name} · ${toneLabel}`;
       companionReplyQuote.textContent = lang === 'en' ? 'Turning around to answer you…' : '正回头看你，想说一句…';
-      companionReplySource.textContent = lang === 'en' ? `AI Companion · ${toneLabel}` : `AI 山中伴侣 · ${toneLabel}`;
+      companionReplySource.textContent = lang === 'en' ? `Mountain Companion · ${toneLabel}` : `山中伴侣 · ${toneLabel}`;
       if (companionAgainBtn) companionAgainBtn.textContent = lang === 'en' ? '✦ Poke again' : '✦ 再戳一下';
       dismissFloatingCards('companionReplyCard');
       settingsUI?.closeDrawer?.();
@@ -813,14 +813,14 @@ try {
       const ans = (res?.answer || '').trim();
       const useFallback = !ans || res?.source === 'fallback';
       companionReplyQuote.textContent = useFallback ? pickFallback() : ans;
-      companionReplySource.textContent = useFallback
-        ? (lang === 'en' ? `${toneLabel} · Local Reply` : `${toneLabel} · 伴侣回应`)
-        : (lang === 'en' ? `AI Reply · ${toneLabel}` : `AI 实时回应 · ${toneLabel}`);
+      companionReplySource.textContent = lang === 'en'
+        ? `Mountain Companion · ${toneLabel}`
+        : `山中伴侣 · ${toneLabel}`;
       audio.playChime(tone === 'zen' ? 528 : 659.25);
     } catch {
       companionReplyCard.style.display = 'block';
       companionReplyQuote.textContent = pickFallback();
-      companionReplySource.textContent = lang === 'en' ? `${toneLabel} · Local Reply` : `${toneLabel} · 伴侣回应`;
+      companionReplySource.textContent = lang === 'en' ? `Mountain Companion · ${toneLabel}` : `山中伴侣 · ${toneLabel}`;
     } finally {
       companionTalkBusy = false;
     }

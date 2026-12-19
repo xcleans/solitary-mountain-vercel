@@ -683,17 +683,276 @@ export function applyMountainHarmonizedShader(mat, sharedUniforms, opts = {}) {
   return mat;
 }
 
-// 实体化整座浮山的立体路网：极轻岩苔踏痕 + 纤巧手凿风化青石阶 + 跨溪木拱桥 + 双峰凌空悬索浮桥 + 观景木栈台
-export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUniforms = null }) {
+// 生成手工打凿不规则青石板几何体（8 边形自然弧切 + 微拱顶面 + 倒角肩沿 + 深埋裙座，自带 aSlabMoss 边缘生苔权重）
+function createBeveledFlagstoneGeometry() {
+  const contour = [
+    [-0.46, -0.39],
+    [0.03, -0.49],
+    [0.47, -0.36],
+    [0.50, 0.05],
+    [0.42, 0.44],
+    [-0.04, 0.49],
+    [-0.48, 0.37],
+    [-0.50, -0.04]
+  ];
+  const n = contour.length;
+  const pos = [];
+  const uvs = [];
+  const moss = [];
+  const idx = [];
+
+  // 0: 顶面中心微拱点
+  pos.push(0, 0.0125, 0);
+  uvs.push(0.5, 0.5);
+  moss.push(0.0);
+
+  // Ring 1 (1..n): 顶面内缘（带微弱手凿起伏）
+  for (let i = 0; i < n; i++) {
+    const [cx, cz] = contour[i];
+    const chisel = Math.sin(i * 2.4 + 0.7) * 0.0012;
+    pos.push(cx * 0.84, 0.0102 + chisel, cz * 0.84);
+    uvs.push(0.5 + cx * 0.38, 0.5 + cz * 0.38);
+    moss.push(0.10);
+  }
+
+  // Ring 2 (n+1..2n): 倒角肩缘（微斜切，接缝处自然生苔）
+  for (let i = 0; i < n; i++) {
+    const [cx, cz] = contour[i];
+    pos.push(cx * 1.0, 0.0022, cz * 1.0);
+    uvs.push(0.5 + cx * 0.46, 0.5 + cz * 0.46);
+    moss.push(0.58);
+  }
+
+  // Ring 3 (2n+1..3n): 深埋裙座（嵌进开挖山道床内 0.025，坡面绝不悬空）
+  for (let i = 0; i < n; i++) {
+    const [cx, cz] = contour[i];
+    pos.push(cx * 1.06, -0.026, cz * 1.06);
+    uvs.push(0.5 + cx * 0.50, 0.5 + cz * 0.50);
+    moss.push(1.0);
+  }
+
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    const r1a = 1 + i;
+    const r1b = 1 + next;
+    const r2a = 1 + n + i;
+    const r2b = 1 + n + next;
+    const r3a = 1 + 2 * n + i;
+    const r3b = 1 + 2 * n + next;
+
+    // 顶面扇形
+    idx.push(0, r1b, r1a);
+    // 倒角肩带
+    idx.push(r1a, r1b, r2b, r1a, r2b, r2a);
+    // 侧壁埋座
+    idx.push(r2a, r2b, r3b, r2a, r3b, r3a);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aSlabMoss', new THREE.Float32BufferAttribute(moss, 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 生成路肩天然风化护缘石块几何体（微扁多面凿石 + 底部生苔权重）
+function createNaturalCurbstoneGeometry() {
+  const geo = new THREE.IcosahedronGeometry(0.026, 1);
+  const pos = geo.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
+  const moss = new Float32Array(pos.count);
+
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const facet = 0.84 + 0.24 * Math.sin(x * 74.0 + z * 58.0) * Math.cos(y * 62.0 - x * 41.0);
+    x *= facet * 1.18;
+    z *= facet * 0.94;
+    y = y > 0 ? y * 0.56 * facet : y * 0.72;
+    pos.setXYZ(i, x, y, z);
+    uvs[i * 2] = 0.5 + x * 9.5;
+    uvs[i * 2 + 1] = 0.5 + z * 9.5;
+    moss[i] = Math.max(0, Math.min(1, (0.011 - y) / 0.024));
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('aSlabMoss', new THREE.BufferAttribute(moss, 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 3A 青石板与路缘石材质：Poly Haven 手凿花岗石板 PBR + 实例独立纹理偏移 + 边缘生苔 + 微湿反光 + 四画风融色
+function createFlagstonePBRMaterial(pbrMaps, sharedUniforms) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x869099,
+    map: pbrMaps?.slabDiff || null,
+    normalMap: pbrMaps?.slabNor || null,
+    normalScale: new THREE.Vector2(1.85, 1.85),
+    roughnessMap: pbrMaps?.slabArm || null,
+    aoMap: pbrMaps?.slabArm || null,
+    aoMapIntensity: 1.15,
+    roughness: 0.86,
+    metalness: 0.02
+  });
+
+  if (!sharedUniforms) return mat;
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, sharedUniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         attribute float aSlabMoss;
+         varying float vSlabMoss;
+         varying vec3 vSlabWPos;
+         varying vec3 vSlabWNorm;`
+      )
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+         #ifdef USE_INSTANCING
+           vec2 slabUvShift = fract(vec2(
+             instanceMatrix[3].x * 2.17 + instanceMatrix[3].z * 1.31,
+             instanceMatrix[3].z * 2.63 - instanceMatrix[3].x * 1.19
+           ));
+           #ifdef USE_MAP
+             vMapUv += slabUvShift;
+           #endif
+           #ifdef USE_NORMALMAP
+             vNormalMapUv += slabUvShift;
+           #endif
+           #ifdef USE_ROUGHNESSMAP
+             vRoughnessMapUv += slabUvShift;
+           #endif
+           #ifdef USE_AOMAP
+             vAoMapUv += slabUvShift;
+           #endif
+         #endif`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vSlabMoss = aSlabMoss;
+         #ifdef USE_INSTANCING
+           vec4 sWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+           vSlabWNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+         #else
+           vec4 sWp = modelMatrix * vec4(transformed, 1.0);
+           vSlabWNorm = normalize(mat3(modelMatrix) * normal);
+         #endif
+         vSlabWPos = sWp.xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying float vSlabMoss;
+         varying vec3 vSlabWPos;
+         varying vec3 vSlabWNorm;
+         uniform float uStyleMode;
+         uniform float uSnowLineOffset;
+         uniform float uRainWetness;
+         uniform float uMountainForm;
+         uniform vec3 uRockColorA;
+         uniform vec3 uMidColorA;
+         uniform vec3 uTopColorA;
+         uniform vec3 uRimCol;
+         uniform vec3 uSunDir;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         vec3 sN = normalize(vSlabWNorm);
+         vec3 sV = normalize(cameraPosition - vSlabWPos);
+         float sUp = clamp(sN.y, 0.0, 1.0);
+         float sNdl = dot(sN, normalize(uSunDir));
+         float sWave = fract(sin(dot(vSlabWPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
+         float sPatch = sin(vSlabWPos.x * 7.5 + vSlabWPos.z * 6.2) * 0.5 + 0.5;
+
+         float slabSnow = smoothstep(1.04 + uSnowLineOffset, 1.62 + uSnowLineOffset, vSlabWPos.y) * smoothstep(0.32, 0.80, sUp);
+         float slabMossEdge = smoothstep(0.28, 0.92, vSlabMoss + (sPatch - 0.5) * 0.28) * (1.0 - slabSnow * 0.85);
+         float slabWet = clamp(uRainWetness * (0.68 + 0.32 * sWave), 0.0, 1.0) * (1.0 - slabMossEdge * 0.80) * (1.0 - slabSnow * 0.85);
+
+         if (uStyleMode > 2.5) {
+           // 自然 3A 写实：深沉风化青石板基调 + 倒角与裙边深翠幽苔 + 雨露微湿反光 + 特殊山体形态联动
+           vec3 stoneCol = diffuseColor.rgb * mix(vec3(0.66, 0.71, 0.77), vec3(0.82, 0.81, 0.78), sPatch * 0.45);
+           if (uMountainForm > 0.5 && uMountainForm < 1.5) {
+             stoneCol = mix(stoneCol, vec3(0.56, 0.84, 0.98), 0.44);
+           } else if (uMountainForm > 1.5 && uMountainForm < 2.5) {
+             stoneCol = mix(stoneCol, vec3(0.80, 0.60, 0.40), 0.48);
+           } else if (uMountainForm > 2.5 && uMountainForm < 3.5) {
+             stoneCol = mix(stoneCol, vec3(0.56, 0.46, 0.30), 0.44);
+           } else if (uMountainForm > 3.5 && uMountainForm < 4.5) {
+             stoneCol = mix(stoneCol, vec3(0.82, 0.68, 0.34), 0.46);
+           } else if (uMountainForm > 4.5) {
+             stoneCol = mix(stoneCol, vec3(0.70, 0.78, 0.88), 0.45);
+           }
+           vec3 mossEdgeCol = uMidColorA * vec3(0.32, 0.58, 0.32);
+           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.62);
+           stoneCol *= mix(1.0, 0.58, slabWet * 0.85);
+           stoneCol = mix(stoneCol, uTopColorA * 0.95, slabSnow * 0.60);
+           diffuseColor.rgb = stoneCol;
+         } else {
+           vec3 envRock = mix(uRockColorA * 1.18, uMidColorA * 0.92, sUp * 0.42);
+           vec3 baseCol = mix(diffuseColor.rgb, envRock, 0.62);
+           baseCol = mix(baseCol, uTopColorA, slabSnow * 0.76);
+           float fres = pow(1.0 - max(0.0, dot(sV, sN)), 3.0);
+           if (uStyleMode > 0.5 && uStyleMode < 1.5) {
+             float band = floor(clamp(sNdl * 0.5 + 0.5, 0.0, 0.999) * 3.0) / 2.0;
+             vec3 inkCol = mix(baseCol * 0.42, mix(baseCol, vec3(0.86, 0.84, 0.78), 0.28), band);
+             float edgeInk = 1.0 - smoothstep(0.14, 0.34, max(0.0, dot(sV, sN)));
+             inkCol = mix(inkCol, vec3(0.07, 0.09, 0.11), edgeInk * 0.78);
+             diffuseColor.rgb = inkCol * 0.50;
+             totalEmissiveRadiance += inkCol * 0.24;
+           } else if (uStyleMode > 1.5) {
+             float toon = smoothstep(-0.08, 0.18, sNdl);
+             vec3 cel = mix(baseCol * 0.52, baseCol * 1.08, toon);
+             diffuseColor.rgb = cel * 0.64;
+             totalEmissiveRadiance += cel * 0.12 + vec3(1.0, 0.88, 0.58) * fres * 0.16;
+           } else {
+             diffuseColor.rgb = baseCol;
+             totalEmissiveRadiance += uRimCol * fres * 0.22;
+           }
+         }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         if (uStyleMode > 2.5) {
+           float rTop = clamp(roughnessFactor * 0.84, 0.30, 0.90);
+           float rMoss = mix(rTop, 0.92, slabMossEdge * 0.82);
+           roughnessFactor = mix(rMoss, 0.16, slabWet * 0.85);
+           roughnessFactor = mix(roughnessFactor, 0.74, slabSnow * 0.65);
+         }`
+      );
+  };
+  return mat;
+}
+
+// 实体化整座浮山的立体路网：3A 立体手凿青石板与路缘苔石 + 古石路灯柱 + 跨溪木拱桥 + 双峰凌空悬索浮桥 + 观景木栈台
+export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUniforms = null, pbrMaps = null }) {
   const group = new THREE.Group();
   const disposableGeos = [];
   const disposableMats = [];
 
   const stoneMat = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x9aa8b4, roughness: 0.92, metalness: 0.03 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xaab6c2,
+      map: pbrMaps?.slabDiff || null,
+      normalMap: pbrMaps?.slabNor || null,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: pbrMaps?.slabArm || null,
+      roughness: 0.90,
+      metalness: 0.03
+    }),
     sharedUniforms,
-    { rockMix: 0.68, snowMix: 0.80, rimBoost: 0.22 }
+    { rockMix: 0.54, snowMix: 0.78, rimBoost: 0.22 }
   );
+  const flagstoneMat = createFlagstonePBRMaterial(pbrMaps, sharedUniforms);
   const warmWoodMat = applyMountainHarmonizedShader(
     new THREE.MeshStandardMaterial({ color: 0x625a52, roughness: 0.86, metalness: 0.04 }),
     sharedUniforms,
@@ -715,12 +974,199 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     { rockMix: 0.30, snowMix: 0.30, rimBoost: 0.26 }
   );
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xf4dca0 });
-  disposableMats.push(stoneMat, warmWoodMat, darkWoodMat, railWoodMat, ropeGoldMat, lampGlowMat);
+  disposableMats.push(stoneMat, flagstoneMat, warmWoodMat, darkWoodMat, railWoodMat, ropeGoldMat, lampGlowMat);
 
-  // 1) 山道路面本体已物理开挖在山体网格（aTrail + 384px 路径距离贴图）并由山体着色器绘制青石板阶；
-  // 沿主环弯道与桥口稀疏点缀「古石微光路灯柱」，勾勒环山步道的蜿蜒走向与夜间温暖层次
-  const lanternSlots = [];
+  // 1) 3A 立体手凿不规则青石板台阶 + 路缘苔石（紧贴物理开挖山道床，支持真实光影投影与错缝生苔）
   const rand = mulberry32(88317);
+  const slabSlots = [];
+  const curbSlots = [];
+  const pavX = field.pavilionSpot.x;
+  const pavZ = field.pavilionSpot.z;
+  const deckX = trail.overlookDeck.x;
+  const deckZ = trail.overlookDeck.z;
+  const brA = trail.bridge.a;
+  const brB = trail.bridge.b;
+  const skyA = trail.skyBridge?.a || null;
+  const skyB = trail.skyBridge?.b || null;
+
+  const isBlockedSpot = (x, z, pad = 0) => {
+    if (Math.hypot(x - pavX, z - pavZ) < 0.22 + pad) return true;
+    if (Math.hypot(x - deckX, z - deckZ) < 0.145 + pad) return true;
+    if (Math.hypot(x - brA.x, z - brA.z) < 0.115 + pad) return true;
+    if (Math.hypot(x - brB.x, z - brB.z) < 0.115 + pad) return true;
+    if (skyA && Math.hypot(x - skyA.x, z - skyA.z) < 0.105 + pad) return true;
+    if (skyB && Math.hypot(x - skyB.x, z - skyB.z) < 0.105 + pad) return true;
+    const { lz } = field.toLocal(x, z);
+    if (field.distanceToStream(x, z) < field.streamHalfWidth(lz) + 0.06 + pad) return true;
+    return false;
+  };
+
+  const baseStepSpacing = mobile ? 0.105 : 0.082;
+  const curbSpacing = mobile ? 0.28 : 0.18;
+
+  for (const edge of trail.edges) {
+    if (edge.kind !== 'stone_steps' || edge.totalLen < 0.08) continue;
+    const isBranch = !!edge.isBranch;
+    const widthScale = isBranch ? 0.78 : 1.0;
+    let dist = 0.04;
+    let stepIdx = 0;
+
+    while (dist < edge.totalLen - 0.03) {
+      const u = dist / edge.totalLen;
+      const du = Math.min(0.035, 0.028 / Math.max(0.1, edge.totalLen));
+      const p = edge.sampleAt(u);
+      const pPrev = edge.sampleAt(Math.max(0, u - du));
+      const pNext = edge.sampleAt(Math.min(1, u + du));
+      const ds = Math.max(0.001, Math.hypot(pNext.x - pPrev.x, pNext.z - pPrev.z));
+      const dy = pNext.y - pPrev.y;
+      const localSlope = Math.abs(dy / ds);
+      const rawPitch = -Math.atan2(dy, ds);
+      // 陡坡自动收缓俯仰角形成真实登峰石阶，缓坡则顺地形自然贴合
+      const pitch = rawPitch * (localSlope > 0.24 ? 0.56 : 0.86);
+      const yaw = Math.atan2(p.tx, p.tz);
+      const perpX = -p.tz;
+      const perpZ = p.tx;
+
+      if (!isBlockedSpot(p.x, p.z, 0)) {
+        // 深嵌进开挖青石路床，仅露出约 0.0085 厚度，让底层 Poly Haven 苔石路床在石缝间自然透出
+        const carvedY = (p.y - 0.004) - 0.0272;
+        const doPair = !isBranch && !mobile && localSlope < 0.24 && rand() < 0.34;
+
+        if (doPair) {
+          for (const sgn of [-1, 1]) {
+            const lat = sgn * (0.042 + rand() * 0.015);
+            const sx = p.x + perpX * lat + p.tx * (rand() - 0.5) * 0.022;
+            const sz = p.z + perpZ * lat + p.tz * (rand() - 0.5) * 0.022;
+            if (isBlockedSpot(sx, sz, -0.01)) continue;
+            slabSlots.push({
+              x: sx,
+              y: carvedY + (rand() - 0.5) * 0.002,
+              z: sz,
+              yaw: yaw + (rand() - 0.5) * 0.44,
+              pitch: pitch + (rand() - 0.5) * 0.05,
+              roll: (rand() - 0.5) * 0.06,
+              sx: (0.058 + rand() * 0.024) * widthScale,
+              sy: 0.88 + rand() * 0.22,
+              sz: 0.044 + rand() * 0.020,
+              tone: 0.72 + rand() * 0.30,
+              cool: rand()
+            });
+          }
+        } else {
+          const lat = (stepIdx % 2 === 0 ? 1 : -1) * (0.012 + rand() * 0.018) * widthScale;
+          const sx = p.x + perpX * lat;
+          const sz = p.z + perpZ * lat;
+          slabSlots.push({
+            x: sx,
+            y: carvedY + (rand() - 0.5) * 0.0022,
+            z: sz,
+            yaw: yaw + (rand() - 0.5) * 0.30,
+            pitch: pitch + (rand() - 0.5) * 0.045,
+            roll: (rand() - 0.5) * 0.055,
+            sx: (0.092 + rand() * 0.036) * widthScale,
+            sy: 0.90 + rand() * 0.24,
+            sz: (0.044 + rand() * 0.020) * (localSlope > 0.28 ? 0.92 : 1.04),
+            tone: 0.70 + rand() * 0.32,
+            cool: rand()
+          });
+        }
+      }
+
+      const slopePace = localSlope > 0.26 ? 0.84 : 1.0;
+      dist += baseStepSpacing * slopePace * (0.84 + rand() * 0.34);
+      stepIdx++;
+    }
+
+    // 路肩护缘石块（沿弯道外侧与内侧零星嵌埋，增强山径边缘立体轮廓与光影咬合）
+    let cDist = 0.08 + rand() * 0.08;
+    let cSideFlip = rand() > 0.5 ? 1 : -1;
+    while (cDist < edge.totalLen - 0.06) {
+      const u = cDist / edge.totalLen;
+      const p = edge.sampleAt(u);
+      const perpX = -p.tz;
+      const perpZ = p.tx;
+      const side = cSideFlip;
+      cSideFlip *= -1;
+      const lat = side * ((isBranch ? 0.096 : 0.124) + rand() * 0.022);
+      const cx = p.x + perpX * lat;
+      const cz = p.z + perpZ * lat;
+      if (Math.hypot(cx, cz) < 1.68 && !isBlockedSpot(cx, cz, 0.01)) {
+        const cy = field.sampleSurfaceY(cx, cz, 3);
+        if (Number.isFinite(cy) && cy > 0.04) {
+          curbSlots.push({
+            x: cx,
+            y: cy - 0.015,
+            z: cz,
+            yaw: Math.atan2(p.tx, p.tz) + (rand() - 0.5) * 1.4,
+            pitch: (rand() - 0.5) * 0.28,
+            roll: (rand() - 0.5) * 0.28,
+            sx: 0.78 + rand() * 0.68,
+            sy: 0.62 + rand() * 0.52,
+            sz: 0.82 + rand() * 0.72,
+            tone: 0.76 + rand() * 0.28,
+            cool: rand()
+          });
+        }
+      }
+      cDist += curbSpacing * (0.72 + rand() * 0.56);
+    }
+  }
+
+  const instDummy = new THREE.Object3D();
+  const instColor = new THREE.Color();
+  instDummy.rotation.order = 'YXZ';
+
+  if (slabSlots.length > 0) {
+    const slabGeo = createBeveledFlagstoneGeometry();
+    disposableGeos.push(slabGeo);
+    const slabInst = new THREE.InstancedMesh(slabGeo, flagstoneMat, slabSlots.length);
+    slabInst.castShadow = !mobile;
+    slabInst.receiveShadow = !mobile;
+    slabSlots.forEach((sl, idx) => {
+      instDummy.position.set(sl.x, sl.y, sl.z);
+      instDummy.rotation.set(sl.pitch, sl.yaw, sl.roll);
+      instDummy.scale.set(sl.sx, sl.sy, sl.sz);
+      instDummy.updateMatrix();
+      slabInst.setMatrixAt(idx, instDummy.matrix);
+      // 每块青石板微调冷暖明暗（青灰岩 / 浅花岗 / 微湿深岩）
+      instColor.setRGB(
+        sl.tone * (0.94 + sl.cool * 0.08),
+        sl.tone * (0.97 + sl.cool * 0.05),
+        sl.tone * (1.02 - sl.cool * 0.05)
+      );
+      slabInst.setColorAt(idx, instColor);
+    });
+    slabInst.instanceMatrix.needsUpdate = true;
+    if (slabInst.instanceColor) slabInst.instanceColor.needsUpdate = true;
+    group.add(slabInst);
+  }
+
+  if (curbSlots.length > 0) {
+    const curbGeo = createNaturalCurbstoneGeometry();
+    disposableGeos.push(curbGeo);
+    const curbInst = new THREE.InstancedMesh(curbGeo, flagstoneMat, curbSlots.length);
+    curbInst.castShadow = !mobile;
+    curbInst.receiveShadow = !mobile;
+    curbSlots.forEach((cb, idx) => {
+      instDummy.position.set(cb.x, cb.y, cb.z);
+      instDummy.rotation.set(cb.pitch, cb.yaw, cb.roll);
+      instDummy.scale.set(cb.sx, cb.sy, cb.sz);
+      instDummy.updateMatrix();
+      curbInst.setMatrixAt(idx, instDummy.matrix);
+      instColor.setRGB(
+        cb.tone * (0.90 + cb.cool * 0.08),
+        cb.tone * (0.96 + cb.cool * 0.04),
+        cb.tone * (0.98 - cb.cool * 0.04)
+      );
+      curbInst.setColorAt(idx, instColor);
+    });
+    curbInst.instanceMatrix.needsUpdate = true;
+    if (curbInst.instanceColor) curbInst.instanceColor.needsUpdate = true;
+    group.add(curbInst);
+  }
+
+  // 1b) 沿主环弯道与桥口稀疏点缀「古石微光路灯柱」，勾勒环山步道的蜿蜒走向与夜间温暖层次
+  const lanternSlots = [];
   for (const edge of trail.edges) {
     if (edge.kind !== 'stone_steps') continue;
     let accum = 0.25;
@@ -1018,13 +1464,21 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     if (key === lastThemeKey) return;
     lastThemeKey = key;
 
-    if (styleId === 'inkWash') {
+    if (styleId === 'natural') {
+      warmWoodMat.color.setHex(isAutumn ? 0x765e4c : 0x64584c);
+      darkWoodMat.color.setHex(0x3a3734);
+      railWoodMat.color.setHex(isAutumn ? 0x6f4a3c : 0x5c473e);
+      ropeGoldMat.color.setHex(0xa89b80);
+      stoneMat.color.setHex(isWinter ? 0xd0dce6 : 0x9aa4ae);
+      flagstoneMat.color.setHex(isWinter ? 0xd2dce6 : 0x869099);
+    } else if (styleId === 'inkWash') {
       // 水墨意境：淡墨青灰老木 + 焦墨桥柱 + 赭墨扶手
       warmWoodMat.color.setHex(isAutumn ? 0x6b5848 : 0x555e61);
       darkWoodMat.color.setHex(0x272e33);
       railWoodMat.color.setHex(isAutumn ? 0x6b4638 : 0x454f52);
       ropeGoldMat.color.setHex(0x88918e);
       stoneMat.color.setHex(isWinter ? 0xd2dbe2 : 0xb8c2c4);
+      flagstoneMat.color.setHex(isWinter ? 0xd8e0e6 : 0xbcc4c6);
     } else if (styleId === 'animeScenic') {
       // 唯美日系：清透风化杉木 + 柔和古木栏杆（低饱和不跳戏）
       warmWoodMat.color.setHex(isAutumn ? 0x87684f : 0x766454);
@@ -1032,6 +1486,7 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
       railWoodMat.color.setHex(isAutumn ? 0x7f483d : 0x6b4d44);
       ropeGoldMat.color.setHex(0xc2a878);
       stoneMat.color.setHex(isWinter ? 0xdce8f5 : 0xcbd4dc);
+      flagstoneMat.color.setHex(isWinter ? 0xe2ecf6 : 0xd2dbe2);
     } else {
       // 仙境玄石：玄青风化老杉木 + 苍黛梁栏 + 幽蓝微光悬索，与玄石青苔山体浑然一体
       warmWoodMat.color.setHex(isAutumn ? 0x5c4f48 : 0x445363);
@@ -1039,6 +1494,7 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
       railWoodMat.color.setHex(isAutumn ? 0x664840 : 0x3b4d5e);
       ropeGoldMat.color.setHex(isAutumn ? 0xc2a26d : 0x82b4c9);
       stoneMat.color.setHex(isWinter ? 0xd8e8f8 : 0xaab8c7);
+      flagstoneMat.color.setHex(isWinter ? 0xd8e8f8 : 0xb4c2d0);
     }
 
     if (isWinter) {

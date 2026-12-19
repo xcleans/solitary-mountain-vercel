@@ -32,6 +32,7 @@ import {
   buildUniqueFloraSystem,
   createAAATerrainMaterial,
   deriveMountainBiome,
+  getSharedPbrMaps,
   loadNaturalHdriEnv
 } from './naturalAAA.js';
 import { buildPlacedRelicItem } from './relicMeshes.js';
@@ -976,7 +977,8 @@ export class ThreeWebGLRenderer {
       field,
       traits,
       sharedUniforms: this.shaderUniforms,
-      mobile: this.isMobile
+      mobile: this.isMobile,
+      pbrMaps: getSharedPbrMaps(this.isMobile)
     });
     this.ecologySystem.setStylizedGrassVisible?.(false);
     if (!this.isMobile) {
@@ -2393,6 +2395,10 @@ export class ThreeWebGLRenderer {
         tu.uSnowAmount.value = effectiveWeather === 'snow' ? Math.max(natSeason.snowAmount, 0.78) : natSeason.snowAmount;
         tu.uSnowLine.value = effectiveWeather === 'snow' ? Math.min(natSeason.snowLine, 0.38) : natSeason.snowLine;
         tu.uWaterDeep.value.copy(natSeason.waterDeep);
+        if (tu.uRainWetness) {
+          const targetWet = effectiveWeather === 'rain' ? 0.92 : (effectiveWeather === 'fog' ? 0.52 : (effectiveWeather === 'snow' ? 0.24 : 0.22));
+          tu.uRainWetness.value += (targetWet - tu.uRainWetness.value) * 0.06;
+        }
         if (tu.uMountainForm) tu.uMountainForm.value = mountainFormIndex;
       }
       if (this.aaaTrees) {

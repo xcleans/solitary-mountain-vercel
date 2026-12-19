@@ -179,6 +179,7 @@ export function createSharedEcologyUniforms() {
     uMountainForm: { value: 0.0 },
     uSnowLineOffset: { value: 0.10 },
     uMobile: { value: 0.0 },
+    uRainWetness: { value: 0.22 },
     uMountainVis: { value: 1.0 },
     uDeepSpaceBlend: { value: 0.0 },
     uSunDir: { value: new THREE.Vector3(0.52, 0.72, 0.45).normalize() },
@@ -1053,7 +1054,7 @@ export function buildEasternPavilion(sharedUniforms = null) {
 }
 
 // 为当前浮山种子创建完整山水云林生态（山腰云海 + 穿林山岚 + 碧潭小溪 + 奇石叠瀑 + 风吹草地 + 虬曲迎客松 + 观云古亭 + 绕峰飞鹤）
-export function createMountainEcosystem({ seed, field, traits, sharedUniforms, mobile = false }) {
+export function createMountainEcosystem({ seed, field, traits, sharedUniforms, mobile = false, pbrMaps = null }) {
   const group = new THREE.Group();
   const baseGeos = getBaseEcologyGeos();
   const rand = mulberry32((Math.abs(Number(seed) || 1) + 777) >>> 0);
@@ -1336,7 +1337,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
 
   const trail = field.trail || createMountainTrail(seed, field, pavilionGroup.rotation.y);
   field.trail = trail;
-  const trailVisual = buildMountainTrailGroup(trail, { field, mobile, sharedUniforms });
+  const trailVisual = buildMountainTrailGroup(trail, { field, mobile, sharedUniforms, pbrMaps });
   group.add(trailVisual.group);
 
   // 4) 溪畔与崖口青苔河石（自动避开青石小路与跨溪木拱桥）

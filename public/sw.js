@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fushan-shell-v1';
+const CACHE_NAME = 'fushan-shell-v2';
 const SHELL_ASSETS = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

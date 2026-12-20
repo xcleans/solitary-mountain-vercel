@@ -265,7 +265,9 @@ export class ThreeWebGLRenderer {
       if (FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) {
         this.sculptSystem?.restoreLocalCacheIfPresent(biome);
       }
-      this.builderSystem?.restoreLocalCacheIfPresent(biome);
+      if (FEATURE_FLAGS.ENABLE_POETIC_BUILDER) {
+        this.builderSystem?.restoreLocalCacheIfPresent(biome);
+      }
       this._syncBiomeGeometryRefs();
       this._biomeReady = true;
 
@@ -322,7 +324,9 @@ export class ThreeWebGLRenderer {
     if (FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) {
       this.sculptSystem?.restoreLocalCacheIfPresent(nextBiome);
     }
-    this.builderSystem?.restoreLocalCacheIfPresent(nextBiome);
+    if (FEATURE_FLAGS.ENABLE_POETIC_BUILDER) {
+      this.builderSystem?.restoreLocalCacheIfPresent(nextBiome);
+    }
     this._syncBiomeGeometryRefs();
     this.triggerSculptGrow();
 
@@ -348,19 +352,24 @@ export class ThreeWebGLRenderer {
   handleSculptPointerUp() { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.handlePointerUp?.() || false) : false; }
 
   setBuilderMode(mode) {
+    if (!FEATURE_FLAGS.ENABLE_POETIC_BUILDER) {
+      this.builderSystem?.setMode?.('off');
+      return;
+    }
     if (mode && mode !== 'off') this.sculptSystem?.setMode?.('off');
     this.builderSystem?.setMode(mode);
   }
-  getBuilderMode() { return this.builderSystem?.getMode?.() || 'off'; }
-  rotateBuilderPlacement() { this.builderSystem?.rotatePlacement?.(Math.PI / 4); }
-  undoBuild() { return this.builderSystem?.undo?.() || false; }
-  redoBuild() { return this.builderSystem?.redo?.() || false; }
-  handleBuilderPointerDown(x, y) { return this.builderSystem?.handlePointerDown?.(x, y) || false; }
-  handleBuilderPointerMove(x, y) { return this.builderSystem?.handlePointerMove?.(x, y) || false; }
-  handleBuilderPointerUp() { return this.builderSystem?.handlePointerUp?.() || false; }
+  getBuilderMode() { return FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (this.builderSystem?.getMode?.() || 'off') : 'off'; }
+  rotateBuilderPlacement() { if (FEATURE_FLAGS.ENABLE_POETIC_BUILDER) this.builderSystem?.rotatePlacement?.(Math.PI / 4); }
+  undoBuild() { return FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (this.builderSystem?.undo?.() || false) : false; }
+  redoBuild() { return FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (this.builderSystem?.redo?.() || false) : false; }
+  handleBuilderPointerDown(x, y) { return FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (this.builderSystem?.handlePointerDown?.(x, y) || false) : false; }
+  handleBuilderPointerMove(x, y) { return FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (this.builderSystem?.handlePointerMove?.(x, y) || false) : false; }
+  handleBuilderPointerUp() { return FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (this.builderSystem?.handlePointerUp?.() || false) : false; }
 
   // === 「降落岛心」第一人称/贴地沉浸视角 ===
   enterIslandImmersion(customAnchor = null) {
+    if (!FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) return false;
     this.setSculptMode('off');
     this.setBuilderMode('off');
     this.state.targetScaleLog = Math.max(0.25, this.state.targetScaleLog);
@@ -406,15 +415,17 @@ export class ThreeWebGLRenderer {
   }
 
   toggleIslandImmersion() {
+    if (!FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) return false;
     if (this.cameraRig?.isImmersionTargetOn?.()) return !this.exitIslandImmersion();
     return this.enterIslandImmersion();
   }
 
   isIslandImmersionActive() {
-    return Boolean(this.cameraRig?.isImmersionActive?.());
+    return FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION && Boolean(this.cameraRig?.isImmersionActive?.());
   }
 
   panIslandImmersion(dYaw, dPitch) {
+    if (!FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) return;
     this.cameraRig?.panImmersion?.(dYaw, dPitch);
   }
 
@@ -1117,8 +1128,8 @@ export class ThreeWebGLRenderer {
           }
         }
       }
-      // 点击浮屿任意地面 / 石板小径 / 桥梁 → 指挥活体微缩旅人平滑寻路前往（若在岛心沉浸视角双点则顺移漫步）
-      if (this.getSculptMode() === 'off' && this.getBuilderMode() === 'off' && !this.state.expeditionTarget && !this.state.gazingTarget) {
+      // 点击浮屿任意地面 / 石板小径 / 桥梁 → 指挥活体微缩旅人平滑寻路前往（仅建造/岛心沉浸开启时激活，关闭时保持原典孤山纯净点击体验）
+      if ((FEATURE_FLAGS.ENABLE_POETIC_BUILDER || FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) && this.getSculptMode() === 'off' && this.getBuilderMode() === 'off' && !this.state.expeditionTarget && !this.state.gazingTarget) {
         const terrainMesh = this.activeBiome?.getSculptTarget?.()?.mesh || this.activeBiome?.mesh;
         const navTargets = [terrainMesh, this.builderSystem?.pathsGroup].filter(Boolean);
         if (navTargets.length > 0) {
@@ -1384,7 +1395,11 @@ export class ThreeWebGLRenderer {
       deepSpaceBlend, cometSyncIntensity, breathMain, camera: this.camera
     });
     this.vaultMount?.update(s.time, mountainVis);
-    this.builderSystem?.update(s.time, mountainVis);
+    if (FEATURE_FLAGS.ENABLE_POETIC_BUILDER) {
+      this.builderSystem?.update(s.time, mountainVis);
+    } else if (this.builderSystem?.builderGroup) {
+      this.builderSystem.builderGroup.visible = false;
+    }
 
     // 峰顶萤火孢子、遗珍、访客石、微缩世界、岁痕
     if (this.summitSpores) {

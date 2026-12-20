@@ -1,4 +1,5 @@
 import { BUILDER_STRUCTURES } from '../engine/core/catalogMeta.js';
+import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
 
 // 极简可收起「3A 诗意建造工坊」底部浮条（默认完全隐藏，零首屏干扰）
 export function createBuilderToolbar({ getRenderer, getLang, showToast }) {
@@ -59,6 +60,7 @@ export function createBuilderToolbar({ getRenderer, getLang, showToast }) {
   }
 
   function open(initialMode = 'place:struct.teahouse_wood_v1') {
+    if (!FEATURE_FLAGS.ENABLE_POETIC_BUILDER) return;
     const r = getRenderer?.();
     if (!r) return;
     r.setSculptMode?.('off');
@@ -76,7 +78,7 @@ export function createBuilderToolbar({ getRenderer, getLang, showToast }) {
   }
 
   function syncState(st) {
-    activeMode = st?.mode || 'off';
+    activeMode = FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? (st?.mode || 'off') : 'off';
     canUndo = Boolean(st?.canUndo);
     canRedo = Boolean(st?.canRedo);
     render();

@@ -112,6 +112,7 @@ export function createSettingsUI(deps) {
           </div>
         </div>
 
+        ${(FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE || FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT || FEATURE_FLAGS.ENABLE_POETIC_BUILDER || FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) ? `
         <div class="section-title">${
           FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE || FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT
             ? (getLang() === 'en' ? 'Biome Universe & Creation Studio' : '地貌宇宙与造物工坊')
@@ -126,12 +127,13 @@ export function createSettingsUI(deps) {
               return `<button class="btn small glass biome-btn ${active ? 'active' : ''}" data-biome="${b.id}">${b.icon} ${label}</button>`;
             }).join('')}
           </div>` : ''}
+          ${(FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT || FEATURE_FLAGS.ENABLE_POETIC_BUILDER || FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) ? `
           <div class="pill-row" ${FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE ? 'style="margin-top:8px"' : ''}>
             ${FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? `<button class="btn small glass active" id="openSculptStudioBtn">✨ ${getLang() === 'en' ? 'Sculpt Terrain' : '地形塑形工坊'}</button>` : ''}
-            <button class="btn small glass active" id="openBuilderStudioBtn">🏮 ${getLang() === 'en' ? 'Poetic Builder & Bridges' : '诗意建造工坊'}</button>
-            <button class="btn small glass ${isIslandImmersionActive?.() ? 'active' : ''}" id="toggleImmersionBtn">🧭 ${isIslandImmersionActive?.() ? (getLang() === 'en' ? 'Return to Orbit' : '返回全景视角') : (getLang() === 'en' ? 'Land on Island' : '降落岛心漫游')}</button>
-          </div>
-        </div>
+            ${FEATURE_FLAGS.ENABLE_POETIC_BUILDER ? `<button class="btn small glass active" id="openBuilderStudioBtn">🏮 ${getLang() === 'en' ? 'Poetic Builder & Bridges' : '诗意建造工坊'}</button>` : ''}
+            ${FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION ? `<button class="btn small glass ${isIslandImmersionActive?.() ? 'active' : ''}" id="toggleImmersionBtn">🧭 ${isIslandImmersionActive?.() ? (getLang() === 'en' ? 'Return to Orbit' : '返回全景视角') : (getLang() === 'en' ? 'Land on Island' : '降落岛心漫游')}</button>` : ''}
+          </div>` : ''}
+        </div>` : ''}
 
         <div class="section-title">${t('secCalendar')}</div>
         <div class="card-box">

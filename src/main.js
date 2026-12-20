@@ -1034,7 +1034,7 @@ if (!immersionPillEl) {
   document.body.appendChild(immersionPillEl);
 }
 function syncImmersionPill(active) {
-  const on = Boolean(active);
+  const on = FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION && Boolean(active);
   document.body.classList.toggle('in-immersion-mode', on);
   immersionPillEl.style.display = on ? 'flex' : 'none';
   if (!on) return;
@@ -1089,14 +1089,18 @@ settingsUI = createSettingsUI({
     if (!FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) return;
     sculptToolbar.open(mode);
   },
-  openBuilderStudio: (mode) => builderToolbar.open(mode),
+  openBuilderStudio: (mode) => {
+    if (!FEATURE_FLAGS.ENABLE_POETIC_BUILDER) return;
+    builderToolbar.open(mode);
+  },
   toggleIslandImmersion: () => {
+    if (!FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION) return;
     const active = renderer?.toggleIslandImmersion?.();
     if (active) {
       showToast(getLang() === 'en' ? 'Landed on island · drag to gaze around, double-tap ground to stroll' : '已降落岛心 · 拖动环顾星空，双击地面漫步');
     }
   },
-  isIslandImmersionActive: () => Boolean(renderer?.isIslandImmersionActive?.()),
+  isIslandImmersionActive: () => FEATURE_FLAGS.ENABLE_ISLAND_IMMERSION && Boolean(renderer?.isIslandImmersionActive?.()),
   exportSpecimenCard,
   export4KPosterCard,
   exportBreathingVideo,

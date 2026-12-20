@@ -475,7 +475,31 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
   companionHit.userData = { microType: 'companion' };
   interactTargets.push(companionHit);
 
-  companionGroup.add(breathRing, companionHit);
+  // 星绸微缩滑翔翼（悬崖跳落滑翔时自动展开，着陆收回）
+  const gliderGroup = new THREE.Group();
+  const gliderMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.48,
+    roughness: 0.35,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide
+  });
+  const gliderLeft = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 3), gliderMat);
+  gliderLeft.rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.18);
+  gliderLeft.scale.set(0.28, 1.0, 1.0);
+  gliderLeft.position.set(-0.02, 0.31, 0.11);
+  const gliderRight = gliderLeft.clone();
+  gliderRight.rotation.z = -(Math.PI / 2 - 0.18);
+  gliderRight.position.z = -0.11;
+  const gliderBar = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 5), goldMat);
+  gliderBar.rotation.x = Math.PI / 2;
+  gliderBar.position.set(0, 0.28, 0);
+  gliderGroup.add(gliderLeft, gliderRight, gliderBar);
+  gliderGroup.visible = false;
+
+  companionGroup.add(breathRing, companionHit, gliderGroup);
   group.add(companionGroup);
 
   let activeCompanion = COMPANION_LIST.some((c) => c.id === initialCompanion) ? initialCompanion : 'traveler';
@@ -738,7 +762,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     return pool[pool.length - 1];
   }
 
-  function update({ time, dir, mountainVis, effectiveWeather, soundscapePreset, seasonHex, focusActive, breathMain, isHome }) {
+  function update({ time, dir, mountainVis, effectiveWeather, soundscapePreset, seasonHex, focusActive, breathMain, isHome, externalPose = null }) {
     const vis = isHome ? mountainVis : 0;
     group.visible = vis > 0.04;
     if (!group.visible) return;
@@ -753,14 +777,31 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
       if (companionState.pauseTimer === 0) companionState.pauseKind = null;
     }
 
-    const isPausedOnTrail = companionState.pauseTimer > 0;
-    const isSitting = Boolean(focusActive) || isHearth || (isPausedOnTrail && (companionState.pauseKind === 'pavilion' || companionState.pauseKind === 'grove' || activeCompanion === 'panda'));
-    const isMoving = !isSitting && !isPausedOnTrail;
+    const useExternal = Boolean(externalPose?.active);
+    const isPausedOnTrail = !useExternal && companionState.pauseTimer > 0;
+    const isGliding = useExternal && Boolean(externalPose.isGliding);
+    const isSitting = useExternal
+      ? Boolean(externalPose.isSitting)
+      : (Boolean(focusActive) || isHearth || (isPausedOnTrail && (companionState.pauseKind === 'pavilion' || companionState.pauseKind === 'grove' || activeCompanion === 'panda')));
+    const isMoving = useExternal ? Boolean(externalPose.isMoving) : (!isSitting && !isPausedOnTrail);
 
     const greetHop = companionState.waveTimer > 0 ? Math.abs(Math.sin(time * 15)) * 0.036 : 0;
-    const walkBob = !isMoving ? (breathMain - 0.5) * 0.010 : Math.abs(Math.sin(time * 6.0)) * 0.013 + greetHop;
+    const walkBob = isGliding
+      ? Math.sin(time * 4.2) * 0.014
+      : (!isMoving ? (breathMain - 0.5) * 0.010 : Math.abs(Math.sin(time * 6.0)) * 0.013 + greetHop);
 
-    if (activeTrail?.isGraph && companionState.edgeId && activeTrail.edgesById[companionState.edgeId]) {
+    gliderGroup.visible = isGliding;
+    if (isGliding) {
+      gliderGroup.rotation.z = Math.sin(time * 5.2) * 0.08;
+      gliderGroup.rotation.x = Math.cos(time * 3.8) * 0.06;
+    }
+
+    if (useExternal) {
+      companionGroup.position.set(externalPose.x, externalPose.y + walkBob, externalPose.z);
+      companionGroup.rotation.y = externalPose.yaw + (activeCompanion === 'dog' ? companionState.waveTimer * 2.2 : 0);
+      companionGroup.rotation.z = isGliding ? -0.14 : 0;
+    } else if (activeTrail?.isGraph && companionState.edgeId && activeTrail.edgesById[companionState.edgeId]) {
+      companionGroup.rotation.z = 0;
       // 立体路网图自由漫游 AI：在每个岔路口按性格权重随机选路（360° 环山 / 双峰凌空浮桥 / 幽林支线）
       let edge = activeTrail.edgesById[companionState.edgeId];
       const baseUnitsPerSec = activeCompanion === 'dog' ? 0.16 : (activeCompanion === 'cat' ? 0.088 : 0.112);
@@ -1027,6 +1068,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     setSurfaceSampler,
     setTrail,
     getCompanion: () => activeCompanion,
+    getCompanionPosition: () => companionGroup.position.clone(),
     triggerCompanionGreet,
     scatterAntsAt,
     update

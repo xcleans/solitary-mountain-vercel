@@ -28,6 +28,7 @@ export function createGestureController(deps) {
   let downPos = null;
   let isRightPanning = false;
   let isSculpting = false;
+  let isBuilding = false;
   let lastTapTs = 0;
   let pinchCooldownUntil = 0;
   let keySeq = '';
@@ -168,12 +169,23 @@ export function createGestureController(deps) {
       if (!isRightPanning && r?.getSculptMode?.() !== 'off' && state.scaleLog > -0.75) {
         if (r.handleSculptPointerDown?.(e.clientX, e.clientY)) {
           isSculpting = true;
+          isBuilding = false;
+          downPos = null;
+          state.velYaw = 0;
+          return;
+        }
+      }
+      if (!isRightPanning && r?.getBuilderMode?.() !== 'off' && state.scaleLog > -0.75) {
+        if (r.handleBuilderPointerDown?.(e.clientX, e.clientY)) {
+          isBuilding = true;
+          isSculpting = false;
           downPos = null;
           state.velYaw = 0;
           return;
         }
       }
       isSculpting = false;
+      isBuilding = false;
       downPos = isRightPanning ? null : { x: e.clientX, y: e.clientY };
       state.velYaw = 0;
       state.targetYaw = null;
@@ -202,9 +214,18 @@ export function createGestureController(deps) {
         getRenderer()?.handleSculptPointerMove?.(e.clientX, e.clientY);
         return;
       }
+      if (isBuilding) {
+        getRenderer()?.handleBuilderPointerMove?.(e.clientX, e.clientY);
+        return;
+      }
       if (Date.now() < pinchCooldownUntil) return;
       const dx = curr.x - prev.x;
       const dy = curr.y - prev.y;
+      const rImm = getRenderer();
+      if (rImm?.isIslandImmersionActive?.()) {
+        rImm.panIslandImmersion(-dx * 0.0055, -dy * 0.0046);
+        return;
+      }
       if ((isRightPanning || e.shiftKey) && state.scaleLog < -1.15) {
         applyScreenAlignedPan(dx, dy);
       } else {
@@ -219,7 +240,12 @@ export function createGestureController(deps) {
       const center = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
       if (lastPinchDist > 0) {
         const ratio = dist / lastPinchDist;
-        setScaleLog(state.targetScaleLog + Math.log(ratio) * 0.85);
+        const deltaLog = Math.log(ratio) * 0.85;
+        if (getRenderer()?.isIslandImmersionActive?.() && deltaLog < -0.06) {
+          getRenderer()?.exitIslandImmersion?.();
+        } else {
+          setScaleLog(state.targetScaleLog + deltaLog);
+        }
       }
       if (lastPinchCenter && state.scaleLog < -1.15) {
         applyScreenAlignedPan(center.x - lastPinchCenter.x, center.y - lastPinchCenter.y);
@@ -233,6 +259,13 @@ export function createGestureController(deps) {
     if (isSculpting) {
       isSculpting = false;
       getRenderer()?.handleSculptPointerUp?.();
+      pointers.delete(e.pointerId);
+      downPos = null;
+      return;
+    }
+    if (isBuilding) {
+      isBuilding = false;
+      getRenderer()?.handleBuilderPointerUp?.();
       pointers.delete(e.pointerId);
       downPos = null;
       return;
@@ -268,6 +301,10 @@ export function createGestureController(deps) {
     if (document.getElementById('modalMask').classList.contains('open') || isGenesisOpen() || e.target?.closest?.('#starDrawer')) return;
     e.preventDefault();
     const delta = e.ctrlKey ? -e.deltaY * 0.009 : -Math.sign(e.deltaY) * 0.11;
+    if (getRenderer()?.isIslandImmersionActive?.() && delta < -0.08) {
+      getRenderer()?.exitIslandImmersion?.();
+      return;
+    }
     setScaleLog(state.targetScaleLog + delta);
   }, { passive: false });
 
@@ -282,8 +319,12 @@ export function createGestureController(deps) {
       hidePlanetLockDock();
       hudBottomEl.style.display = 'flex';
       enterPlanetFromGalaxy(target, 0.0);
+    } else if (e.key === 'Escape' && getRenderer()?.isIslandImmersionActive?.()) {
+      getRenderer()?.exitIslandImmersion?.();
     } else if (e.key === '0') {
-      if (state.expeditionTarget || state.gazingTarget) {
+      if (getRenderer()?.isIslandImmersionActive?.()) {
+        getRenderer()?.exitIslandImmersion?.();
+      } else if (state.expeditionTarget || state.gazingTarget) {
         returnToHomeMountain('toastReturnedHomeSmooth');
       } else {
         state.focusedGalaxyPlanet = null;

@@ -1969,3 +1969,39 @@ body[data-art-style="animeScenic"] .beacon-orb {
     font-size: clamp(10px, 2.7vw, 11.5px);
   }
 }
+
+/* Phase 3: 诗意建造工坊 & 「降落岛心」极简退出胶囊（默认隐藏，零首屏干扰） */
+.builder-toolbar {
+  max-width: min(94vw, 820px);
+}
+body.in-builder-mode .hud-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+.immersion-exit-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px 7px 14px;
+  border-radius: 999px;
+  background: rgba(11, 18, 32, 0.72);
+  border: 1px solid rgba(246, 213, 142, 0.34);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  max-width: 92vw;
+}
+.immersion-exit-pill .immersion-hint {
+  font-size: 12px;
+  color: rgba(246, 238, 218, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.in-immersion-mode .hud-bottom {
+  opacity: 0;
+  pointer-events: none;
+}

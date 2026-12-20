@@ -6,6 +6,8 @@ export const ALLOWED_FORMS = new Set(['stone', 'crystal', 'earth', 'bronze', 'go
 export const ALLOWED_SPLAT_CHANNELS = ['rock', 'moss', 'snow', 'sand', 'water'];
 
 export const MAX_STRUCTURES_PER_WORLD = 48;
+export const MAX_PATHS_PER_WORLD = 12;
+export const MAX_POINTS_PER_PATH = 32;
 export const MAX_RELIC_SLOTS = 24;
 export const MAX_OPS_PER_MUTATION = 20;
 export const MAX_HEIGHT_DELTA_CHARS = 24576; // ~16KB base64
@@ -15,6 +17,12 @@ export const MAX_RECENT_TX_IDS = 32;
 export const DEFAULT_STARTER_ASSETS = [
   'struct.pavilion.zen_v1',
   'struct.lantern_stone_v1',
+  'struct.teahouse_wood_v1',
+  'struct.lighthouse_star_v1',
+  'struct.windmill_mini_v1',
+  'struct.campfire_warm_v1',
+  'struct.dock_boat_v1',
+  'struct.windchime_arch_v1',
   'comp.traveler.cloak_v1'
 ];
 
@@ -97,6 +105,7 @@ export function computeRulesDigest(blueprint) {
     version: blueprint.version,
     form: blueprint.terrain?.form,
     structureCount: blueprint.structures?.length || 0,
+    pathCount: blueprint.paths?.length || 0,
     relicCount: blueprint.relicSlots?.length || 0
   });
   return `sha256:${crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 24)}`;
@@ -153,6 +162,7 @@ export function createDefaultBlueprint({
         meta: { unlockedBy: 'genesis' }
       }
     ],
+    paths: [],
     relicSlots,
     unlockedAssetRefs: Array.from(unlockedSet),
     recentTxIds: []
@@ -188,16 +198,108 @@ export function sanitizeBlueprintForClient(blueprint, { isOwner = false } = {}) 
     updatedAt: Number(blueprint.updatedAt || Date.now()),
     terrain: blueprint.terrain,
     structures: Array.isArray(blueprint.structures) ? blueprint.structures : [],
+    paths: Array.isArray(blueprint.paths) ? blueprint.paths : [],
     relicSlots: Array.isArray(blueprint.relicSlots) ? blueprint.relicSlots : [],
     mountedAssetRefs: mounted,
     rulesDigest: blueprint.rulesDigest || computeRulesDigest(blueprint)
   };
   if (isOwner) {
-    out.unlockedAssetRefs = Array.isArray(blueprint.unlockedAssetRefs)
-      ? blueprint.unlockedAssetRefs
-      : DEFAULT_STARTER_ASSETS.slice();
+    const merged = new Set([
+      ...DEFAULT_STARTER_ASSETS,
+      ...(Array.isArray(blueprint.unlockedAssetRefs) ? blueprint.unlockedAssetRefs : [])
+    ]);
+    out.unlockedAssetRefs = Array.from(merged);
   }
   return out;
+}
+
+// 服务端权威路径桥梁识别：遇水/浅滩自动生成石拱桥（arch），跨深谷/陡崖自动生成悬索吊桥（suspension）
+export function classifyPathBridges(points = [], waterFlags = []) {
+  const bridges = [];
+  const n = points.length;
+  if (n < 2) return bridges;
+
+  // 1) 遇水/低洼浅滩连续段 → 石拱桥
+  let i = 0;
+  while (i < n) {
+    const isWater = (Number(waterFlags[i]) || 0) > 0.35 || points[i][1] < 0.04;
+    if (!isWater) {
+      i++;
+      continue;
+    }
+    const start = Math.max(0, i - 1);
+    let end = i;
+    while (end < n && ((Number(waterFlags[end]) || 0) > 0.35 || points[end][1] < 0.04)) {
+      end++;
+    }
+    const clampedEnd = Math.min(n - 1, end);
+    if (clampedEnd > start) {
+      bridges.push({ kind: 'arch', startIdx: start, endIdx: clampedEnd });
+    }
+    i = end;
+  }
+
+  // 2) 非水域深谷/陡落差跨段 → 悬索吊桥
+  const covered = new Set();
+  for (const b of bridges) {
+    for (let k = b.startIdx; k <= b.endIdx; k++) covered.add(k);
+  }
+  for (let s = 0; s < n - 2; s++) {
+    if (covered.has(s)) continue;
+    for (let e = Math.min(n - 1, s + 6); e >= s + 2; e--) {
+      if (covered.has(e)) continue;
+      const startPt = points[s];
+      const endPt = points[e];
+      const chord = Math.hypot(endPt[0] - startPt[0], endPt[2] - startPt[2]);
+      if (chord < 0.32) continue;
+      const anchorY = Math.min(startPt[1], endPt[1]);
+      let minMidY = Infinity;
+      let hasCoveredMid = false;
+      for (let m = s + 1; m < e; m++) {
+        if (covered.has(m)) { hasCoveredMid = true; break; }
+        if (points[m][1] < minMidY) minMidY = points[m][1];
+      }
+      if (!hasCoveredMid && anchorY - minMidY > 0.24) {
+        bridges.push({ kind: 'suspension', startIdx: s, endIdx: e });
+        for (let k = s; k <= e; k++) covered.add(k);
+        s = e;
+        break;
+      }
+    }
+  }
+
+  bridges.sort((a, b) => a.startIdx - b.startIdx);
+  return bridges;
+}
+
+function validatePathPlacement(payload) {
+  const uid = safeId(payload?.uid, 40);
+  if (!uid) return { error: 'Invalid path uid' };
+  const rawPts = Array.isArray(payload?.points) ? payload.points : null;
+  if (!rawPts || rawPts.length < 2) return { error: 'Path requires at least 2 points' };
+  if (rawPts.length > MAX_POINTS_PER_PATH) return { error: `Path exceeds max ${MAX_POINTS_PER_PATH} points` };
+
+  const points = [];
+  const waterFlags = [];
+  for (const p of rawPts) {
+    if (!Array.isArray(p) || p.length < 3) return { error: 'Invalid path point tuple' };
+    const x = clamp(p[0], -4.5, 4.5);
+    const y = clamp(p[1], -3.5, 4.5);
+    const z = clamp(p[2], -4.5, 4.5);
+    if (Math.hypot(x, z) > 4.6) return { error: 'Path point out of island radius' };
+    points.push([Number(x.toFixed(4)), Number(y.toFixed(4)), Number(z.toFixed(4))]);
+    waterFlags.push(clamp(p[3] ?? 0, 0, 1));
+  }
+
+  const bridges = classifyPathBridges(points, waterFlags);
+  return {
+    path: {
+      uid,
+      points,
+      bridges,
+      meta: { createdAt: Date.now() }
+    }
+  };
 }
 
 function validateStructurePlacement(payload, unlockedSet) {
@@ -215,12 +317,16 @@ function validateStructurePlacement(payload, unlockedSet) {
 
   const rotY = Number(clamp(payload?.rotY ?? 0, -Math.PI * 2, Math.PI * 2).toFixed(4));
   const scale = Number(clamp(payload?.scale ?? 1, 0.5, 2.0).toFixed(3));
+  const rawTilt = Array.isArray(payload?.tilt) && payload.tilt.length === 2
+    ? [Number(clamp(payload.tilt[0], -0.55, 0.55).toFixed(4)), Number(clamp(payload.tilt[1], -0.55, 0.55).toFixed(4))]
+    : [0, 0];
   return {
     structure: {
       uid,
       assetRef,
       pos: [Number(x.toFixed(4)), Number(y.toFixed(4)), Number(z.toFixed(4))],
       rotY,
+      tilt: rawTilt,
       scale,
       meta: { placedAt: Date.now() }
     }
@@ -270,12 +376,15 @@ export function applyWorldMutation(currentBlueprint, reqBody = {}) {
     splatmap: { encoding: 'rle-u8-b64', channels: ALLOWED_SPLAT_CHANNELS.slice(), data: '' }
   };
   next.structures = Array.isArray(next.structures) ? next.structures : [];
+  next.paths = Array.isArray(next.paths) ? next.paths : [];
   next.relicSlots = Array.isArray(next.relicSlots) ? next.relicSlots : [];
-  next.unlockedAssetRefs = Array.isArray(next.unlockedAssetRefs)
-    ? next.unlockedAssetRefs
-    : DEFAULT_STARTER_ASSETS.slice();
+  const mergedUnlocked = new Set([
+    ...DEFAULT_STARTER_ASSETS,
+    ...(Array.isArray(next.unlockedAssetRefs) ? next.unlockedAssetRefs : [])
+  ]);
+  next.unlockedAssetRefs = Array.from(mergedUnlocked);
 
-  const unlockedSet = new Set(next.unlockedAssetRefs);
+  const unlockedSet = mergedUnlocked;
   const appliedOps = [];
 
   for (let i = 0; i < rawOps.length; i++) {
@@ -356,6 +465,30 @@ export function applyWorldMutation(currentBlueprint, reqBody = {}) {
       const uid = safeId(payload.uid, 40);
       if (!uid) return { status: 400, error: 'Missing structure uid' };
       next.structures = next.structures.filter((s) => s.uid !== uid);
+      appliedOps.push({ opId, type, payload: { uid } });
+      continue;
+    }
+
+    if (type === 'path.add') {
+      const check = validatePathPlacement(payload);
+      if (check.error) return { status: 400, error: check.error };
+      const idx = next.paths.findIndex((p) => p.uid === check.path.uid);
+      if (idx >= 0) {
+        next.paths[idx] = check.path;
+      } else {
+        if (next.paths.length >= MAX_PATHS_PER_WORLD) {
+          return { status: 400, error: `Path limit reached (max ${MAX_PATHS_PER_WORLD})` };
+        }
+        next.paths.push(check.path);
+      }
+      appliedOps.push({ opId, type, payload: check.path });
+      continue;
+    }
+
+    if (type === 'path.remove') {
+      const uid = safeId(payload.uid, 40);
+      if (!uid) return { status: 400, error: 'Missing path uid' };
+      next.paths = next.paths.filter((p) => p.uid !== uid);
       appliedOps.push({ opId, type, payload: { uid } });
       continue;
     }

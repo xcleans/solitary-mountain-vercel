@@ -34,6 +34,9 @@ export function createSettingsUI(deps) {
     triggerCometSync,
     setBiome,
     openSculptStudio,
+    openBuilderStudio,
+    toggleIslandImmersion,
+    isIslandImmersionActive,
     exportSpecimenCard,
     export4KPosterCard,
     exportBreathingVideo,
@@ -118,7 +121,9 @@ export function createSettingsUI(deps) {
             }).join('')}
           </div>
           <div class="pill-row" style="margin-top:8px">
-            <button class="btn small glass active" id="openSculptStudioBtn">✨ ${getLang() === 'en' ? 'Sculpt Terrain (Raise / Carve / Paint)' : '开启地形塑形工坊（抬峰 · 凿湖 · 生态笔刷）'}</button>
+            <button class="btn small glass active" id="openSculptStudioBtn">✨ ${getLang() === 'en' ? 'Sculpt Terrain' : '地形塑形工坊'}</button>
+            <button class="btn small glass active" id="openBuilderStudioBtn">🏮 ${getLang() === 'en' ? 'Poetic Builder & Bridges' : '诗意建造工坊'}</button>
+            <button class="btn small glass ${isIslandImmersionActive?.() ? 'active' : ''}" id="toggleImmersionBtn">🧭 ${isIslandImmersionActive?.() ? (getLang() === 'en' ? 'Return to Orbit' : '返回全景视角') : (getLang() === 'en' ? 'Land on Island' : '降落岛心漫游')}</button>
           </div>
         </div>
 
@@ -257,6 +262,24 @@ export function createSettingsUI(deps) {
           audio.playChime(587);
           closeDrawer();
           openSculptStudio?.('raise');
+        };
+      }
+      const builderStudioBtn = document.getElementById('openBuilderStudioBtn');
+      if (builderStudioBtn) {
+        builderStudioBtn.onclick = () => {
+          audio.unlock();
+          audio.playChime(659.25);
+          closeDrawer();
+          openBuilderStudio?.('place:struct.teahouse_wood_v1');
+        };
+      }
+      const immersionBtn = document.getElementById('toggleImmersionBtn');
+      if (immersionBtn) {
+        immersionBtn.onclick = () => {
+          audio.unlock();
+          audio.playGuqinChord();
+          closeDrawer();
+          toggleIslandImmersion?.();
         };
       }
       drawerBodyEl.querySelectorAll('.art-style-btn').forEach((btn) => {

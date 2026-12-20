@@ -20,6 +20,7 @@ import {
   exportTwinInviteCard as exportTwinInviteCardImg
 } from './ui/cardExport.js';
 import { exportBreathingVideo as exportBreathingVideoClip } from './ui/videoExport.js';
+import { createBuilderToolbar } from './ui/builderToolbar.js';
 import { createFocusBreathUI } from './ui/focusBreath.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, initGenesisUI } from './ui/genesis.js';
 import { createMorningMailUI } from './ui/morningMail.js';
@@ -895,7 +896,26 @@ try {
       audio.playCometSyncChord();
       showToast(t('toastCometSync'));
     },
-    onSculptStateChange: (st) => sculptToolbar?.syncState(st)
+    onSculptStateChange: (st) => sculptToolbar?.syncState(st),
+    onBuilderStateChange: (st) => builderToolbar?.syncState(st),
+    onBuildEffect: (kind, info) => {
+      audio.unlock();
+      if (kind === 'place') {
+        audio.playChime(587.33);
+      } else if (kind === 'path') {
+        audio.playChime(info?.bridgeCount > 0 ? 783.99 : 523.25);
+        if (info?.bridgeCount > 0) {
+          showToast(getLang() === 'en' ? `Path laid with ${info.bridgeCount} auto-bridge(s)` : `一笔成路完成 · 自动生出 ${info.bridgeCount} 座诗意桥梁`);
+        }
+      } else if (kind === 'erase') {
+        audio.playChime(392);
+      }
+    },
+    onTravelerCommand: () => {
+      audio.unlock();
+      audio.playChime(659.25);
+    },
+    onImmersionChange: (active) => syncImmersionPill(active)
   });
   renderer.start();
   renderer.hydrateWorldBlueprint({ planetId, seed: state.currentSeed }).catch(() => {});
@@ -998,6 +1018,40 @@ const sculptToolbar = createSculptToolbar({
   showToast
 });
 
+const builderToolbar = createBuilderToolbar({
+  getRenderer: () => renderer,
+  getLang,
+  showToast
+});
+
+let immersionPillEl = document.getElementById('immersionExitPill');
+if (!immersionPillEl) {
+  immersionPillEl = document.createElement('div');
+  immersionPillEl.id = 'immersionExitPill';
+  immersionPillEl.className = 'immersion-exit-pill glass';
+  immersionPillEl.style.display = 'none';
+  document.body.appendChild(immersionPillEl);
+}
+function syncImmersionPill(active) {
+  const on = Boolean(active);
+  document.body.classList.toggle('in-immersion-mode', on);
+  immersionPillEl.style.display = on ? 'flex' : 'none';
+  if (!on) return;
+  const isEn = getLang() === 'en';
+  immersionPillEl.innerHTML = `
+    <span class="immersion-hint">🧭 ${isEn ? 'On Island · drag to gaze' : '漫步岛心 · 拖动仰望星空'}</span>
+    <button type="button" class="btn small glass active" id="immersionExitBtn" style="white-space:nowrap;flex-shrink:0">${isEn ? 'Orbit View' : '返回全景'}</button>
+  `;
+  const exitBtn = immersionPillEl.querySelector('#immersionExitBtn');
+  if (exitBtn) {
+    exitBtn.onclick = () => {
+      audio.unlock();
+      audio.playChime(523.25);
+      renderer?.exitIslandImmersion?.();
+    };
+  }
+}
+
 settingsUI = createSettingsUI({
   state,
   archive,
@@ -1030,6 +1084,14 @@ settingsUI = createSettingsUI({
     await renderer?.setBiome?.(bid);
   },
   openSculptStudio: (mode) => sculptToolbar.open(mode),
+  openBuilderStudio: (mode) => builderToolbar.open(mode),
+  toggleIslandImmersion: () => {
+    const active = renderer?.toggleIslandImmersion?.();
+    if (active) {
+      showToast(getLang() === 'en' ? 'Landed on island · drag to gaze around, double-tap ground to stroll' : '已降落岛心 · 拖动环顾星空，双击地面漫步');
+    }
+  },
+  isIslandImmersionActive: () => Boolean(renderer?.isIslandImmersionActive?.()),
   exportSpecimenCard,
   export4KPosterCard,
   exportBreathingVideo,

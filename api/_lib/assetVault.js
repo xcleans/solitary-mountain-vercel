@@ -14,6 +14,42 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     contentType: 'model/gltf-binary',
     tier: 'starter'
   },
+  'struct.teahouse_wood_v1': {
+    r2Key: 'structures/teahouse_wood_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'struct.lighthouse_star_v1': {
+    r2Key: 'structures/lighthouse_star_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'struct.windmill_mini_v1': {
+    r2Key: 'structures/windmill_mini_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'struct.campfire_warm_v1': {
+    r2Key: 'structures/campfire_warm_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'struct.dock_boat_v1': {
+    r2Key: 'structures/dock_boat_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'struct.windchime_arch_v1': {
+    r2Key: 'structures/windchime_arch_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
   'comp.traveler.cloak_v1': {
     r2Key: 'companions/traveler_cloak_v1.glb',
     format: 'glb-draco',
@@ -62,7 +98,7 @@ export const FSAV_MAGIC = new Uint8Array([0x46, 0x53, 0x41, 0x56]); // "FSAV"
 export const FSAV_HEADER_BYTES = 16;
 export const FSAV_MAX_OBFUSCATE_BYTES = 4096;
 export const DEFAULT_ASSET_TOKEN_TTL_SEC = 90;
-export const MAX_SIGN_BATCH_SIZE = 8;
+export const MAX_SIGN_BATCH_SIZE = 16;
 
 function getAssetSecret(secretOverride) {
   if (secretOverride) return String(secretOverride);

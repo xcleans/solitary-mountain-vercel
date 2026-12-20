@@ -8,10 +8,12 @@ import { QualityManager } from './core/QualityManager.js';
 import { WorldStore } from './core/WorldStore.js';
 import { disposeObject } from './dispose.js';
 import { getOppositeSeasonProfile, getSeasonProfile, getTimeOfDayPalette, mulberry32 } from './seasons.js';
+import { BuilderSystem } from './systems/BuilderSystem.js';
 import { CameraRigSystem } from './systems/CameraRigSystem.js';
 import { GalaxyCosmosSystem } from './systems/GalaxyCosmosSystem.js';
 import { RitualVfxSystem } from './systems/RitualVfxSystem.js';
 import { SculptSystem } from './systems/SculptSystem.js';
+import { TravelerAI } from './systems/TravelerAI.js';
 import { VaultAssetMountSystem } from './systems/VaultAssetMountSystem.js';
 import { AssetVaultClient } from './vault/AssetVaultClient.js';
 import { createWeatherSystem } from './weatherSystem.js';
@@ -178,6 +180,22 @@ export class ThreeWebGLRenderer {
       worldStore: this.worldStore,
       onStateChange: (st) => this.callbacks.onSculptStateChange?.(st)
     });
+    this.builderSystem = new BuilderSystem({
+      rootGroup: this.rootGroup,
+      camera: this.camera,
+      domElement: this.renderer.domElement,
+      getActiveBiome: () => this.activeBiome,
+      commandBus: this.commandBus,
+      worldStore: this.worldStore,
+      onStateChange: (st) => this.callbacks.onBuilderStateChange?.(st),
+      onBuildEffect: (kind, info) => this.callbacks.onBuildEffect?.(kind, info)
+    });
+    this.travelerAI = new TravelerAI({
+      rootGroup: this.rootGroup,
+      getActiveBiome: () => this.activeBiome,
+      getBuilderSystem: () => this.builderSystem,
+      getMicroWorld: () => this.microWorld
+    });
 
     this.peakY = 1.95;
     this.peakPos = { x: 0, y: 1.95, z: 0 };
@@ -241,6 +259,7 @@ export class ThreeWebGLRenderer {
       this.activeBiome = biome;
       this.state.biomeId = resolvedId;
       this.sculptSystem?.restoreLocalCacheIfPresent(biome);
+      this.builderSystem?.restoreLocalCacheIfPresent(biome);
       this._syncBiomeGeometryRefs();
       this._biomeReady = true;
 
@@ -268,6 +287,10 @@ export class ThreeWebGLRenderer {
     const targetId = this.biomeRegistry.has(biomeId) ? biomeId : 'mountain';
     if (this.activeBiome?.id === targetId) return this.activeBiome;
     this.sculptSystem?.clearHistory();
+    this.builderSystem?.clearHistory();
+    if (this.cameraRig?.isImmersionTargetOn?.()) {
+      this.exitIslandImmersion();
+    }
 
     const nextBiome = await this.biomeRegistry.instantiate(targetId);
     if (this.disposed) {
@@ -289,6 +312,7 @@ export class ThreeWebGLRenderer {
     this.state.biomeId = targetId;
     try { localStorage.setItem('fushan_biome', targetId); } catch {}
     this.sculptSystem?.restoreLocalCacheIfPresent(nextBiome);
+    this.builderSystem?.restoreLocalCacheIfPresent(nextBiome);
     this._syncBiomeGeometryRefs();
     this.triggerSculptGrow();
 
@@ -298,13 +322,87 @@ export class ThreeWebGLRenderer {
     return nextBiome;
   }
 
-  setSculptMode(mode) { this.sculptSystem?.setMode(mode); }
+  setSculptMode(mode) {
+    if (mode && mode !== 'off') this.builderSystem?.setMode?.('off');
+    this.sculptSystem?.setMode(mode);
+  }
   getSculptMode() { return this.sculptSystem?.getMode?.() || 'off'; }
   undoSculpt() { return this.sculptSystem?.undo?.() || false; }
   redoSculpt() { return this.sculptSystem?.redo?.() || false; }
   handleSculptPointerDown(x, y) { return this.sculptSystem?.handlePointerDown?.(x, y) || false; }
   handleSculptPointerMove(x, y) { return this.sculptSystem?.handlePointerMove?.(x, y) || false; }
   handleSculptPointerUp() { return this.sculptSystem?.handlePointerUp?.() || false; }
+
+  setBuilderMode(mode) {
+    if (mode && mode !== 'off') this.sculptSystem?.setMode?.('off');
+    this.builderSystem?.setMode(mode);
+  }
+  getBuilderMode() { return this.builderSystem?.getMode?.() || 'off'; }
+  rotateBuilderPlacement() { this.builderSystem?.rotatePlacement?.(Math.PI / 4); }
+  undoBuild() { return this.builderSystem?.undo?.() || false; }
+  redoBuild() { return this.builderSystem?.redo?.() || false; }
+  handleBuilderPointerDown(x, y) { return this.builderSystem?.handlePointerDown?.(x, y) || false; }
+  handleBuilderPointerMove(x, y) { return this.builderSystem?.handlePointerMove?.(x, y) || false; }
+  handleBuilderPointerUp() { return this.builderSystem?.handlePointerUp?.() || false; }
+
+  // === 「降落岛心」第一人称/贴地沉浸视角 ===
+  enterIslandImmersion(customAnchor = null) {
+    this.setSculptMode('off');
+    this.setBuilderMode('off');
+    this.state.targetScaleLog = Math.max(0.25, this.state.targetScaleLog);
+    const biome = this.activeBiome;
+    const sampleY = (x, z) => (biome?._activeField?.sampleSurfaceY ? biome._activeField.sampleSurfaceY(x, z, 4) : 0.65);
+
+    let ax = 0.92;
+    let az = 0.96;
+    if (customAnchor && Number.isFinite(customAnchor.x) && Number.isFinite(customAnchor.z)) {
+      ax = customAnchor.x;
+      az = customAnchor.z;
+    } else {
+      const paths = this.builderSystem?.getWalkablePaths?.() || [];
+      const pois = this.builderSystem?.getPOIs?.() || [];
+      const trav = this.travelerAI?.active ? this.travelerAI.getPosition() : this.microWorld?.getCompanionPosition?.();
+      if (paths.length > 0 && paths[0].points?.length) {
+        const pt = paths[0].points[0];
+        ax = pt[0] * 0.92 + 0.16;
+        az = pt[2] * 0.92 + 0.16;
+      } else if (pois.length > 0) {
+        const p = pois[pois.length - 1];
+        const a = Math.atan2(p.z || 0.4, p.x || 0.6) + 0.45;
+        ax = p.x + Math.cos(a) * 0.58;
+        az = p.z + Math.sin(a) * 0.58;
+      } else if (trav && Number.isFinite(trav.x)) {
+        const r = Math.hypot(trav.x, trav.z) || 0.9;
+        ax = (trav.x / r) * Math.min(1.35, r + 0.35);
+        az = (trav.z / r) * Math.min(1.35, r + 0.35);
+      }
+    }
+    const ay = sampleY(ax, az);
+    const lookYaw = Math.atan2(-ax, -az);
+    this.cameraRig.enterImmersion({ x: ax, y: ay, z: az, yaw: lookYaw });
+    this.callbacks.onImmersionChange?.(true);
+    return true;
+  }
+
+  exitIslandImmersion() {
+    if (!this.cameraRig?.isImmersionTargetOn?.() && !this.cameraRig?.isImmersionActive?.()) return false;
+    this.cameraRig.exitImmersion();
+    this.callbacks.onImmersionChange?.(false);
+    return true;
+  }
+
+  toggleIslandImmersion() {
+    if (this.cameraRig?.isImmersionTargetOn?.()) return !this.exitIslandImmersion();
+    return this.enterIslandImmersion();
+  }
+
+  isIslandImmersionActive() {
+    return Boolean(this.cameraRig?.isImmersionActive?.());
+  }
+
+  panIslandImmersion(dYaw, dPitch) {
+    this.cameraRig?.panImmersion?.(dYaw, dPitch);
+  }
 
   _syncBiomeGeometryRefs() {
     if (!this.activeBiome) return;
@@ -903,6 +1001,9 @@ export class ThreeWebGLRenderer {
     if (this.sculptSystem?.getMode() !== 'off') {
       return this.sculptSystem.handleHover(clientX, clientY);
     }
+    if (this.builderSystem?.getMode() !== 'off') {
+      return this.builderSystem.handleHover(clientX, clientY);
+    }
     if (this.state.scaleLog <= -0.55) return false;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -995,6 +1096,28 @@ export class ThreeWebGLRenderer {
             this.spawnPeakRipple(0x7be3f6, item.mesh.position, 0.72);
             this.callbacks.onMountainTouch?.('islet');
             return true;
+          }
+        }
+      }
+      // 点击浮屿任意地面 / 石板小径 / 桥梁 → 指挥活体微缩旅人平滑寻路前往（若在岛心沉浸视角双点则顺移漫步）
+      if (this.getSculptMode() === 'off' && this.getBuilderMode() === 'off' && !this.state.expeditionTarget && !this.state.gazingTarget) {
+        const terrainMesh = this.activeBiome?.getSculptTarget?.()?.mesh || this.activeBiome?.mesh;
+        const navTargets = [terrainMesh, this.builderSystem?.pathsGroup].filter(Boolean);
+        if (navTargets.length > 0) {
+          const gHits = this.raycaster.intersectObjects(navTargets, true);
+          if (gHits.length > 0) {
+            const localPt = gHits[0].point.clone();
+            this.rootGroup.worldToLocal(localPt);
+            if (Math.hypot(localPt.x, localPt.z) <= 2.45) {
+              this.travelerAI?.commandTo(localPt.x, localPt.z, { showBeacon: true });
+              if (this.isIslandImmersionActive() && isDouble) {
+                const gy = this.activeBiome?._activeField?.sampleSurfaceY?.(localPt.x, localPt.z, 4) ?? localPt.y;
+                this.cameraRig.moveImmersionAnchor(localPt.x, gy, localPt.z);
+              }
+              this.spawnPeakRipple(0x7be3f6, gHits[0].point, 0.46);
+              this.callbacks.onTravelerCommand?.(localPt);
+              return true;
+            }
           }
         }
       }
@@ -1100,8 +1223,16 @@ export class ThreeWebGLRenderer {
     const cosmicWebVis = smoothstep(-5.85, -6.75, sl);
     const deepSpaceBlend = smoothstep(-0.75, -2.25, sl);
 
-    // 1) 轨道相机更新
-    this.cameraRig.update({ state: s, microVis, mountainVis, peakY: this.peakY, starMat: this.starMat });
+    // 1) 轨道相机 / 「降落岛心」沉浸相机更新
+    this.cameraRig.update({
+      state: s,
+      microVis,
+      mountainVis,
+      peakY: this.peakY,
+      starMat: this.starMat,
+      rootOffsetY: this.rootGroup.position.y,
+      dt
+    });
 
     // 2) 地貌插件更新
     const biomeRes = this.activeBiome?.update({
@@ -1235,6 +1366,7 @@ export class ThreeWebGLRenderer {
       deepSpaceBlend, cometSyncIntensity, breathMain, camera: this.camera
     });
     this.vaultMount?.update(s.time, mountainVis);
+    this.builderSystem?.update(s.time, mountainVis);
 
     // 峰顶萤火孢子、遗珍、访客石、微缩世界、岁痕
     if (this.summitSpores) {
@@ -1295,10 +1427,16 @@ export class ThreeWebGLRenderer {
     }
 
     const isHomeNow = !s.expeditionTarget && !s.gazingTarget && !s.visitingTarget;
+    const travelerPose = this.travelerAI?.update(dt, {
+      mountainVis,
+      isHome: isHomeNow,
+      focusActive: Boolean(s.focusActive)
+    }) || null;
     this.microWorld?.update({
       time: s.time, dir, mountainVis, effectiveWeather,
       soundscapePreset: s.soundscapePreset || 'wind',
-      seasonHex: seasonA.leyHex, focusActive: Boolean(s.focusActive), breathMain, isHome: isHomeNow
+      seasonHex: seasonA.leyHex, focusActive: Boolean(s.focusActive), breathMain, isHome: isHomeNow,
+      externalPose: travelerPose
     });
 
     if (this.ageMossPoints) {
@@ -1345,6 +1483,8 @@ export class ThreeWebGLRenderer {
     this.renderer.domElement?.removeEventListener('webglcontextrestored', this._onContextRestored);
     this.activeBiome?.dispose();
     this.sculptSystem?.dispose();
+    this.builderSystem?.dispose();
+    this.travelerAI?.dispose();
     this.vaultMount?.dispose();
     this.assetVault?.clear();
     this.galaxyCosmos?.dispose();

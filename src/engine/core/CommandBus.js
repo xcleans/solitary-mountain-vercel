@@ -56,6 +56,13 @@ export class CommandBus {
       else bp.structures.push(payload);
     } else if (type === 'structure.remove' && payload.uid) {
       bp.structures = (bp.structures || []).filter((s) => s.uid !== payload.uid);
+    } else if (type === 'path.add' && payload.uid) {
+      bp.paths = Array.isArray(bp.paths) ? bp.paths : [];
+      const idx = bp.paths.findIndex((p) => p.uid === payload.uid);
+      if (idx >= 0) bp.paths[idx] = payload;
+      else bp.paths.push(payload);
+    } else if (type === 'path.remove' && payload.uid) {
+      bp.paths = (bp.paths || []).filter((p) => p.uid !== payload.uid);
     }
   }
 

@@ -85,21 +85,56 @@ export class VaultAssetMountSystem {
       if (!st?.assetRef) continue;
       const gltf = this.assetVault.getCached(st.assetRef);
       if (!gltf?.scene) continue;
+      const holder = new THREE.Group();
       const clone = gltf.scene.clone(true);
       const [px, py, pz] = Array.isArray(st.pos) ? st.pos : [0, 1.2, 0];
       const groundY = this._sampleHeight ? this._sampleHeight(px, pz) : py;
-      const finalY = Number.isFinite(groundY) && Math.abs(groundY) < 4.5 ? groundY : py;
-      clone.position.set(px, finalY, pz);
+      const finalY = (Number.isFinite(groundY) && Math.abs(groundY) < 4.5 ? groundY : py) - 0.018;
+      holder.position.set(px, finalY, pz);
+      if (Array.isArray(st.tilt) && st.tilt.length === 2) {
+        holder.rotation.x = Number(st.tilt[0] || 0);
+        holder.rotation.z = Number(st.tilt[1] || 0);
+      }
       clone.rotation.y = Number(st.rotY || 0);
-      clone.scale.setScalar(Number(st.scale || 1));
+      holder.scale.setScalar(Number(st.scale || 1));
       if (!this.isMobile) {
         clone.traverse((o) => {
           if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
         });
       }
-      clone.userData = { vaultUid: st.uid, assetRef: st.assetRef, kind: 'structure' };
-      this.vaultGroup.add(clone);
-      this._mounted.push({ obj: clone, kind: 'structure', baseY: finalY, phase: this._mounted.length * 1.1 });
+      holder.add(clone);
+
+      // 动态诗意微光点缀（灯塔光束 / 营火摇曳 / 风铃微光）
+      let fx = null;
+      if (st.assetRef === 'struct.lighthouse_star_v1') {
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xffe49e, transparent: true, opacity: 0.24, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        const beamPivot = new THREE.Group();
+        beamPivot.position.y = 0.66;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 12, 1, true), beamMat);
+        cone.rotation.z = -Math.PI / 2;
+        cone.position.x = 0.82;
+        beamPivot.add(cone);
+        holder.add(beamPivot);
+        fx = { kind: 'lighthouse', pivot: beamPivot, mat: beamMat };
+      } else if (st.assetRef === 'struct.campfire_warm_v1') {
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: 0xffa63b, transparent: true, opacity: 0.42,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        const glowOrb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), glowMat);
+        glowOrb.position.y = 0.13;
+        holder.add(glowOrb);
+        fx = { kind: 'campfire', orb: glowOrb, mat: glowMat };
+      } else if (st.assetRef === 'struct.windchime_arch_v1') {
+        fx = { kind: 'windchime', obj: clone };
+      }
+
+      holder.userData = { vaultUid: st.uid, assetRef: st.assetRef, kind: 'structure' };
+      this.vaultGroup.add(holder);
+      this._mounted.push({ obj: holder, kind: 'structure', fx, baseY: finalY, phase: this._mounted.length * 1.1 });
     }
 
     for (let i = 0; i < relicSlots.length; i++) {
@@ -128,6 +163,15 @@ export class VaultAssetMountSystem {
       if (item.kind === 'relic') {
         item.obj.rotation.y = time * 0.65 + item.phase;
         item.obj.position.y = item.baseY + Math.sin(time * 2.1 + item.phase) * 0.06;
+      } else if (item.fx?.kind === 'lighthouse') {
+        item.fx.pivot.rotation.y = time * 0.85 + item.phase;
+        item.fx.mat.opacity = (0.18 + Math.sin(time * 2.2 + item.phase) * 0.06) * mountainVis;
+      } else if (item.fx?.kind === 'campfire') {
+        const flick = 0.85 + Math.sin(time * 9.5 + item.phase) * 0.14 + Math.cos(time * 15.2) * 0.08;
+        item.fx.orb.scale.setScalar(flick);
+        item.fx.mat.opacity = (0.34 + (flick - 0.85) * 0.6) * mountainVis;
+      } else if (item.fx?.kind === 'windchime') {
+        item.fx.obj.rotation.z = Math.sin(time * 2.4 + item.phase) * 0.025;
       }
     }
   }

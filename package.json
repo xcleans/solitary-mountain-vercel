@@ -12,6 +12,7 @@
     "test:phase1a": "node scripts/test-phase1a.mjs",
     "test:phase1c": "node scripts/test-phase1c.mjs",
     "test:phase2": "node scripts/test-phase2.mjs",
+    "test:phase3": "node scripts/test-phase3.mjs",
     "assets:build": "node scripts/build-private-assets.mjs",
     "assets:upload": "node scripts/upload-r2-assets.mjs"
   },

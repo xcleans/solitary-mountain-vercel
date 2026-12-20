@@ -31,3 +31,14 @@ export const BIOME_LIST = [
   { id: 'desert', icon: '🏜️', zh: '琥珀沙海', en: 'Amber Desert', ja: '琥珀の砂海' },
   { id: 'forest', icon: '🌲', zh: '幽荧秘林', en: 'Glow Forest', ja: '幽蛍の森' }
 ];
+
+export const BUILDER_STRUCTURES = [
+  { assetRef: 'struct.teahouse_wood_v1', icon: '🏡', zh: '木屋茶室', en: 'Teahouse', poiKind: 'rest' },
+  { assetRef: 'struct.lighthouse_star_v1', icon: '🗼', zh: '星海灯塔', en: 'Lighthouse', poiKind: 'landmark' },
+  { assetRef: 'struct.windmill_mini_v1', icon: '🌬️', zh: '迷你风车', en: 'Windmill', poiKind: 'landmark' },
+  { assetRef: 'struct.campfire_warm_v1', icon: '🔥', zh: '暖光营火', en: 'Campfire', poiKind: 'warmth' },
+  { assetRef: 'struct.dock_boat_v1', icon: '⛵', zh: '码头小舟', en: 'Dock & Boat', poiKind: 'shore' },
+  { assetRef: 'struct.windchime_arch_v1', icon: '🎐', zh: '祈愿风铃', en: 'Windchime', poiKind: 'rest' },
+  { assetRef: 'struct.pavilion.zen_v1', icon: '🏯', zh: '望星古亭', en: 'Zen Pavilion', poiKind: 'rest' },
+  { assetRef: 'struct.lantern_stone_v1', icon: '🏮', zh: '引路石灯', en: 'Stone Lantern', poiKind: 'landmark' }
+];

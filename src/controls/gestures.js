@@ -27,6 +27,7 @@ export function createGestureController(deps) {
   let lastPinchCenter = null;
   let downPos = null;
   let isRightPanning = false;
+  let isSculpting = false;
   let lastTapTs = 0;
   let pinchCooldownUntil = 0;
   let keySeq = '';
@@ -163,6 +164,16 @@ export function createGestureController(deps) {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
       isRightPanning = e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey);
+      const r = getRenderer();
+      if (!isRightPanning && r?.getSculptMode?.() !== 'off' && state.scaleLog > -0.75) {
+        if (r.handleSculptPointerDown?.(e.clientX, e.clientY)) {
+          isSculpting = true;
+          downPos = null;
+          state.velYaw = 0;
+          return;
+        }
+      }
+      isSculpting = false;
       downPos = isRightPanning ? null : { x: e.clientX, y: e.clientY };
       state.velYaw = 0;
       state.targetYaw = null;
@@ -187,6 +198,10 @@ export function createGestureController(deps) {
     pointers.set(e.pointerId, curr);
 
     if (pointers.size === 1) {
+      if (isSculpting) {
+        getRenderer()?.handleSculptPointerMove?.(e.clientX, e.clientY);
+        return;
+      }
       if (Date.now() < pinchCooldownUntil) return;
       const dx = curr.x - prev.x;
       const dy = curr.y - prev.y;
@@ -215,6 +230,13 @@ export function createGestureController(deps) {
   });
 
   function endPointer(e) {
+    if (isSculpting) {
+      isSculpting = false;
+      getRenderer()?.handleSculptPointerUp?.();
+      pointers.delete(e.pointerId);
+      downPos = null;
+      return;
+    }
     const wasTwo = pointers.size >= 2;
     if (pointers.size === 1 && downPos && Date.now() >= pinchCooldownUntil && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 10) {
       const now = Date.now();

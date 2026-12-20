@@ -5,6 +5,7 @@ import {
   collectMountedAssetRefs,
   createDefaultBlueprint,
   DEFAULT_STARTER_ASSETS,
+  resolveMoodBiome,
   sanitizeBlueprintForClient
 } from '../_lib/worldBlueprint.js';
 
@@ -45,11 +46,15 @@ export default async function handler(req, res) {
 
       let blueprint = await redis.get(KEYS.worldBlueprint(resolvedId));
       if (!blueprint) {
+        const moodText = String(req.query?.mood || '').slice(0, 120);
+        const moodRes = moodText ? resolveMoodBiome({ moodText, seed: resolvedSeed }) : null;
         blueprint = createDefaultBlueprint({
           planetId: resolvedId,
           seed: resolvedSeed,
+          biomeId: moodRes?.biomeId || 'mountain',
           relics: Array.isArray(planet?.relics) ? planet.relics : []
         });
+        if (moodRes?.wonderVariant) blueprint.wonderVariant = moodRes.wonderVariant;
         if (planet && isOwner) await redis.set(KEYS.worldBlueprint(resolvedId), blueprint);
       }
 

@@ -11,6 +11,7 @@ import { getOppositeSeasonProfile, getSeasonProfile, getTimeOfDayPalette, mulber
 import { CameraRigSystem } from './systems/CameraRigSystem.js';
 import { GalaxyCosmosSystem } from './systems/GalaxyCosmosSystem.js';
 import { RitualVfxSystem } from './systems/RitualVfxSystem.js';
+import { SculptSystem } from './systems/SculptSystem.js';
 import { VaultAssetMountSystem } from './systems/VaultAssetMountSystem.js';
 import { AssetVaultClient } from './vault/AssetVaultClient.js';
 import { createWeatherSystem } from './weatherSystem.js';
@@ -36,7 +37,11 @@ export class ThreeWebGLRenderer {
     this.commandBus = new CommandBus({ worldStore: this.worldStore, api: this.apiClient });
     this.assetVault = new AssetVaultClient({ api: this.apiClient });
     this.biomeRegistry = new BiomeRegistry();
-    this.biomeRegistry.register('mountain', () => import('./biomes/MountainBiome.js'), { label: '原典浮山' });
+    this.biomeRegistry.register('mountain', () => import('./biomes/MountainBiome.js'), { label: '原典孤山' });
+    this.biomeRegistry.register('island', () => import('./biomes/IslandBiome.js'), { label: '潮汐星屿' });
+    this.biomeRegistry.register('meadow', () => import('./biomes/MeadowBiome.js'), { label: '风拂星原' });
+    this.biomeRegistry.register('desert', () => import('./biomes/DesertBiome.js'), { label: '琥珀沙海' });
+    this.biomeRegistry.register('forest', () => import('./biomes/ForestBiome.js'), { label: '幽荧秘林' });
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x0b1829, 0.01);
@@ -164,6 +169,15 @@ export class ThreeWebGLRenderer {
       assetVault: this.assetVault,
       isMobile: this.isMobile
     });
+    this.sculptSystem = new SculptSystem({
+      rootGroup: this.rootGroup,
+      camera: this.camera,
+      domElement: this.renderer.domElement,
+      getActiveBiome: () => this.activeBiome,
+      commandBus: this.commandBus,
+      worldStore: this.worldStore,
+      onStateChange: (st) => this.callbacks.onSculptStateChange?.(st)
+    });
 
     this.peakY = 1.95;
     this.peakPos = { x: 0, y: 1.95, z: 0 };
@@ -190,8 +204,9 @@ export class ThreeWebGLRenderer {
     this._buildAgeMarks();
     this._buildCelestialBody();
 
-    // 异步懒加载原典浮山地貌插件（与微缩世界）
-    this._mountInitialBiome(this.state.currentSeed);
+    // 异步懒加载当前地貌插件（默认 mountain 或用户已选多地貌）
+    const initBiomeId = this.biomeRegistry.has(this.state.biomeId) ? this.state.biomeId : 'mountain';
+    this._mountInitialBiome(this.state.currentSeed, initBiomeId);
 
     this._onResize = () => this.resize();
     this._onVisibilityChange = () => {
@@ -205,9 +220,10 @@ export class ThreeWebGLRenderer {
     return this.galaxyCosmos?.galaxyNodes || [];
   }
 
-  async _mountInitialBiome(seed) {
+  async _mountInitialBiome(seed, biomeId = 'mountain') {
     try {
-      const biome = await this.biomeRegistry.instantiate('mountain');
+      const resolvedId = this.biomeRegistry.has(biomeId) ? biomeId : 'mountain';
+      const biome = await this.biomeRegistry.instantiate(resolvedId);
       if (this.disposed) {
         biome.dispose();
         return;
@@ -223,6 +239,8 @@ export class ThreeWebGLRenderer {
         traits
       });
       this.activeBiome = biome;
+      this.state.biomeId = resolvedId;
+      this.sculptSystem?.restoreLocalCacheIfPresent(biome);
       this._syncBiomeGeometryRefs();
       this._biomeReady = true;
 
@@ -236,12 +254,57 @@ export class ThreeWebGLRenderer {
         this.setPlacedRelics(this._lastPlacedRelics);
       }
 
-      // 地貌就绪后异步加载峰顶微缩世界（不阻塞首帧）
       this._loadMicroWorldAsync();
     } catch (err) {
-      console.error('[FuShan] Failed to mount MountainBiome:', err);
+      console.error('[FuShan] Failed to mount biome:', err);
     }
   }
+
+  getActiveBiomeId() {
+    return this.activeBiome?.id || this.state.biomeId || 'mountain';
+  }
+
+  async setBiome(biomeId, { syncServer = true } = {}) {
+    const targetId = this.biomeRegistry.has(biomeId) ? biomeId : 'mountain';
+    if (this.activeBiome?.id === targetId) return this.activeBiome;
+    this.sculptSystem?.clearHistory();
+
+    const nextBiome = await this.biomeRegistry.instantiate(targetId);
+    if (this.disposed) {
+      nextBiome.dispose();
+      return null;
+    }
+    this.activeBiome?.dispose();
+    this.activeBiome = null;
+
+    nextBiome.mount({
+      scene: this.scene,
+      rootGroup: this.rootGroup,
+      renderer: this.renderer,
+      isMobile: this.isMobile,
+      seed: this.state.currentSeed,
+      traits: this._getActiveTraits()
+    });
+    this.activeBiome = nextBiome;
+    this.state.biomeId = targetId;
+    try { localStorage.setItem('fushan_biome', targetId); } catch {}
+    this.sculptSystem?.restoreLocalCacheIfPresent(nextBiome);
+    this._syncBiomeGeometryRefs();
+    this.triggerSculptGrow();
+
+    if (syncServer && this.worldStore?.isAuthoritative) {
+      this.commandBus?.dispatch({ type: 'biome.switch', payload: { biomeId: targetId } }, { recordHistory: false, sync: true }).catch(() => {});
+    }
+    return nextBiome;
+  }
+
+  setSculptMode(mode) { this.sculptSystem?.setMode(mode); }
+  getSculptMode() { return this.sculptSystem?.getMode?.() || 'off'; }
+  undoSculpt() { return this.sculptSystem?.undo?.() || false; }
+  redoSculpt() { return this.sculptSystem?.redo?.() || false; }
+  handleSculptPointerDown(x, y) { return this.sculptSystem?.handlePointerDown?.(x, y) || false; }
+  handleSculptPointerMove(x, y) { return this.sculptSystem?.handlePointerMove?.(x, y) || false; }
+  handleSculptPointerUp() { return this.sculptSystem?.handlePointerUp?.() || false; }
 
   _syncBiomeGeometryRefs() {
     if (!this.activeBiome) return;
@@ -253,19 +316,25 @@ export class ThreeWebGLRenderer {
       this.vaultMount?.setHeightSampler((x, z) => f.sampleSurfaceY(x, z, 4));
       if (this.microWorld) {
         this.microWorld.setSurfaceSampler((r, a) => f.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
-        if (this.activeBiome.ecologySystem?.trail) {
-          this.microWorld.setTrail(this.activeBiome.ecologySystem.trail);
-        }
+        this.microWorld.setTrail(this.activeBiome.ecologySystem?.trail || null);
       }
     }
   }
 
   async hydrateWorldBlueprint({ planetId, seed } = {}) {
     if (!this.apiClient) return null;
-    return await this.worldStore.hydrateFromServer(this.apiClient, {
+    const snap = await this.worldStore.hydrateFromServer(this.apiClient, {
       planetId,
       seed: seed ?? this.state.currentSeed
     });
+    if (snap?.isAuthoritative && snap.blueprint) {
+      const serverBiome = snap.blueprint.biomeId;
+      if (serverBiome && this.biomeRegistry.has(serverBiome) && serverBiome !== this.getActiveBiomeId()) {
+        await this.setBiome(serverBiome, { syncServer: false });
+      }
+      this.activeBiome?.applyBlueprint?.(snap.blueprint);
+    }
+    return snap;
   }
 
   _loadMicroWorldAsync() {
@@ -831,6 +900,9 @@ export class ThreeWebGLRenderer {
       return this.galaxyCosmos.handleHover(clientX, clientY, this.camera, this.renderer.domElement);
     }
     this.galaxyCosmos.clearHover(this.renderer.domElement);
+    if (this.sculptSystem?.getMode() !== 'off') {
+      return this.sculptSystem.handleHover(clientX, clientY);
+    }
     if (this.state.scaleLog <= -0.55) return false;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1272,6 +1344,7 @@ export class ThreeWebGLRenderer {
     this.renderer.domElement?.removeEventListener('webglcontextlost', this._onContextLost);
     this.renderer.domElement?.removeEventListener('webglcontextrestored', this._onContextRestored);
     this.activeBiome?.dispose();
+    this.sculptSystem?.dispose();
     this.vaultMount?.dispose();
     this.assetVault?.clear();
     this.galaxyCosmos?.dispose();

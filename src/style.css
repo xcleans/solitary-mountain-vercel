@@ -644,6 +644,44 @@ body.galaxy-pure-preview .galaxy-origin-pill {
 body.galaxy-pure-preview .galaxy-origin-pill:hover {
   opacity: 1;
 }
+/* Phase 2: 极简地形塑形工坊底部浮条（开启塑形时自动隐藏底部常规信标，退出即恢复） */
+.sculpt-toolbar {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 8px 10px;
+  border-radius: 999px;
+  max-width: 96vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+.sculpt-toolbar::-webkit-scrollbar { display: none; }
+.sculpt-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.sculpt-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.sculpt-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.16);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+body.in-sculpt-mode .starlight-dock[data-mode="home"] {
+  opacity: 0;
+  pointer-events: none;
+}
 .hud-auto-fade {
   transition: opacity 0.65s ease;
 }

@@ -1,7 +1,7 @@
 import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
-import { ART_STYLE_LIST, COMPANION_LIST, MOUNTAIN_FORM_LIST } from '../engine/core/catalogMeta.js';
+import { ART_STYLE_LIST, BIOME_LIST, COMPANION_LIST, MOUNTAIN_FORM_LIST } from '../engine/core/catalogMeta.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
@@ -32,6 +32,8 @@ export function createSettingsUI(deps) {
     toggleReverseEntropy,
     toggleBlowMic,
     triggerCometSync,
+    setBiome,
+    openSculptStudio,
     exportSpecimenCard,
     export4KPosterCard,
     exportBreathingVideo,
@@ -103,6 +105,20 @@ export function createSettingsUI(deps) {
             ${MOUNTAIN_FORM_LIST.map((mf) =>
               `<button class="btn small glass mountain-form-btn ${curForm === mf.id ? 'active' : ''}" data-form="${mf.id}">${t(`form_${mf.id}`)}</button>`
             ).join('')}
+          </div>
+        </div>
+
+        <div class="section-title">${getLang() === 'en' ? 'Biome Universe & Terrain Sculpting' : '地貌宇宙与地形塑形'}</div>
+        <div class="card-box">
+          <div class="pill-row">
+            ${BIOME_LIST.map((b) => {
+              const active = (state.biomeId || 'mountain') === b.id;
+              const label = getLang() === 'en' ? b.en : (getLang() === 'ja' ? b.ja : b.zh);
+              return `<button class="btn small glass biome-btn ${active ? 'active' : ''}" data-biome="${b.id}">${b.icon} ${label}</button>`;
+            }).join('')}
+          </div>
+          <div class="pill-row" style="margin-top:8px">
+            <button class="btn small glass active" id="openSculptStudioBtn">✨ ${getLang() === 'en' ? 'Sculpt Terrain (Raise / Carve / Paint)' : '开启地形塑形工坊（抬峰 · 凿湖 · 生态笔刷）'}</button>
           </div>
         </div>
 
@@ -223,6 +239,24 @@ export function createSettingsUI(deps) {
             updateSeasonUI();
           }
           renderDrawerBody();
+        };
+      }
+      drawerBodyEl.querySelectorAll('.biome-btn').forEach((btn) => {
+        btn.onclick = async () => {
+          const bid = btn.dataset.biome || 'mountain';
+          audio.unlock();
+          audio.playChime(528);
+          await setBiome?.(bid);
+          renderDrawerBody();
+        };
+      });
+      const sculptStudioBtn = document.getElementById('openSculptStudioBtn');
+      if (sculptStudioBtn) {
+        sculptStudioBtn.onclick = () => {
+          audio.unlock();
+          audio.playChime(587);
+          closeDrawer();
+          openSculptStudio?.('raise');
         };
       }
       drawerBodyEl.querySelectorAll('.art-style-btn').forEach((btn) => {

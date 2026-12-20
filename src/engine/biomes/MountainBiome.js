@@ -20,6 +20,9 @@ import {
   loadNaturalHdriEnv
 } from '../naturalAAA.js';
 import { mulberry32 } from '../seasons.js';
+import { createSoftParticleTexture } from '../core/particleTextures.js';
+import { TerrainField } from '../terrain/TerrainField.js';
+import { VoidWaterfallFx } from '../terrain/VoidWaterfallFx.js';
 
 const FORM_MAP = { stone: 0, crystal: 1, earth: 2, bronze: 3, gold: 4, silver: 5 };
 
@@ -57,6 +60,11 @@ export class MountainBiome {
     this.peakY = 1.95;
     this.peakPos = { x: 0, y: 1.95, z: 0 };
     this._lastSeed = 0;
+    this.terrainField = null;
+    this._basePositions = null;
+    this._topMask = null;
+    this.waterfallFx = null;
+    this._particleTex = null;
   }
 
   mount({ scene, rootGroup, renderer, isMobile, seed, traits }) {
@@ -64,6 +72,8 @@ export class MountainBiome {
     this.rootGroup = rootGroup;
     this.renderer = renderer;
     this.isMobile = Boolean(isMobile);
+    this._particleTex = createSoftParticleTexture();
+    this.waterfallFx = new VoidWaterfallFx({ rootGroup: this.rootGroup, particleTex: this._particleTex });
 
     this.shaderUniforms.uMobile.value = this.isMobile ? 1.0 : 0.0;
     this.scene.add(this.styleSkyDome);
@@ -71,8 +81,19 @@ export class MountainBiome {
   }
 
   sampleHeight(x, z, iterations = 4) {
-    if (!this._activeField) return 0;
-    return this._activeField.sampleSurfaceY(x, z, iterations);
+    const base = this._activeField ? this._activeField.sampleSurfaceY(x, z, iterations) : 0;
+    const delta = this.terrainField ? this.terrainField.sampleDelta(x, z) : 0;
+    return base + delta;
+  }
+
+  getSculptTarget() {
+    return { mesh: this.mountainMesh, terrainField: this.terrainField };
+  }
+
+  syncTerrainMesh() {
+    if (!this.mountainMesh || !this.terrainField || !this._basePositions) return;
+    this.terrainField.applyToFloatingGeometry(this.mountainMesh.geometry, this._basePositions, this._topMask);
+    this.waterfallFx?.syncBreaches(this.terrainField.voidBreaches, 0x7be3f6);
   }
 
   applyBlueprint(blueprint) {
@@ -81,6 +102,13 @@ export class MountainBiome {
     const nextTraits = blueprint.terrain?.traits || null;
     if (nextSeed && nextSeed !== this._lastSeed) {
       this.rebuild(nextSeed, nextTraits);
+    }
+    if (this.terrainField) {
+      const hData = blueprint.terrain?.heightDelta?.data;
+      const sData = blueprint.terrain?.splatmap?.data;
+      if (typeof hData === 'string' && hData.length > 0) this.terrainField.decodeHeightDeltaBase64(hData);
+      if (typeof sData === 'string' && sData.length > 0) this.terrainField.decodeSplatmapBase64(sData);
+      this.syncTerrainMesh();
     }
   }
 
@@ -101,6 +129,24 @@ export class MountainBiome {
     this.mountainMesh.castShadow = !this.isMobile;
     this.mountainMesh.receiveShadow = !this.isMobile;
     this.rootGroup.add(this.mountainMesh);
+
+    // 绑定可实时雕刻地形场（仅对山体上表面顶点启用雕刻权重，保护底部浮岩锥体结构）
+    const posAttr = geo.attributes.position;
+    this._basePositions = new Float32Array(posAttr.array);
+    this._topMask = new Float32Array(posAttr.count);
+    for (let i = 0; i < posAttr.count; i++) {
+      const y = posAttr.getY(i);
+      this._topMask[i] = y > -0.15 ? Math.min(1, Math.max(0, (y + 0.15) / 0.45)) : 0;
+    }
+    this.terrainField?.dispose();
+    this.terrainField = new TerrainField({
+      grid: 64,
+      worldRadius: 2.9,
+      baseHeightFn: (x, z) => field.sampleSurfaceY(x, z, 3),
+      waterLevel: 0.12,
+      defaultChannel: 'moss'
+    });
+    this.waterfallFx?.syncBreaches([]);
 
     this.ecologySystem = createMountainEcosystem({
       seed,
@@ -361,6 +407,7 @@ export class MountainBiome {
     if (this.styleSkyDome && camera) {
       this.styleSkyDome.position.copy(camera.position);
     }
+    this.waterfallFx?.update(state.time, mountainVis);
 
     return { styleKey, stylePreset, isCosmicSkyStyle, sp };
   }
@@ -411,5 +458,8 @@ export class MountainBiome {
     }
     this._naturalEnvMap?.dispose();
     this.mountainMaterial?.dispose();
+    this.terrainField?.dispose();
+    this.waterfallFx?.dispose();
+    this._particleTex?.dispose();
   }
 }

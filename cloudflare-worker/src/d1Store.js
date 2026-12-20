@@ -16,6 +16,7 @@ import { pickBotLantern } from '../../api/_lib/bots.js';
 import {
   applyWorldMutation,
   createDefaultBlueprint,
+  resolveMoodBiome,
   sanitizeBlueprintForClient
 } from '../../api/_lib/worldBlueprint.js';
 
@@ -452,11 +453,15 @@ export async function handleD1WorldBlueprint(env, authHeader, url) {
   }
 
   if (!blueprint) {
+    const moodText = String(url.searchParams.get('mood') || '').slice(0, 120);
+    const moodRes = moodText ? resolveMoodBiome({ moodText, seed: resolvedSeed }) : null;
     blueprint = createDefaultBlueprint({
       planetId: resolvedId,
       seed: resolvedSeed,
+      biomeId: moodRes?.biomeId || 'mountain',
       relics: planetRow ? parseRelics(planetRow.relics_json) : []
     });
+    if (moodRes?.wonderVariant) blueprint.wonderVariant = moodRes.wonderVariant;
     if (planetRow && isOwner) {
       await env.DB.prepare(
         `INSERT INTO world_blueprints (planet_id, seed, biome_id, version, blueprint_json, updated_at)

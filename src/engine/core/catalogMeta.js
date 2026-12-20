@@ -23,3 +23,11 @@ export const MOUNTAIN_FORM_LIST = [
   { id: 'gold', index: 4 },
   { id: 'silver', index: 5 }
 ];
+
+export const BIOME_LIST = [
+  { id: 'mountain', icon: '⛰️', zh: '原典孤山', en: 'Solitary Peak', ja: '孤山' },
+  { id: 'island', icon: '🏝️', zh: '潮汐星屿', en: 'Tidal Island', ja: '潮汐の星島' },
+  { id: 'meadow', icon: '🌿', zh: '风拂星原', en: 'Star Meadow', ja: '星原の草原' },
+  { id: 'desert', icon: '🏜️', zh: '琥珀沙海', en: 'Amber Desert', ja: '琥珀の砂海' },
+  { id: 'forest', icon: '🌲', zh: '幽荧秘林', en: 'Glow Forest', ja: '幽蛍の森' }
+];

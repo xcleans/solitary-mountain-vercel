@@ -18,6 +18,54 @@ export const DEFAULT_STARTER_ASSETS = [
   'comp.traveler.cloak_v1'
 ];
 
+// 服务端权威「心境生境」映射算法（创世或心境重塑时由服务端隐式凝结最契合的地貌与稀有奇观标记）
+const MOOD_BIOME_RULES = [
+  { biomeId: 'island', keywords: ['海', '潮', '浪', '岛', '蓝眼泪', '星屿', '水', '漂流', 'ocean', 'sea', 'island', 'tide', 'wave'] },
+  { biomeId: 'meadow', keywords: ['风', '草', '花', '原', '晴', '暖', '松弛', '野餐', 'meadow', 'grass', 'breeze', 'flower', 'field'] },
+  { biomeId: 'desert', keywords: ['沙', '漠', '日落', '星夜', '琥珀', '孤寂', '远方', '盐湖', 'desert', 'dune', 'sand', 'oasis', 'amber'] },
+  { biomeId: 'forest', keywords: ['林', '森', '松', '萤火', '雨', '静谧', '躲藏', '绿', 'forest', 'pine', 'woods', 'moss', 'firefly'] },
+  { biomeId: 'mountain', keywords: ['山', '雪', '峰', '云', '雾', '禅', '冰', '孤山', 'mountain', 'peak', 'snow', 'mist', 'zen'] }
+];
+
+export function resolveMoodBiome({ moodText = '', seed = 0, ridgeProfile = null } = {}) {
+  const raw = String(moodText || '').toLowerCase();
+  let matchedBiome = '';
+  let bestScore = 0;
+  for (const rule of MOOD_BIOME_RULES) {
+    let score = 0;
+    for (const kw of rule.keywords) {
+      if (raw.includes(kw)) score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      matchedBiome = rule.biomeId;
+    }
+  }
+
+  // 若无明显心境词，则结合笔迹起伏特征 + 确定性种子映射
+  const h = Math.abs(Math.floor(Number(seed) || 0)) % 1000;
+  if (!matchedBiome) {
+    if (Array.isArray(ridgeProfile) && ridgeProfile.length >= 4) {
+      const avg = ridgeProfile.reduce((a, b) => a + (Number(b) || 0), 0) / ridgeProfile.length;
+      const spread = Math.max(...ridgeProfile) - Math.min(...ridgeProfile);
+      if (spread < 0.22 && avg < 0.45) matchedBiome = 'island';
+      else if (spread < 0.34 && avg >= 0.45) matchedBiome = 'meadow';
+      else if (avg < 0.38) matchedBiome = 'desert';
+      else matchedBiome = 'mountain';
+    } else {
+      const pool = ['mountain', 'island', 'meadow', 'forest', 'desert'];
+      matchedBiome = pool[h % pool.length];
+    }
+  }
+
+  // 3% 极低概率稀有奇观地貌标记（镜面盐湖 / 极地浮冰）
+  let wonderVariant = null;
+  if (h < 15) wonderVariant = 'mirror_salt_lake';
+  else if (h >= 15 && h < 30) wonderVariant = 'polar_floe';
+
+  return { biomeId: matchedBiome, wonderVariant };
+}
+
 function clamp(v, min, max) {
   const n = Number(v);
   if (!Number.isFinite(n)) return min;

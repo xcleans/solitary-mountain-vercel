@@ -24,6 +24,7 @@ import { createFocusBreathUI } from './ui/focusBreath.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, initGenesisUI } from './ui/genesis.js';
 import { createMorningMailUI } from './ui/morningMail.js';
 import { createRitualsUI } from './ui/rituals.js';
+import { createSculptToolbar } from './ui/sculptToolbar.js';
 import { createSettingsUI } from './ui/settingsModal.js';
 
 const api = new FuShanApiClient();
@@ -101,6 +102,7 @@ const state = {
   focusActive: false,
   artStyle: localStorage.getItem('fushan_art_style') || 'natural',
   mountainForm: localStorage.getItem('fushan_mountain_form') || 'stone',
+  biomeId: localStorage.getItem('fushan_biome') || 'mountain',
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,
@@ -892,7 +894,8 @@ try {
     onCometSyncStart: () => {
       audio.playCometSyncChord();
       showToast(t('toastCometSync'));
-    }
+    },
+    onSculptStateChange: (st) => sculptToolbar?.syncState(st)
   });
   renderer.start();
   renderer.hydrateWorldBlueprint({ planetId, seed: state.currentSeed }).catch(() => {});
@@ -989,6 +992,12 @@ async function toggleBlowMic() {
   }
 }
 
+const sculptToolbar = createSculptToolbar({
+  getRenderer: () => renderer,
+  getLang,
+  showToast
+});
+
 settingsUI = createSettingsUI({
   state,
   archive,
@@ -1016,6 +1025,11 @@ settingsUI = createSettingsUI({
   toggleReverseEntropy,
   toggleBlowMic,
   triggerCometSync: () => renderer?.triggerCometSync(15),
+  setBiome: async (bid) => {
+    state.biomeId = bid;
+    await renderer?.setBiome?.(bid);
+  },
+  openSculptStudio: (mode) => sculptToolbar.open(mode),
   exportSpecimenCard,
   export4KPosterCard,
   exportBreathingVideo,

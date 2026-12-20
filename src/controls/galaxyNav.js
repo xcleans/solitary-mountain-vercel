@@ -105,12 +105,12 @@ export function createGalaxyNav(deps) {
   }
 
   function refreshScaleLabelUI() {
-    const inGalaxy = state.targetScaleLog < -1.35;
+    const inGalaxy = state.targetScaleLog < -1.15;
     document.body.classList.toggle('in-galaxy', inGalaxy);
+    const purePreview = inGalaxy && !state.focusedGalaxyPlanet && !state.expeditionTarget && !state.gazingTarget;
+    document.body.classList.toggle('galaxy-pure-preview', purePreview);
     if (viewPresetBarEl) {
-      // 严格互斥：仅在星海自由漫游（未锁星、未在他星）时显示底部星海视角条
-      const showPresets = inGalaxy && !state.focusedGalaxyPlanet && !state.expeditionTarget && !state.gazingTarget;
-      viewPresetBarEl.style.display = showPresets ? 'flex' : 'none';
+      viewPresetBarEl.style.display = purePreview ? 'flex' : 'none';
     }
   }
 

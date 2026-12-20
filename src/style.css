@@ -613,6 +613,29 @@ body.in-galaxy .starlight-dock[data-mode="home"] {
 body.in-galaxy .starlight-dock[data-mode="home"] .starlight-arc-wrap {
   pointer-events: none;
 }
+/* 星海纯预览态：四周 HUD 自动淡隐至低干扰态，悬停/点击瞬间恢复 */
+body.galaxy-pure-preview .hud-top.hud-auto-fade {
+  opacity: 0.36;
+}
+body.galaxy-pure-preview .hud-top.hud-auto-fade:hover,
+body.galaxy-pure-preview .hud-top.hud-auto-fade:focus-within,
+body.galaxy-pure-preview .hud-top.hud-auto-fade:active,
+body.galaxy-pure-preview .hud-top.hud-auto-fade:has(.orbit-compass.open) {
+  opacity: 1;
+}
+body.galaxy-pure-preview .context-banners.hud-auto-fade {
+  opacity: 0.42;
+}
+body.galaxy-pure-preview .context-banners.hud-auto-fade:hover {
+  opacity: 1;
+}
+body.galaxy-pure-preview .galaxy-origin-pill {
+  opacity: 0.72;
+  transition: opacity 0.35s ease, transform 0.2s ease;
+}
+body.galaxy-pure-preview .galaxy-origin-pill:hover {
+  opacity: 1;
+}
 .hud-auto-fade {
   transition: opacity 0.65s ease;
 }
@@ -990,12 +1013,16 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
 }
 .g-label {
   position: absolute; transform: translate(-50%, -100%);
-  pointer-events: auto; cursor: pointer; transition: transform 0.18s ease, border-color 0.18s ease;
+  pointer-events: auto; cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, opacity 0.22s ease;
   white-space: nowrap; font-size: 11px; letter-spacing: 0.6px;
-  padding: 2px 8px; border-radius: 999px;
-  background: rgba(6, 11, 22, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: rgba(238, 243, 251, 0.85);
+  padding: 3px 10px; border-radius: 999px;
+  background: rgba(6, 11, 22, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(238, 243, 251, 0.92);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 .g-label.exiled {
   color: #fde68a; border-color: rgba(251, 191, 36, 0.45);

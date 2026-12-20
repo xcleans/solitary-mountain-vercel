@@ -207,7 +207,10 @@ export function createGestureController(deps) {
       const now = Date.now();
       const isDouble = now - lastTapTs < 320;
       lastTapTs = now;
-      getRenderer()?.handleTap(e.clientX, e.clientY, isDouble);
+      const hit = getRenderer()?.handleTap(e.clientX, e.clientY, isDouble);
+      if (!hit && state.scaleLog <= -0.75 && state.focusedGalaxyPlanet) {
+        hidePlanetLockDock();
+      }
     }
     pointers.delete(e.pointerId);
     if (wasTwo) {
@@ -222,6 +225,9 @@ export function createGestureController(deps) {
   }
   container.addEventListener('pointerup', endPointer);
   container.addEventListener('pointercancel', endPointer);
+  container.addEventListener('pointerleave', () => {
+    getRenderer()?.clearPointerHover?.();
+  });
 
   window.addEventListener('wheel', (e) => {
     if (document.getElementById('modalMask').classList.contains('open') || isGenesisOpen() || e.target?.closest?.('#starDrawer')) return;

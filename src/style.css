@@ -9,9 +9,17 @@
   --ley-glow: rgba(246, 213, 142, 0.36);
   --ley-core: rgba(246, 213, 142, 0.30);
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
   background: #060a14; color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
 }
@@ -1315,9 +1323,10 @@ body.hud-idle .starlight-dock[data-mode="home"]:hover {
 }
 
 /* 手机端 & PC 端深度适配：安全区、输入框可选、长按防系统菜单、单行横滑底栏 */
-input, textarea {
+input, textarea, [contenteditable="true"], .allow-select {
   user-select: text;
   -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 .hold-btn {
   -webkit-touch-callout: none;

@@ -448,7 +448,7 @@ export function createSettingsUI(deps) {
       <div class="section-title">${t('keyModalTitle')}</div>
       <div class="card-box">
         <div>${t('keyPlanetLabel')}<strong style="color:var(--ley-stroke);word-break:break-all">${escapeHtml(planetId)}</strong></div>
-        <div style="margin-top:2px">${t('keyLocalLabel')}<strong style="color:var(--cyan);user-select:text;font-family:monospace;word-break:break-all">${escapeHtml(recoveryKey)}</strong></div>
+        <div style="margin-top:2px">${t('keyLocalLabel')}<strong class="allow-select" style="color:var(--cyan);user-select:text;font-family:monospace;word-break:break-all">${escapeHtml(recoveryKey)}</strong></div>
         <div class="muted" style="margin-top:6px">${t('keyPrivacyDesc')}</div>
         <div class="actions">
           <button class="btn small glass" id="copyKeyBtn">${t('keyCopyBtn')}</button>

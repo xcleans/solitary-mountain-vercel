@@ -124,9 +124,22 @@ export function createGestureController(deps) {
     }
   }
 
-  // 阻止 iOS Safari 浏览器级双指缩放与长按菜单干扰 3D 手势
+  // 阻止 iOS Safari / 移动端浏览器级双指缩放、长按复制与系统菜单干扰 3D 与 HUD 手势
+  const isAllowNativeSelect = (target) => Boolean(
+    target instanceof Element &&
+    target.closest('input, textarea, [contenteditable="true"], .allow-select, .card-preview-stage img')
+  );
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('contextmenu', (e) => {
+    if (!isAllowNativeSelect(e.target)) e.preventDefault();
+  });
+  document.addEventListener('selectstart', (e) => {
+    if (!isAllowNativeSelect(e.target)) e.preventDefault();
+  });
+  document.addEventListener('dragstart', (e) => {
+    if (!isAllowNativeSelect(e.target)) e.preventDefault();
+  });
   container.addEventListener('contextmenu', (e) => e.preventDefault());
 
   function applyScreenAlignedPan(dx, dy) {

@@ -3,6 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/asset/sign", "destination": "/api/world/asset-sign" },
     { "source": "/((?!api/|assets/|robots\\.txt$|sitemap\\.xml$|favicon\\.svg$|manifest\\.webmanifest$|sw\\.js$).*)", "destination": "/index.html" }
   ],
   "headers": [

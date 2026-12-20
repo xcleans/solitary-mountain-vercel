@@ -68,3 +68,24 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Phase 1: 服务端权威世界蓝图与 OpLog 持久化表
+CREATE TABLE IF NOT EXISTS world_blueprints (
+  planet_id TEXT PRIMARY KEY,
+  seed INTEGER NOT NULL DEFAULT 0,
+  biome_id TEXT NOT NULL DEFAULT 'mountain',
+  version INTEGER NOT NULL DEFAULT 1,
+  blueprint_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_world_blueprints_seed ON world_blueprints(seed);
+CREATE INDEX IF NOT EXISTS idx_world_blueprints_biome ON world_blueprints(biome_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS world_oplog (
+  id TEXT PRIMARY KEY,
+  planet_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  ops_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_world_oplog_planet_ver ON world_oplog(planet_id, version DESC);

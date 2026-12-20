@@ -13,6 +13,11 @@ import {
   verifySessionToken
 } from '../../api/_lib/vault.js';
 import { pickBotLantern } from '../../api/_lib/bots.js';
+import {
+  applyWorldMutation,
+  createDefaultBlueprint,
+  sanitizeBlueprintForClient
+} from '../../api/_lib/worldBlueprint.js';
 
 function parseRelics(jsonStr) {
   try {
@@ -404,4 +409,154 @@ export async function runD1ExileSweep(env) {
   }
   await env.DB.batch(updates);
   return updates.length;
+}
+
+export async function handleD1WorldBlueprint(env, authHeader, url) {
+  const token = String(authHeader || '').replace(/^Bearer\s+/i, '');
+  const ownerHash = token ? verifySessionToken(token) : null;
+  const queryPlanetId = cleanId(url.searchParams.get('planetId'), 48);
+  const querySeed = Number(url.searchParams.get('seed') || 0) || 0;
+
+  let planetRow = null;
+  let isOwner = false;
+
+  if (ownerHash) {
+    const owned = await env.DB.prepare('SELECT * FROM planets WHERE owner_hash = ?').bind(ownerHash).first();
+    if (owned && (!queryPlanetId || queryPlanetId === owned.planet_id)) {
+      planetRow = owned;
+      isOwner = true;
+    }
+  }
+  if (!planetRow && queryPlanetId) {
+    planetRow = await env.DB.prepare('SELECT * FROM planets WHERE planet_id = ?').bind(queryPlanetId).first();
+    if (planetRow && ownerHash && planetRow.owner_hash === ownerHash) isOwner = true;
+  } else if (!planetRow && querySeed) {
+    planetRow = await env.DB.prepare('SELECT * FROM planets WHERE seed = ? LIMIT 1').bind(querySeed).first();
+    if (planetRow && ownerHash && planetRow.owner_hash === ownerHash) isOwner = true;
+  }
+
+  const resolvedId = planetRow?.planet_id || queryPlanetId || (querySeed ? `FS-26-${querySeed}` : '');
+  const resolvedSeed = Number(planetRow?.seed || querySeed || 0);
+  if (!resolvedId) {
+    return { status: 400, body: { ok: false, error: 'Missing planetId, seed, or sessionToken' } };
+  }
+
+  let bpRow = await env.DB.prepare('SELECT blueprint_json FROM world_blueprints WHERE planet_id = ?')
+    .bind(resolvedId)
+    .first()
+    .catch(() => null);
+
+  let blueprint = null;
+  if (bpRow?.blueprint_json) {
+    try { blueprint = JSON.parse(bpRow.blueprint_json); } catch {}
+  }
+
+  if (!blueprint) {
+    blueprint = createDefaultBlueprint({
+      planetId: resolvedId,
+      seed: resolvedSeed,
+      relics: planetRow ? parseRelics(planetRow.relics_json) : []
+    });
+    if (planetRow && isOwner) {
+      await env.DB.prepare(
+        `INSERT INTO world_blueprints (planet_id, seed, biome_id, version, blueprint_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(planet_id) DO NOTHING`
+      ).bind(
+        resolvedId,
+        resolvedSeed,
+        blueprint.biomeId,
+        blueprint.version,
+        JSON.stringify(blueprint),
+        blueprint.updatedAt
+      ).run().catch(() => {});
+    }
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      source: 'd1',
+      isOwner,
+      blueprint: sanitizeBlueprintForClient(blueprint, { isOwner })
+    }
+  };
+}
+
+export async function handleD1WorldMutate(env, authHeader, body) {
+  const token = String(authHeader || '').replace(/^Bearer\s+/i, '');
+  const ownerHash = verifySessionToken(token);
+  if (!ownerHash) return { status: 401, body: { ok: false, error: 'Invalid sessionToken' } };
+
+  const planetRow = await env.DB.prepare('SELECT * FROM planets WHERE owner_hash = ?').bind(ownerHash).first();
+  if (!planetRow) return { status: 404, body: { ok: false, error: 'Planet not found' } };
+
+  const planetId = planetRow.planet_id;
+  const bpRow = await env.DB.prepare('SELECT blueprint_json FROM world_blueprints WHERE planet_id = ?')
+    .bind(planetId)
+    .first()
+    .catch(() => null);
+
+  let current = null;
+  if (bpRow?.blueprint_json) {
+    try { current = JSON.parse(bpRow.blueprint_json); } catch {}
+  }
+  if (!current) {
+    current = createDefaultBlueprint({
+      planetId,
+      seed: Number(planetRow.seed || 0),
+      relics: parseRelics(planetRow.relics_json)
+    });
+  }
+
+  const result = applyWorldMutation(current, body || {});
+  if (result.status !== 200) {
+    return {
+      status: result.status,
+      body: {
+        ok: false,
+        conflict: Boolean(result.conflict),
+        error: result.error,
+        ...(result.blueprint ? { blueprint: sanitizeBlueprintForClient(result.blueprint, { isOwner: true }) } : {})
+      }
+    };
+  }
+
+  if (!result.idempotent) {
+    const nextBp = result.blueprint;
+    const opId = `op_${nextBp.version}_${crypto.randomBytes(4).toString('hex')}`;
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO world_blueprints (planet_id, seed, biome_id, version, blueprint_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(planet_id) DO UPDATE SET
+           biome_id = excluded.biome_id,
+           version = excluded.version,
+           blueprint_json = excluded.blueprint_json,
+           updated_at = excluded.updated_at`
+      ).bind(
+        planetId,
+        Number(nextBp.seed || 0),
+        nextBp.biomeId,
+        nextBp.version,
+        JSON.stringify(nextBp),
+        nextBp.updatedAt
+      ),
+      env.DB.prepare(
+        'INSERT INTO world_oplog (id, planet_id, version, ops_json, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).bind(opId, planetId, nextBp.version, JSON.stringify(result.appliedOps), nextBp.updatedAt)
+    ]);
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      source: 'd1',
+      idempotent: Boolean(result.idempotent),
+      version: result.blueprint.version,
+      blueprint: sanitizeBlueprintForClient(result.blueprint, { isOwner: true })
+    }
+  };
 }

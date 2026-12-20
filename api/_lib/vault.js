@@ -69,6 +69,8 @@ export async function withStore(req, res, handler, bot) {
 export const KEYS = {
   planet: (id) => `fushan:planet:${id}`,
   owner: (hash) => `fushan:owner:${hash}`,
+  worldBlueprint: (id) => `fushan:world:bp:${id}`,
+  worldOps: (id) => `fushan:world:ops:${id}`,
   planetsIndex: 'fushan:planets:index',
   exiledIndex: 'fushan:exiled:index',
   emptyExiledIndex: 'fushan:exiled:empty',

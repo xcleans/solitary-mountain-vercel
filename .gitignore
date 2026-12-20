@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .vercel/
+.assets-build/
 .env
 .env.local
 .env.*.local

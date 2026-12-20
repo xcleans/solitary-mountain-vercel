@@ -11,8 +11,11 @@ import {
   handleD1TwinPulse,
   handleD1Visitors,
   handleD1WildernessClaim,
+  handleD1WorldBlueprint,
+  handleD1WorldMutate,
   runD1ExileSweep
 } from './d1Store.js';
+import { handleEdgeAssetSign, handleEdgeAssetStream } from './assetVaultWorker.js';
 
 export { LiveHub } from './liveHub.js';
 
@@ -22,6 +25,7 @@ const ENV_KEYS = [
   'EXILE_DAYS',
   'FUSHAN_MASTER_KEY',
   'FUSHAN_SESSION_SECRET',
+  'FUSHAN_ASSET_SECRET',
   'FUSHAN_AI_PROVIDER',
   'FUSHAN_AI_API_KEY',
   'FUSHAN_AI_BASE_URL',
@@ -301,6 +305,18 @@ export default {
       return await handleEdgeOracleDispatch(request, env, ctx, body);
     }
 
+    // 2.5) 私有资产 R2 签名与流式加密代理（严格 Origin + HMAC 90s + FSAV 头混淆，绝不提供列表接口）
+    if (path === '/asset/sign' || path === '/api/asset/sign') {
+      if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+      const body = await readJsonBody(request);
+      return await handleEdgeAssetSign(request, env, body);
+    }
+    if (path.startsWith('/asset/stream/')) {
+      if (request.method !== 'GET') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+      const token = decodeURIComponent(path.slice('/asset/stream/'.length));
+      return await handleEdgeAssetStream(request, env, token);
+    }
+
     // 3) 全部持久化与实时接口由 Cloudflare D1 + KV 承接（零 Upstash Redis 消耗）
     try {
       if (path === '/api/health' || path === '/') {
@@ -320,6 +336,16 @@ export default {
         if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
         const r = await handleD1PlanetSync(env, request.headers.get('authorization'), await readJsonBody(request));
         return jsonResponse(env, r.status, r.body);
+      }
+      if (path === '/api/world/blueprint') {
+        if (request.method !== 'GET') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1WorldBlueprint(env, request.headers.get('authorization'), url);
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'private, no-store' });
+      }
+      if (path === '/api/world/mutate') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1WorldMutate(env, request.headers.get('authorization'), await readJsonBody(request));
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'private, no-store' });
       }
       if (path === '/api/wilderness/claim') {
         if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });

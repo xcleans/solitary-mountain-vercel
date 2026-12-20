@@ -1,8 +1,7 @@
 import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
-import { COMPANION_LIST } from '../engine/microWorld.js';
-import { ART_STYLE_LIST, MOUNTAIN_FORM_LIST } from '../engine/mountainEcology.js';
+import { ART_STYLE_LIST, COMPANION_LIST, MOUNTAIN_FORM_LIST } from '../engine/core/catalogMeta.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';

@@ -56,5 +56,11 @@
       "binding": "CACHE",
       "id": "30e7f311620442879565e456e15f7d41"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ASSETS_VAULT",
+      "bucket_name": "fushan-assets-vault"
+    }
   ]
 }

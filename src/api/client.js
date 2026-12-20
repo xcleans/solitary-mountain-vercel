@@ -82,7 +82,12 @@ export class FuShanApiClient {
         this.sessionToken = '';
         localStorage.removeItem('fushan_session_token');
       }
-      if (!res.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${res.status}`);
+      if (!res.ok || data?.ok === false) {
+        const err = new Error(data?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
       this.isLive = true;
       return data;
     } finally {
@@ -132,6 +137,66 @@ export class FuShanApiClient {
       return await this._request('/api/planet/sync', { method: 'POST', auth: true, body: { encryptedSnapshot } });
     } catch {
       return { ok: true, lastSeenAt: Date.now(), mock: true };
+    }
+  }
+
+  // Phase 1: 服务端权威世界蓝图（断网/无后端时仅返回基础地形轮廓壳，不包含私有资产解锁与规则）
+  async getWorldBlueprint({ planetId = '', seed = 0 } = {}) {
+    try {
+      const qs = new URLSearchParams();
+      if (planetId) qs.set('planetId', String(planetId));
+      if (seed) qs.set('seed', String(seed));
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      return await this._request(`/api/world/blueprint${query}`, { auth: Boolean(this.sessionToken) });
+    } catch {
+      return {
+        ok: true,
+        offlineShell: true,
+        isOwner: false,
+        blueprint: {
+          schemaVersion: 1,
+          planetId: planetId || `FS-OFFLINE-${seed || 0}`,
+          seed: Number(seed || 0),
+          biomeId: 'mountain',
+          version: 0,
+          terrain: { form: 'stone', traits: { peak: 0.5, forest: 0.5, islets: 0.5 } },
+          structures: [],
+          relicSlots: [],
+          mountedAssetRefs: []
+        }
+      };
+    }
+  }
+
+  async mutateWorld({ baseVersion, clientTxId, ops } = {}) {
+    if (!this.sessionToken) return { ok: false, error: 'Not authenticated' };
+    try {
+      return await this._request('/api/world/mutate', {
+        method: 'POST',
+        auth: true,
+        body: { baseVersion, clientTxId, ops }
+      });
+    } catch (err) {
+      if (err?.status === 409 && err?.data) {
+        return { ok: false, conflict: true, ...err.data };
+      }
+      return { ok: false, error: err?.message || 'Mutate failed' };
+    }
+  }
+
+  async signAssets({ assetRefs = [], planetId = '' } = {}) {
+    if (!Array.isArray(assetRefs) || !assetRefs.length) {
+      return { ok: false, grants: {}, error: 'Empty assetRefs' };
+    }
+    try {
+      return await this._request('/asset/sign', {
+        method: 'POST',
+        auth: Boolean(this.sessionToken),
+        body: { assetRefs, planetId }
+      });
+    } catch {
+      // 防复制边界：离线或无后端时绝不返回本地伪造资产授权
+      return { ok: false, offline: true, grants: {} };
     }
   }
 

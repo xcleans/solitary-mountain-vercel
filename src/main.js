@@ -835,6 +835,7 @@ try {
   }
 
   renderer = new ThreeWebGLRenderer(container, state, {
+    api,
     t,
     onRelicTap: galaxyNav.onRelicTap,
     onGalaxyPlanetTap: galaxyNav.onGalaxyPlanetTap,
@@ -894,6 +895,7 @@ try {
     }
   });
   renderer.start();
+  renderer.hydrateWorldBlueprint({ planetId, seed: state.currentSeed }).catch(() => {});
   audio.setOnPluck(() => {
     if (state.scaleLog > -0.65) renderer?.spawnPeakRipple(0xf6d58e, null, 0.36);
   });

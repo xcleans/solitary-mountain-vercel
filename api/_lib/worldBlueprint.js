@@ -1,6 +1,9 @@
 import crypto from 'crypto';
 
 export const BLUEPRINT_SCHEMA_VERSION = 1;
+export const WORLD_FEATURE_FLAGS = Object.freeze({
+  ENABLE_BIOME_UNIVERSE: false
+});
 export const ALLOWED_BIOMES = new Set(['mountain', 'island', 'meadow', 'desert', 'forest']);
 export const ALLOWED_FORMS = new Set(['stone', 'crystal', 'earth', 'bronze', 'gold', 'silver']);
 export const ALLOWED_SPLAT_CHANNELS = ['rock', 'moss', 'snow', 'sand', 'water'];

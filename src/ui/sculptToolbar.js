@@ -1,3 +1,5 @@
+import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
+
 // 极简可收起「地形塑形工坊」底部浮条（默认完全隐藏，零首屏干扰）
 
 const TOOLS = [
@@ -58,6 +60,7 @@ export function createSculptToolbar({ getRenderer, getLang, showToast }) {
   }
 
   function open(initialMode = 'raise') {
+    if (!FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) return;
     const r = getRenderer?.();
     if (!r) return;
     r.setSculptMode?.(initialMode);
@@ -70,7 +73,7 @@ export function createSculptToolbar({ getRenderer, getLang, showToast }) {
   }
 
   function syncState(st) {
-    activeMode = st?.mode || 'off';
+    activeMode = FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (st?.mode || 'off') : 'off';
     canUndo = Boolean(st?.canUndo);
     canRedo = Boolean(st?.canRedo);
     render();

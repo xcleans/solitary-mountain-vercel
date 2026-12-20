@@ -6,6 +6,7 @@ import { createGestureController } from './controls/gestures.js';
 import { AmbientSoundscape } from './engine/audio.js';
 import { createBreathMicController } from './engine/breathMic.js';
 import { getRealCelestialInfo } from './engine/celestial.js';
+import { FEATURE_FLAGS } from './engine/core/featureFlags.js';
 import { FLOWUPX_GIFT_RELICS, getLocalizedRelicName } from './engine/relics.js';
 import { getSeasonProfile } from './engine/seasons.js';
 import { ThreeWebGLRenderer } from './engine/threeRenderer.js';
@@ -103,7 +104,7 @@ const state = {
   focusActive: false,
   artStyle: localStorage.getItem('fushan_art_style') || 'natural',
   mountainForm: localStorage.getItem('fushan_mountain_form') || 'stone',
-  biomeId: localStorage.getItem('fushan_biome') || 'mountain',
+  biomeId: FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE ? (localStorage.getItem('fushan_biome') || 'mountain') : 'mountain',
   weatherOverride: localStorage.getItem('fushan_weather') || 'auto',
   timeOfDayOverride: localStorage.getItem('fushan_daytime') || 'auto',
   autoOrbit: true,
@@ -1080,10 +1081,14 @@ settingsUI = createSettingsUI({
   toggleBlowMic,
   triggerCometSync: () => renderer?.triggerCometSync(15),
   setBiome: async (bid) => {
+    if (!FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE) return;
     state.biomeId = bid;
     await renderer?.setBiome?.(bid);
   },
-  openSculptStudio: (mode) => sculptToolbar.open(mode),
+  openSculptStudio: (mode) => {
+    if (!FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) return;
+    sculptToolbar.open(mode);
+  },
   openBuilderStudio: (mode) => builderToolbar.open(mode),
   toggleIslandImmersion: () => {
     const active = renderer?.toggleIslandImmersion?.();

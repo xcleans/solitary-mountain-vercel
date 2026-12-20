@@ -17,7 +17,8 @@ import {
   applyWorldMutation,
   createDefaultBlueprint,
   resolveMoodBiome,
-  sanitizeBlueprintForClient
+  sanitizeBlueprintForClient,
+  WORLD_FEATURE_FLAGS
 } from '../../api/_lib/worldBlueprint.js';
 
 function parseRelics(jsonStr) {
@@ -454,7 +455,9 @@ export async function handleD1WorldBlueprint(env, authHeader, url) {
 
   if (!blueprint) {
     const moodText = String(url.searchParams.get('mood') || '').slice(0, 120);
-    const moodRes = moodText ? resolveMoodBiome({ moodText, seed: resolvedSeed }) : null;
+    const moodRes = WORLD_FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE && moodText
+      ? resolveMoodBiome({ moodText, seed: resolvedSeed })
+      : null;
     blueprint = createDefaultBlueprint({
       planetId: resolvedId,
       seed: resolvedSeed,

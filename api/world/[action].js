@@ -6,7 +6,8 @@ import {
   createDefaultBlueprint,
   DEFAULT_STARTER_ASSETS,
   resolveMoodBiome,
-  sanitizeBlueprintForClient
+  sanitizeBlueprintForClient,
+  WORLD_FEATURE_FLAGS
 } from '../_lib/worldBlueprint.js';
 
 const EDGE_STREAM_BASE = (process.env.FUSHAN_ASSET_EDGE_ORIGIN || 'https://api.flowupx.io').replace(/\/+$/, '');
@@ -47,7 +48,9 @@ export default async function handler(req, res) {
       let blueprint = await redis.get(KEYS.worldBlueprint(resolvedId));
       if (!blueprint) {
         const moodText = String(req.query?.mood || '').slice(0, 120);
-        const moodRes = moodText ? resolveMoodBiome({ moodText, seed: resolvedSeed }) : null;
+        const moodRes = WORLD_FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE && moodText
+          ? resolveMoodBiome({ moodText, seed: resolvedSeed })
+          : null;
         blueprint = createDefaultBlueprint({
           planetId: resolvedId,
           seed: resolvedSeed,

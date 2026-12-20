@@ -3,6 +3,7 @@ import { BiomeRegistry } from './biomes/BiomeRegistry.js';
 import { sampleBreath } from './breath.js';
 import { getRealCelestialInfo } from './celestial.js';
 import { CommandBus } from './core/CommandBus.js';
+import { FEATURE_FLAGS } from './core/featureFlags.js';
 import { createNebulaCloudTexture, createSoftParticleTexture, smoothstep } from './core/particleTextures.js';
 import { QualityManager } from './core/QualityManager.js';
 import { WorldStore } from './core/WorldStore.js';
@@ -222,8 +223,11 @@ export class ThreeWebGLRenderer {
     this._buildAgeMarks();
     this._buildCelestialBody();
 
-    // 异步懒加载当前地貌插件（默认 mountain 或用户已选多地貌）
-    const initBiomeId = this.biomeRegistry.has(this.state.biomeId) ? this.state.biomeId : 'mountain';
+    // 异步懒加载当前地貌插件（Feature Flag 关闭多地貌时统一稳定呈现原典孤山 mountain）
+    const initBiomeId = FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE && this.biomeRegistry.has(this.state.biomeId)
+      ? this.state.biomeId
+      : 'mountain';
+    this.state.biomeId = initBiomeId;
     this._mountInitialBiome(this.state.currentSeed, initBiomeId);
 
     this._onResize = () => this.resize();
@@ -258,7 +262,9 @@ export class ThreeWebGLRenderer {
       });
       this.activeBiome = biome;
       this.state.biomeId = resolvedId;
-      this.sculptSystem?.restoreLocalCacheIfPresent(biome);
+      if (FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) {
+        this.sculptSystem?.restoreLocalCacheIfPresent(biome);
+      }
       this.builderSystem?.restoreLocalCacheIfPresent(biome);
       this._syncBiomeGeometryRefs();
       this._biomeReady = true;
@@ -284,7 +290,9 @@ export class ThreeWebGLRenderer {
   }
 
   async setBiome(biomeId, { syncServer = true } = {}) {
-    const targetId = this.biomeRegistry.has(biomeId) ? biomeId : 'mountain';
+    const targetId = FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE && this.biomeRegistry.has(biomeId)
+      ? biomeId
+      : 'mountain';
     if (this.activeBiome?.id === targetId) return this.activeBiome;
     this.sculptSystem?.clearHistory();
     this.builderSystem?.clearHistory();
@@ -311,7 +319,9 @@ export class ThreeWebGLRenderer {
     this.activeBiome = nextBiome;
     this.state.biomeId = targetId;
     try { localStorage.setItem('fushan_biome', targetId); } catch {}
-    this.sculptSystem?.restoreLocalCacheIfPresent(nextBiome);
+    if (FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) {
+      this.sculptSystem?.restoreLocalCacheIfPresent(nextBiome);
+    }
     this.builderSystem?.restoreLocalCacheIfPresent(nextBiome);
     this._syncBiomeGeometryRefs();
     this.triggerSculptGrow();
@@ -323,15 +333,19 @@ export class ThreeWebGLRenderer {
   }
 
   setSculptMode(mode) {
+    if (!FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) {
+      this.sculptSystem?.setMode('off');
+      return;
+    }
     if (mode && mode !== 'off') this.builderSystem?.setMode?.('off');
     this.sculptSystem?.setMode(mode);
   }
-  getSculptMode() { return this.sculptSystem?.getMode?.() || 'off'; }
-  undoSculpt() { return this.sculptSystem?.undo?.() || false; }
-  redoSculpt() { return this.sculptSystem?.redo?.() || false; }
-  handleSculptPointerDown(x, y) { return this.sculptSystem?.handlePointerDown?.(x, y) || false; }
-  handleSculptPointerMove(x, y) { return this.sculptSystem?.handlePointerMove?.(x, y) || false; }
-  handleSculptPointerUp() { return this.sculptSystem?.handlePointerUp?.() || false; }
+  getSculptMode() { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.getMode?.() || 'off') : 'off'; }
+  undoSculpt() { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.undo?.() || false) : false; }
+  redoSculpt() { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.redo?.() || false) : false; }
+  handleSculptPointerDown(x, y) { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.handlePointerDown?.(x, y) || false) : false; }
+  handleSculptPointerMove(x, y) { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.handlePointerMove?.(x, y) || false) : false; }
+  handleSculptPointerUp() { return FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? (this.sculptSystem?.handlePointerUp?.() || false) : false; }
 
   setBuilderMode(mode) {
     if (mode && mode !== 'off') this.sculptSystem?.setMode?.('off');
@@ -426,11 +440,15 @@ export class ThreeWebGLRenderer {
       seed: seed ?? this.state.currentSeed
     });
     if (snap?.isAuthoritative && snap.blueprint) {
-      const serverBiome = snap.blueprint.biomeId;
-      if (serverBiome && this.biomeRegistry.has(serverBiome) && serverBiome !== this.getActiveBiomeId()) {
-        await this.setBiome(serverBiome, { syncServer: false });
+      if (FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE) {
+        const serverBiome = snap.blueprint.biomeId;
+        if (serverBiome && this.biomeRegistry.has(serverBiome) && serverBiome !== this.getActiveBiomeId()) {
+          await this.setBiome(serverBiome, { syncServer: false });
+        }
       }
-      this.activeBiome?.applyBlueprint?.(snap.blueprint);
+      if (FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT) {
+        this.activeBiome?.applyBlueprint?.(snap.blueprint);
+      }
     }
     return snap;
   }

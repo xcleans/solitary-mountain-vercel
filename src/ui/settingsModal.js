@@ -2,6 +2,7 @@ import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
 import { ART_STYLE_LIST, BIOME_LIST, COMPANION_LIST, MOUNTAIN_FORM_LIST } from '../engine/core/catalogMeta.js';
+import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
@@ -111,17 +112,22 @@ export function createSettingsUI(deps) {
           </div>
         </div>
 
-        <div class="section-title">${getLang() === 'en' ? 'Biome Universe & Terrain Sculpting' : '地貌宇宙与地形塑形'}</div>
+        <div class="section-title">${
+          FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE || FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT
+            ? (getLang() === 'en' ? 'Biome Universe & Creation Studio' : '地貌宇宙与造物工坊')
+            : (getLang() === 'en' ? 'Poetic Builder & Island Immersion' : '诗意建造与岛心漫游')
+        }</div>
         <div class="card-box">
+          ${FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE ? `
           <div class="pill-row">
             ${BIOME_LIST.map((b) => {
               const active = (state.biomeId || 'mountain') === b.id;
               const label = getLang() === 'en' ? b.en : (getLang() === 'ja' ? b.ja : b.zh);
               return `<button class="btn small glass biome-btn ${active ? 'active' : ''}" data-biome="${b.id}">${b.icon} ${label}</button>`;
             }).join('')}
-          </div>
-          <div class="pill-row" style="margin-top:8px">
-            <button class="btn small glass active" id="openSculptStudioBtn">✨ ${getLang() === 'en' ? 'Sculpt Terrain' : '地形塑形工坊'}</button>
+          </div>` : ''}
+          <div class="pill-row" ${FEATURE_FLAGS.ENABLE_BIOME_UNIVERSE ? 'style="margin-top:8px"' : ''}>
+            ${FEATURE_FLAGS.ENABLE_TERRAIN_SCULPT ? `<button class="btn small glass active" id="openSculptStudioBtn">✨ ${getLang() === 'en' ? 'Sculpt Terrain' : '地形塑形工坊'}</button>` : ''}
             <button class="btn small glass active" id="openBuilderStudioBtn">🏮 ${getLang() === 'en' ? 'Poetic Builder & Bridges' : '诗意建造工坊'}</button>
             <button class="btn small glass ${isIslandImmersionActive?.() ? 'active' : ''}" id="toggleImmersionBtn">🧭 ${isIslandImmersionActive?.() ? (getLang() === 'en' ? 'Return to Orbit' : '返回全景视角') : (getLang() === 'en' ? 'Land on Island' : '降落岛心漫游')}</button>
           </div>

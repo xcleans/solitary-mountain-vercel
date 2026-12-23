@@ -44,7 +44,8 @@ async function resolveAllowedAssetSet(env, { ownerHash, planetId }) {
           return {
             planetId: owned.planet_id,
             allowedSet: new Set([
-              ...(bp.unlockedAssetRefs || DEFAULT_STARTER_ASSETS),
+              ...DEFAULT_STARTER_ASSETS,
+              ...(bp.unlockedAssetRefs || []),
               ...collectMountedAssetRefs(bp)
             ])
           };
@@ -65,10 +66,11 @@ async function resolveAllowedAssetSet(env, { ownerHash, planetId }) {
       .bind(planetId)
       .first()
       .catch(() => null);
+    const rangeStarterRefs = DEFAULT_STARTER_ASSETS.filter((r) => r.startsWith('range.'));
     if (bpRow?.blueprint_json) {
       try {
         const bp = JSON.parse(bpRow.blueprint_json);
-        return { planetId, allowedSet: new Set(collectMountedAssetRefs(bp)) };
+        return { planetId, allowedSet: new Set([...collectMountedAssetRefs(bp), ...rangeStarterRefs]) };
       } catch {}
     }
     const row = await env.DB.prepare('SELECT seed, relics_json FROM planets WHERE planet_id = ?')
@@ -79,7 +81,7 @@ async function resolveAllowedAssetSet(env, { ownerHash, planetId }) {
       let relics = [];
       try { relics = JSON.parse(row.relics_json || '[]'); } catch {}
       const bp = createDefaultBlueprint({ planetId, seed: Number(row.seed || 0), relics });
-      return { planetId, allowedSet: new Set(collectMountedAssetRefs(bp)) };
+      return { planetId, allowedSet: new Set([...collectMountedAssetRefs(bp), ...rangeStarterRefs]) };
     }
   }
 

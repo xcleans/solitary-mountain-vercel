@@ -73,6 +73,7 @@ export class ThreeWebGLRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.assetVault.setRenderer(this.renderer);
 
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
@@ -212,6 +213,10 @@ export class ThreeWebGLRenderer {
     this._lastPlacedRelics = [];
     this.activeBiome = null;
     this.microWorld = null;
+    this.hexRange = null;
+    this._hexRangeLoading = false;
+    this._hexRangeInitParams = null;
+    this._rangeOverviewOn = false;
     this._biomeReady = false;
     this._firstFrameFired = false;
 
@@ -282,6 +287,12 @@ export class ThreeWebGLRenderer {
       }
 
       this._loadMicroWorldAsync();
+      if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && !this.hexRange && !this._hexRangeLoading) {
+        this._initHexRangeAsync({
+          planetId: this._hexRangeInitParams?.planetId || `FS-26-${targetSeed}`,
+          seed: targetSeed
+        });
+      }
     } catch (err) {
       console.error('[FuShan] Failed to mount biome:', err);
     }
@@ -437,10 +448,22 @@ export class ThreeWebGLRenderer {
     if (this.activeBiome._activeField) {
       const f = this.activeBiome._activeField;
       this.vaultMount?.setHeightSampler((x, z) => f.sampleSurfaceY(x, z, 4));
+      if (this.activeBiome.shaderUniforms) {
+        this.vaultMount?.setHarmonizedUniforms?.(this.activeBiome.shaderUniforms);
+      }
       if (this.microWorld) {
         this.microWorld.setSurfaceSampler((r, a) => f.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
         this.microWorld.setTrail(this.activeBiome.ecologySystem?.trail || null);
       }
+      // 活体山体联动回调：雕刻/侵蚀重算山道与地形后，自动同步伴侣路网与私有建筑贴地高度
+      this.activeBiome.onLivingMountainSynced = (nextTrail) => {
+        if (this.microWorld) {
+          this.microWorld.setSurfaceSampler((r, a) => f.sampleSurfaceY(Math.cos(a) * r, Math.sin(a) * r, 4));
+          this.microWorld.setTrail(nextTrail || null);
+        }
+        this.vaultMount?.regroundMounted?.();
+        this.builderSystem?.regroundAll?.();
+      };
     }
   }
 
@@ -461,7 +484,75 @@ export class ThreeWebGLRenderer {
         this.activeBiome?.applyBlueprint?.(snap.blueprint);
       }
     }
+    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE) {
+      this._initHexRangeAsync({ planetId, seed: seed ?? this.state.currentSeed });
+    }
     return snap;
+  }
+
+  async _initHexRangeAsync({ planetId, seed } = {}) {
+    if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE || this.disposed) return null;
+    const resolvedSeed = Number(seed ?? this.state.currentSeed ?? 0);
+    const resolvedPlanetId = planetId || `FS-26-${resolvedSeed}`;
+    this._hexRangeInitParams = { planetId: resolvedPlanetId, seed: resolvedSeed };
+
+    if (this.hexRange) {
+      await this.hexRange.init(this._hexRangeInitParams);
+      return this.hexRange;
+    }
+    if (this._hexRangeLoading) return null;
+    this._hexRangeLoading = true;
+    try {
+      const { HexChunkManager } = await import('./range/HexChunkManager.js');
+      if (this.disposed) return null;
+      this.hexRange = new HexChunkManager({
+        rootGroup: this.rootGroup,
+        api: this.apiClient,
+        assetVault: this.assetVault,
+        cloudTex: this.cloudTex,
+        particleTex: this.particleTex,
+        getSharedUniforms: () => this.activeBiome?.shaderUniforms || null,
+        isMobile: this.isMobile,
+        onStateChange: (stats) => this.callbacks.onRangeStateChange?.(stats),
+        onChunkUnlocked: (info) => {
+          this.spawnPeakRipple(0x7be3f6, null, 0.95);
+          this.callbacks.onRangeChunkUnlocked?.(info);
+        }
+      });
+      await this.hexRange.init(this._hexRangeInitParams);
+      return this.hexRange;
+    } catch (err) {
+      console.warn('[FuShan] HexChunkManager init failed:', err);
+      return null;
+    } finally {
+      this._hexRangeLoading = false;
+    }
+  }
+
+  async unlockNextRangePeak() {
+    if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE) return false;
+    if (!this.hexRange) {
+      await this._initHexRangeAsync(this._hexRangeInitParams || { seed: this.state.currentSeed });
+    }
+    return Boolean(await this.hexRange?.unlockNextFrontier?.());
+  }
+
+  getRangeStats() {
+    return this.hexRange?.getStats?.() || null;
+  }
+
+  toggleRangeOverview(forceState = null) {
+    if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE) return false;
+    const next = typeof forceState === 'boolean' ? forceState : !this._rangeOverviewOn;
+    this._rangeOverviewOn = next;
+    if (next) {
+      this.state.targetScaleLog = -0.44;
+      this.state.targetPitch = 0.56;
+    } else {
+      this.state.targetScaleLog = 0.0;
+      this.state.targetPitch = 0.32;
+    }
+    return next;
   }
 
   _loadMicroWorldAsync() {
@@ -1033,13 +1124,21 @@ export class ThreeWebGLRenderer {
     if (this.builderSystem?.getMode() !== 'off') {
       return this.builderSystem.handleHover(clientX, clientY);
     }
-    if (this.state.scaleLog <= -0.55) return false;
+    if (this.state.scaleLog <= -0.68) return false;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && this.hexRange) {
+      const gateHover = this.hexRange.handleHover(this.raycaster);
+      if (gateHover) {
+        this.renderer.domElement.style.cursor = 'pointer';
+        return true;
+      }
+      this.renderer.domElement.style.cursor = '';
+    }
     return this.ritualVfx.handleLeyHover(this.raycaster, nowMs);
   }
 
@@ -1052,6 +1151,12 @@ export class ThreeWebGLRenderer {
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+
+    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && this.hexRange && this.state.scaleLog > -0.75) {
+      if (this.hexRange.handleTap(this.raycaster)) {
+        return true;
+      }
+    }
 
     if (this.state.scaleLog > -0.55) {
       if (this.relicMeshes.length) {
@@ -1395,6 +1500,9 @@ export class ThreeWebGLRenderer {
       deepSpaceBlend, cometSyncIntensity, breathMain, camera: this.camera
     });
     this.vaultMount?.update(s.time, mountainVis);
+    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && this.hexRange) {
+      this.hexRange.update(s.time, dt, mountainVis);
+    }
     if (FEATURE_FLAGS.ENABLE_POETIC_BUILDER) {
       this.builderSystem?.update(s.time, mountainVis);
     } else if (this.builderSystem?.builderGroup) {
@@ -1519,6 +1627,7 @@ export class ThreeWebGLRenderer {
     this.builderSystem?.dispose();
     this.travelerAI?.dispose();
     this.vaultMount?.dispose();
+    this.hexRange?.dispose();
     this.assetVault?.clear();
     this.galaxyCosmos?.dispose();
     this.ritualVfx?.dispose();

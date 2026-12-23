@@ -89,3 +89,19 @@ CREATE TABLE IF NOT EXISTS world_oplog (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_world_oplog_planet_ver ON world_oplog(planet_id, version DESC);
+
+-- Stage B / Milestone 1: 六边形云海退散式无限扩展山地区区块表（未解锁区块占 0 存储）
+CREATE TABLE IF NOT EXISTS world_chunks (
+  planet_id TEXT NOT NULL,
+  q INTEGER NOT NULL,
+  r INTEGER NOT NULL,
+  archetype_id TEXT NOT NULL,
+  rot_step INTEGER NOT NULL DEFAULT 0,
+  biome_band TEXT NOT NULL DEFAULT 'mist_peak',
+  poi_id TEXT DEFAULT NULL,
+  bridge_mask INTEGER NOT NULL DEFAULT 0,
+  delta_blob TEXT NOT NULL DEFAULT '',
+  unlocked_at INTEGER NOT NULL,
+  PRIMARY KEY (planet_id, q, r)
+);
+CREATE INDEX IF NOT EXISTS idx_world_chunks_planet ON world_chunks(planet_id, unlocked_at DESC);

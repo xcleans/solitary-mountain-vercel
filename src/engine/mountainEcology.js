@@ -1264,8 +1264,10 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
         const dOut = Math.pow(drop, 0.68) * s.out;
         for (let i = 0; i <= wSegs; i++) {
           const u = i / wSegs;
+          // 赋予水流横截面三维外凸弧度，避免侧视时瀑布塌成纸片
+          const cylBow = Math.sin(u * Math.PI) * (0.048 + drop * 0.068);
           const baseW = field.toWorld(lipLocalX + s.ox + (u - 0.5) * width, field.cliffZ);
-          positions.push(baseW.x + outDir.x * dOut, lipY + dy, baseW.z + outDir.z * dOut);
+          positions.push(baseW.x + outDir.x * (dOut + cylBow), lipY + dy, baseW.z + outDir.z * (dOut + cylBow));
           uvs.push(u, v);
         }
       }

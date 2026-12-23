@@ -11,13 +11,15 @@ if (!fs.existsSync(ROOT)) {
   process.exit(1);
 }
 
+const SKIP_DIRS = new Set(['raw', 'baked-tex', 'qa']);
 function walk(dir, base = '') {
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isDirectory() && SKIP_DIRS.has(e.name)) continue;
     const rel = base ? `${base}/${e.name}` : e.name;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...walk(full, rel));
-    else if (e.isFile()) out.push({ rel, full });
+    else if (e.isFile() && (e.name.endsWith('.glb') || e.name.endsWith('.ktx2'))) out.push({ rel, full });
   }
   return out;
 }

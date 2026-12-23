@@ -1,7 +1,13 @@
-// 特性开关：保留底层多地貌、地形塑形、诗意建造与岛心漫游模块代码，默认关闭待视觉进一步打磨后一键重新启用
+// 特性开关：保留底层模块代码，线上默认关闭；
+// 本地 ?v2preview=1 开启活体孤山 V2 工具；线上/本地 ?preview=range 开启千里浮山六边形云海退散原型
+const _params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+const isV2Preview = _params?.get('v2preview') === '1';
+const isRangePreview = _params?.get('preview') === 'range';
+
 export const FEATURE_FLAGS = Object.freeze({
   ENABLE_BIOME_UNIVERSE: false,
-  ENABLE_TERRAIN_SCULPT: false,
-  ENABLE_POETIC_BUILDER: false,
-  ENABLE_ISLAND_IMMERSION: false
+  ENABLE_TERRAIN_SCULPT: isV2Preview,
+  ENABLE_POETIC_BUILDER: isV2Preview,
+  ENABLE_ISLAND_IMMERSION: isV2Preview,
+  ENABLE_INFINITE_RANGE: isRangePreview
 });

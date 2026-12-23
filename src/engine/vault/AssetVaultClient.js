@@ -4,15 +4,25 @@ import { decodeFsavBuffer } from './fsavCodec.js';
 const DEFAULT_MAX_BYTES = 48 * 1024 * 1024; // 48 MB 内存上限
 
 export class AssetVaultClient {
-  constructor({ api, maxBytes = DEFAULT_MAX_BYTES, dracoDecoderPath = '/draco/' } = {}) {
+  constructor({ api, renderer = null, maxBytes = DEFAULT_MAX_BYTES, dracoDecoderPath = '/draco/', basisTranscoderPath = '/basis/' } = {}) {
     this.api = api;
+    this.renderer = renderer;
     this.maxBytes = maxBytes;
     this.dracoDecoderPath = dracoDecoderPath;
+    this.basisTranscoderPath = basisTranscoderPath;
 
     this._cache = new Map(); // assetRef -> { value, bytes, format, dispose }
     this._totalBytes = 0;
     this._inFlight = new Map();
     this._gltfLoaderPromise = null;
+    this._ktx2Loader = null;
+  }
+
+  setRenderer(renderer) {
+    this.renderer = renderer;
+    if (this._ktx2Loader && renderer) {
+      try { this._ktx2Loader.detectSupport(renderer); } catch {}
+    }
   }
 
   get cacheStats() {
@@ -66,12 +76,22 @@ export class AssetVaultClient {
       this._gltfLoaderPromise = (async () => {
         const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
         const loader = new GLTFLoader();
-        if (useDraco && this.dracoDecoderPath) {
+        if (this.dracoDecoderPath) {
           try {
             const { DRACOLoader } = await import('three/examples/jsm/loaders/DRACOLoader.js');
             const draco = new DRACOLoader();
             draco.setDecoderPath(this.dracoDecoderPath);
             loader.setDRACOLoader(draco);
+          } catch {}
+        }
+        if (this.basisTranscoderPath) {
+          try {
+            const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js');
+            const ktx2 = new KTX2Loader();
+            ktx2.setTranscoderPath(this.basisTranscoderPath);
+            if (this.renderer) ktx2.detectSupport(this.renderer);
+            this._ktx2Loader = ktx2;
+            loader.setKTX2Loader(ktx2);
           } catch {}
         }
         return loader;

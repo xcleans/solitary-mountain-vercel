@@ -916,7 +916,17 @@ try {
       audio.unlock();
       audio.playChime(659.25);
     },
-    onImmersionChange: (active) => syncImmersionPill(active)
+    onImmersionChange: (active) => syncImmersionPill(active),
+    onRangeStateChange: (stats) => syncRangeHudPill(stats),
+    onRangeChunkUnlocked: (info) => {
+      audio.unlock();
+      audio.playGuqinChord();
+      syncRangeHudPill(info?.stats);
+      const count = info?.stats?.unlockedCount || 2;
+      showToast(getLang() === 'en'
+        ? `Cloud veil parted · Peak #${count} emerged`
+        : `云海退散 · 第 ${count} 座灵峰现世`);
+    }
   });
   renderer.start();
   renderer.hydrateWorldBlueprint({ planetId, seed: state.currentSeed }).catch(() => {});
@@ -935,6 +945,57 @@ try {
 }
 
 let ritualsUI = null;
+
+// 《千里浮山》云海退散式无限山脉预览 HUD（仅 ?preview=range 激活，主站零污染）
+let rangeHudPillEl = null;
+function syncRangeHudPill(stats = null) {
+  if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE) return;
+  if (!rangeHudPillEl) {
+    rangeHudPillEl = document.createElement('div');
+    rangeHudPillEl.id = 'rangeHudPill';
+    rangeHudPillEl.className = 'range-hud-pill glass';
+    rangeHudPillEl.innerHTML = `
+      <span class="range-hud-status" id="rangeHudStatus">☁️ 千里浮山 · 1/7 峰</span>
+      <button type="button" class="range-hud-btn primary" id="rangeUnlockBtn">✨ 退散一峰</button>
+      <button type="button" class="range-hud-btn" id="rangeOverviewBtn">🔭 俯瞰群峰</button>
+    `;
+    document.body.appendChild(rangeHudPillEl);
+    const unlockBtn = rangeHudPillEl.querySelector('#rangeUnlockBtn');
+    const overviewBtn = rangeHudPillEl.querySelector('#rangeOverviewBtn');
+    unlockBtn?.addEventListener('click', async () => {
+      audio.unlock();
+      unlockBtn.disabled = true;
+      try {
+        const ok = await renderer?.unlockNextRangePeak?.();
+        if (!ok) {
+          showToast(getLang() === 'en' ? 'All nearby cloud gates parted' : '近环云海已尽数退散');
+        }
+      } finally {
+        unlockBtn.disabled = false;
+      }
+    });
+    overviewBtn?.addEventListener('click', () => {
+      audio.unlock();
+      const on = renderer?.toggleRangeOverview?.();
+      overviewBtn.classList.toggle('active', Boolean(on));
+      overviewBtn.textContent = on
+        ? (getLang() === 'en' ? '⛰️ Focus Origin' : '⛰️ 回归主峰')
+        : (getLang() === 'en' ? '🔭 Range View' : '🔭 俯瞰群峰');
+      audio.playChime(on ? 528 : 440);
+    });
+  }
+  const statusEl = rangeHudPillEl.querySelector('#rangeHudStatus');
+  if (statusEl && stats) {
+    const unlocked = stats.unlockedCount || 1;
+    const bridges = stats.bridgeCount || 0;
+    statusEl.textContent = getLang() === 'en'
+      ? `☁️ Range · ${unlocked}/7 Peaks${bridges ? ` · ${bridges} Bridge` : ''}`
+      : `☁️ 千里浮山 · ${unlocked}/7 峰${bridges ? ` · ${bridges} 桥` : ''}`;
+  }
+}
+if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE) {
+  syncRangeHudPill({ unlockedCount: 1, bridgeCount: 0 });
+}
 
 const archiveUI = createArchiveUI({
   state,

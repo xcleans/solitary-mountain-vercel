@@ -21,8 +21,12 @@ import {
 } from '../naturalAAA.js';
 import { mulberry32 } from '../seasons.js';
 import { createSoftParticleTexture } from '../core/particleTextures.js';
+import { buildMountainTrailGroup, createMountainTrail } from '../mountainTrail.js';
+import { createLivingMountainField } from '../terrain/LivingMountainField.js';
+import { RecastNavTrailSystem } from '../terrain/RecastNavTrailSystem.js';
 import { TerrainField } from '../terrain/TerrainField.js';
 import { VoidWaterfallFx } from '../terrain/VoidWaterfallFx.js';
+import { WaterHydrologyV2 } from '../terrain/WaterHydrologyV2.js';
 
 const FORM_MAP = { stone: 0, crystal: 1, earth: 2, bronze: 3, gold: 4, silver: 5 };
 
@@ -61,9 +65,16 @@ export class MountainBiome {
     this.peakPos = { x: 0, y: 1.95, z: 0 };
     this._lastSeed = 0;
     this.terrainField = null;
+    this.livingField = null;
+    this._baseField = null;
     this._basePositions = null;
     this._topMask = null;
     this.waterfallFx = null;
+    this.waterHydrology = null;
+    this.recastNav = new RecastNavTrailSystem();
+    this._livingSyncTimer = null;
+    this._livingSyncEpoch = 0;
+    this.onLivingMountainSynced = null;
     this._particleTex = null;
   }
 
@@ -74,6 +85,13 @@ export class MountainBiome {
     this.isMobile = Boolean(isMobile);
     this._particleTex = createSoftParticleTexture();
     this.waterfallFx = new VoidWaterfallFx({ rootGroup: this.rootGroup, particleTex: this._particleTex });
+    this.waterHydrology = new WaterHydrologyV2({
+      rootGroup: this.rootGroup,
+      waterLevel: 0.12,
+      worldRadius: 2.9,
+      grid: 64,
+      isMobile: this.isMobile
+    });
 
     this.shaderUniforms.uMobile.value = this.isMobile ? 1.0 : 0.0;
     this.scene.add(this.styleSkyDome);
@@ -81,6 +99,7 @@ export class MountainBiome {
   }
 
   sampleHeight(x, z, iterations = 4) {
+    if (this.livingField) return this.livingField.sampleSurfaceY(x, z, iterations);
     const base = this._activeField ? this._activeField.sampleSurfaceY(x, z, iterations) : 0;
     const delta = this.terrainField ? this.terrainField.sampleDelta(x, z) : 0;
     return base + delta;
@@ -94,6 +113,88 @@ export class MountainBiome {
     if (!this.mountainMesh || !this.terrainField || !this._basePositions) return;
     this.terrainField.applyToFloatingGeometry(this.mountainMesh.geometry, this._basePositions, this._topMask);
     this.waterfallFx?.syncBreaches(this.terrainField.voidBreaches, 0x7be3f6);
+    this.waterHydrology?.syncFromLivingField(this.livingField || this._activeField);
+  }
+
+  // 地形雕刻/侵蚀落笔后 240ms 防抖联动：Recast WASM 重烘焙导航网格 -> 山道实时重算 -> 地表路网贴图重烘 -> 植被贴地 -> 伴侣平滑切轨
+  onTerrainSculptSettled(dirtyBounds = null) {
+    if (this._livingSyncTimer) clearTimeout(this._livingSyncTimer);
+    this._livingSyncTimer = setTimeout(() => {
+      this._livingSyncTimer = null;
+      this._runLivingMountainSync(dirtyBounds).catch(() => {});
+    }, 240);
+  }
+
+  async _runLivingMountainSync(dirtyBounds = null) {
+    if (!this.mountainMesh || !this.livingField || !this.ecologySystem) return;
+    const epoch = ++this._livingSyncEpoch;
+
+    // 1) Recast WASM 从最新形变山体网格重烘焙真实 NavMesh
+    await this.recastNav.bakeFromMesh(this.mountainMesh);
+    if (epoch !== this._livingSyncEpoch || !this.livingField || !this.ecologySystem) return;
+
+    // 2) 基于统一高度场（基底 + 雕刻/侵蚀增量）重算多路线山道，并用 Recast 绕开新增陡壁/深潭
+    const pavYaw = this.ecologySystem.pavilionGroup?.rotation?.y ?? 0;
+    const nextTrail = createMountainTrail(this._lastSeed, this.livingField, pavYaw);
+    this.recastNav.refineTrailEdgesWithNavMesh(nextTrail, this.livingField, dirtyBounds);
+    this.livingField.trail = nextTrail;
+
+    // 3) 重烘焙地表路网距离贴图（使 3A PBR 山体着色器中“从山体挖出”的青石路痕实时跟随新路线移动）
+    const nextTrailTex = bakeTrailDistanceTexture(nextTrail, this.isMobile);
+    if (this.aaaMountainMaterial?.userData?.terrainUniforms?.uTrailMap) {
+      this.aaaMountainMaterial.userData.terrainUniforms.uTrailMap.value = nextTrailTex;
+    }
+    if (this._trailMapTex) this._trailMapTex.dispose();
+    this._trailMapTex = nextTrailTex;
+
+    // 4) 热替换 3D 山道网格（石阶/木栈/拱桥/双峰悬索浮桥）
+    if (this.ecologySystem.trailVisual?.group) {
+      const oldGroup = this.ecologySystem.trailVisual.group;
+      oldGroup.traverse((o) => {
+        if (o.isMesh) {
+          o.geometry?.dispose?.();
+          if (Array.isArray(o.material)) o.material.forEach((m) => m?.dispose?.());
+          else o.material?.dispose?.();
+        }
+      });
+      this.ecologySystem.group.remove(oldGroup);
+    }
+    const nextVisual = buildMountainTrailGroup(nextTrail, {
+      field: this.livingField,
+      mobile: this.isMobile,
+      sharedUniforms: this.shaderUniforms,
+      pbrMaps: getSharedPbrMaps(this.isMobile)
+    });
+    if (!this.isMobile) {
+      nextVisual.group.traverse((obj) => {
+        if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+      });
+    }
+    this.ecologySystem.group.add(nextVisual.group);
+    this.ecologySystem.trailVisual = nextVisual;
+    this.ecologySystem.trail = nextTrail;
+
+    // 5) 同步重散布/重贴地 3A 分枝乔木与地表花草，防止悬空或埋入新山体
+    if (this.aaaTrees) {
+      const wasVisible = this.aaaTrees.group.visible;
+      this.rootGroup.remove(this.aaaTrees.group);
+      this.aaaTrees.dispose();
+      this.aaaTrees = buildRealisticBranchingTrees(this._lastSeed, this.livingField, nextTrail, this._activeBiome, this.shaderUniforms, this.isMobile);
+      this.aaaTrees.group.visible = wasVisible;
+      this.rootGroup.add(this.aaaTrees.group);
+    }
+    if (this.aaaFlora) {
+      const wasVisible = this.aaaFlora.group.visible;
+      this.rootGroup.remove(this.aaaFlora.group);
+      this.aaaFlora.dispose();
+      this.aaaFlora = buildUniqueFloraSystem(this._lastSeed, this.livingField, nextTrail, this._activeBiome, this.shaderUniforms, this.isMobile);
+      this.aaaFlora.group.visible = wasVisible;
+      this.rootGroup.add(this.aaaFlora.group);
+    }
+
+    // 6) 通知外部子系统（伴侣 AI 平滑切轨 + 建筑重新贴地）
+    this.livingField.notifyChanged(dirtyBounds);
+    this.onLivingMountainSynced?.(nextTrail);
   }
 
   applyBlueprint(blueprint) {
@@ -117,20 +218,11 @@ export class MountainBiome {
     this._disposeMountainMeshes();
 
     const { geo, peakY, peakPos, field } = buildFloatingMountainGeometry(seed, this.isMobile ? 'mobile' : 'high', traits);
-    this._activeField = field;
+    this._baseField = field;
     this.peakY = peakY;
     this.peakPos = peakPos || { x: 0, y: peakY, z: 0 };
 
-    this._activeBiome = deriveMountainBiome(seed);
-    this._trailMapTex = bakeTrailDistanceTexture(field.trail, this.isMobile);
-    this.aaaMountainMaterial = createAAATerrainMaterial(this._trailMapTex, this._activeBiome, this.shaderUniforms, this.isMobile);
-
-    this.mountainMesh = new THREE.Mesh(geo, this.mountainMaterial);
-    this.mountainMesh.castShadow = !this.isMobile;
-    this.mountainMesh.receiveShadow = !this.isMobile;
-    this.rootGroup.add(this.mountainMesh);
-
-    // 绑定可实时雕刻地形场（仅对山体上表面顶点启用雕刻权重，保护底部浮岩锥体结构）
+    // 绑定可实时雕刻地形场 + 统一活体高度场真相源（LivingMountainField）
     const posAttr = geo.attributes.position;
     this._basePositions = new Float32Array(posAttr.array);
     this._topMask = new Float32Array(posAttr.count);
@@ -146,11 +238,35 @@ export class MountainBiome {
       waterLevel: 0.12,
       defaultChannel: 'moss'
     });
+    // 保护核心地标（观云古亭台基 + 溪源泉眼），避免雕刻破坏建筑与水脉源头
+    const protectedZones = [];
+    if (field.pavilionSpot) {
+      protectedZones.push({ x: field.pavilionSpot.x, z: field.pavilionSpot.z, radius: 0.38, name: 'pavilion' });
+    }
+    if (field.toWorld && Number.isFinite(field.springZ)) {
+      const spW = field.toWorld(field.streamCenterLX(field.springZ), field.springZ);
+      protectedZones.push({ x: spW.x, z: spW.z, radius: 0.28, name: 'spring' });
+    }
+    this.terrainField.setProtectedZones(protectedZones);
+
+    this.livingField = createLivingMountainField(field, this.terrainField);
+    this._activeField = this.livingField;
+
+    this._activeBiome = deriveMountainBiome(seed);
+    this._trailMapTex = bakeTrailDistanceTexture(field.trail, this.isMobile);
+    this.aaaMountainMaterial = createAAATerrainMaterial(this._trailMapTex, this._activeBiome, this.shaderUniforms, this.isMobile);
+
+    this.mountainMesh = new THREE.Mesh(geo, this.mountainMaterial);
+    this.mountainMesh.castShadow = !this.isMobile;
+    this.mountainMesh.receiveShadow = !this.isMobile;
+    this.rootGroup.add(this.mountainMesh);
+
     this.waterfallFx?.syncBreaches([]);
+    this.waterHydrology?.syncFromLivingField(this.livingField);
 
     this.ecologySystem = createMountainEcosystem({
       seed,
-      field,
+      field: this.livingField,
       traits,
       sharedUniforms: this.shaderUniforms,
       mobile: this.isMobile,
@@ -168,11 +284,11 @@ export class MountainBiome {
     this.floraGroup = this.ecologySystem.hitGroup;
     this.rootGroup.add(this.ecologySystem.group);
 
-    this.aaaTrees = buildRealisticBranchingTrees(seed, field, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
+    this.aaaTrees = buildRealisticBranchingTrees(seed, this.livingField, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
     this.aaaTrees.group.visible = false;
     this.rootGroup.add(this.aaaTrees.group);
 
-    this.aaaFlora = buildUniqueFloraSystem(seed, field, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
+    this.aaaFlora = buildUniqueFloraSystem(seed, this.livingField, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
     this.rootGroup.add(this.aaaFlora.group);
 
     this._buildCompanionIslets(seed, traits);
@@ -408,6 +524,13 @@ export class MountainBiome {
       this.styleSkyDome.position.copy(camera.position);
     }
     this.waterfallFx?.update(state.time, mountainVis);
+    this.waterHydrology?.update({
+      time: state.time,
+      mountainVis,
+      deepColorHex: sp.waterDeep ?? stylePreset.waterDeep ?? 0x0f5169,
+      foamColorHex: sp.waterFoam ?? stylePreset.waterFoam ?? 0xe6f6ff,
+      sunDir: sunLight?.position
+    });
 
     return { styleKey, stylePreset, isCosmicSkyStyle, sp };
   }
@@ -456,10 +579,16 @@ export class MountainBiome {
       this.styleSkyDome.geometry?.dispose();
       this.styleSkyDome.material?.dispose();
     }
+    if (this._livingSyncTimer) {
+      clearTimeout(this._livingSyncTimer);
+      this._livingSyncTimer = null;
+    }
     this._naturalEnvMap?.dispose();
     this.mountainMaterial?.dispose();
     this.terrainField?.dispose();
     this.waterfallFx?.dispose();
+    this.waterHydrology?.dispose();
+    this.recastNav?.dispose();
     this._particleTex?.dispose();
   }
 }

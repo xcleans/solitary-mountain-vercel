@@ -2005,3 +2005,65 @@ body.in-immersion-mode .hud-bottom {
   opacity: 0;
   pointer-events: none;
 }
+
+/* 《千里浮山》云海退散式无限山脉预览浮条（仅 ?preview=range 注入） */
+.range-hud-pill {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(123, 227, 246, 0.34);
+  background: rgba(10, 18, 32, 0.68);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.range-hud-status {
+  font-size: 12px;
+  color: rgba(235, 245, 255, 0.92);
+  letter-spacing: 0.4px;
+}
+.range-hud-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef4ff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+.range-hud-btn:hover {
+  background: rgba(123, 227, 246, 0.2);
+  border-color: rgba(123, 227, 246, 0.55);
+}
+.range-hud-btn.primary {
+  background: linear-gradient(135deg, rgba(123, 227, 246, 0.28), rgba(246, 213, 142, 0.26));
+  border-color: rgba(246, 213, 142, 0.52);
+  color: #fff6dc;
+}
+.range-hud-btn.active {
+  background: rgba(246, 213, 142, 0.24);
+  border-color: rgba(246, 213, 142, 0.6);
+  color: #ffeab3;
+}
+.range-hud-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+@media (max-width: 600px) {
+  .range-hud-pill {
+    top: 58px;
+    gap: 5px;
+    padding: 5px 8px 5px 10px;
+  }
+  .range-hud-status { font-size: 11px; }
+  .range-hud-btn { padding: 4px 8px; font-size: 11px; }
+}

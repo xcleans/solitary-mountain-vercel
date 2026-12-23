@@ -1,6 +1,13 @@
 import { checkRateLimit, cleanId, KEYS, redis, verifySessionToken, withStore } from '../_lib/vault.js';
 import { isAllowedAssetOrigin, MAX_SIGN_BATCH_SIZE, signAssetGrant } from '../_lib/assetVault.js';
 import {
+  buildViewportChunksResponse,
+  deriveHexChunkSpec,
+  hexKey,
+  hexNeighbors,
+  validateChunkUnlock
+} from '../_lib/hexRange.js';
+import {
   applyWorldMutation,
   collectMountedAssetRefs,
   createDefaultBlueprint,
@@ -187,6 +194,112 @@ export default async function handler(req, res) {
         expiresAt: Number.isFinite(earliestExp) ? earliestExp : Date.now(),
         grants
       });
+    });
+  }
+
+  if (action === 'chunks') {
+    return await withStore(req, res, async () => {
+      if (req.method !== 'GET') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+      if (!(await checkRateLimit(req, 90, 'world_chunks'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const ownerHash = token ? verifySessionToken(token) : null;
+      let planetId = cleanId(req.query?.planetId, 48);
+      const seed = Number(req.query?.seed || 0) || 0;
+      const centerQ = Number(req.query?.q || 0) || 0;
+      const centerR = Number(req.query?.r || 0) || 0;
+      const ring = Number(req.query?.ring || 2) || 2;
+
+      if (ownerHash && !planetId) {
+        planetId = (await redis.get(KEYS.owner(ownerHash))) || '';
+      }
+      const resolvedId = planetId || `FS-26-${seed}`;
+      const rows = (await redis.get(`fushan:world:chunks:${resolvedId}`)) || [];
+      const viewport = buildViewportChunksResponse({
+        planetId: resolvedId,
+        seed,
+        centerQ,
+        centerR,
+        ring,
+        unlockedRows: Array.isArray(rows) ? rows : []
+      });
+      return res.status(200).json({ ok: true, source: 'redis', planetId: resolvedId, ...viewport });
+    });
+  }
+
+  if (action === 'chunk-unlock' || action === 'chunk-connect') {
+    return await withStore(req, res, async () => {
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+      if (!(await checkRateLimit(req, 40, 'world_chunk_mut'))) return res.status(429).json({ ok: false, error: 'Too many requests' });
+
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const ownerHash = token ? verifySessionToken(token) : null;
+      const body = req.body || {};
+      let planetId = cleanId(body.planetId, 48);
+      if (ownerHash) {
+        const boundId = await redis.get(KEYS.owner(ownerHash));
+        if (boundId) planetId = boundId;
+      }
+      const seed = Number(body.seed || 0) || 0;
+      const resolvedId = planetId || `FS-26-${seed}`;
+      const storeKey = `fushan:world:chunks:${resolvedId}`;
+      const existing = (await redis.get(storeKey)) || [];
+      const rows = Array.isArray(existing) ? existing.slice() : [];
+      const unlockedSet = new Set(['0,0', ...rows.map((x) => hexKey(x.q, x.r))]);
+
+      if (action === 'chunk-connect') {
+        const q1 = Math.trunc(Number(body.q1));
+        const r1 = Math.trunc(Number(body.r1));
+        const q2 = Math.trunc(Number(body.q2));
+        const r2 = Math.trunc(Number(body.r2));
+        const nb = hexNeighbors(q1, r1).find((n) => n.q === q2 && n.r === r2);
+        if (!nb || !unlockedSet.has(hexKey(q1, r1)) || !unlockedSet.has(hexKey(q2, r2))) {
+          return res.status(400).json({ ok: false, error: 'Chunks must be adjacent and unlocked to connect' });
+        }
+        const upsertMask = (q, r, bit) => {
+          const idx = rows.findIndex((x) => x.q === q && x.r === r);
+          if (idx >= 0) rows[idx].bridgeMask = (Number(rows[idx].bridgeMask || 0) | (1 << bit));
+          else {
+            const sp = deriveHexChunkSpec(resolvedId, seed, q, r);
+            rows.push({ q, r, archetypeId: sp.archetypeId, rotStep: sp.rotStep, biomeBand: sp.biomeBand, poiId: sp.poiId, bridgeMask: 1 << bit, unlockedAt: Date.now() });
+          }
+        };
+        upsertMask(q1, r1, nb.dirIdx);
+        upsertMask(q2, r2, nb.oppositeDirIdx);
+        await redis.set(storeKey, rows);
+        const viewport = buildViewportChunksResponse({ planetId: resolvedId, seed, centerQ: q1, centerR: r1, ring: 2, unlockedRows: rows });
+        return res.status(200).json({ ok: true, source: 'redis', connected: true, ...viewport });
+      }
+
+      const check = validateChunkUnlock({ q: body.q, r: body.r, unlockedSet });
+      if (!check.ok) return res.status(check.status).json({ ok: false, error: check.error });
+
+      if (!check.alreadyUnlocked) {
+        const spec = deriveHexChunkSpec(resolvedId, seed, check.q, check.r);
+        const now = Date.now();
+        rows.push({
+          q: check.q,
+          r: check.r,
+          archetypeId: spec.archetypeId,
+          rotStep: spec.rotStep,
+          biomeBand: spec.biomeBand,
+          poiId: spec.poiId,
+          bridgeMask: check.bridgeMask,
+          unlockedAt: now
+        });
+        for (const nb of check.connectedNeighbors) {
+          const idx = rows.findIndex((x) => x.q === nb.q && x.r === nb.r);
+          if (idx >= 0) {
+            rows[idx].bridgeMask = (Number(rows[idx].bridgeMask || 0) | (1 << nb.oppositeDirIdx));
+          } else if (nb.q === 0 && nb.r === 0) {
+            rows.push({ q: 0, r: 0, archetypeId: 'origin_mountain', rotStep: 0, biomeBand: 'origin_peak', poiId: null, bridgeMask: 1 << nb.oppositeDirIdx, unlockedAt: 0 });
+          }
+        }
+        await redis.set(storeKey, rows);
+      }
+
+      const viewport = buildViewportChunksResponse({ planetId: resolvedId, seed, centerQ: check.q, centerR: check.r, ring: 2, unlockedRows: rows });
+      return res.status(200).json({ ok: true, source: 'redis', unlockedChunk: { q: check.q, r: check.r }, ...viewport });
     });
   }
 

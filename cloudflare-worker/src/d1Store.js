@@ -14,6 +14,13 @@ import {
 } from '../../api/_lib/vault.js';
 import { pickBotLantern } from '../../api/_lib/bots.js';
 import {
+  buildViewportChunksResponse,
+  deriveHexChunkSpec,
+  hexKey,
+  hexNeighbors,
+  validateChunkUnlock
+} from '../../api/_lib/hexRange.js';
+import {
   applyWorldMutation,
   createDefaultBlueprint,
   resolveMoodBiome,
@@ -567,4 +574,145 @@ export async function handleD1WorldMutate(env, authHeader, body) {
       blueprint: sanitizeBlueprintForClient(result.blueprint, { isOwner: true })
     }
   };
+}
+
+// === Stage B / Milestone 1: D1 六边形云海区块查询、解锁与双峰连桥 ===
+export async function handleD1WorldChunks(env, authHeader, url) {
+  const token = String(authHeader || '').replace(/^Bearer\s+/i, '');
+  const ownerHash = token ? verifySessionToken(token) : null;
+  let planetId = cleanId(url.searchParams.get('planetId'), 48);
+  const seed = Number(url.searchParams.get('seed') || 0) || 0;
+  const centerQ = Number(url.searchParams.get('q') || 0) || 0;
+  const centerR = Number(url.searchParams.get('r') || 0) || 0;
+  const ring = Number(url.searchParams.get('ring') || 2) || 2;
+
+  if (ownerHash && !planetId) {
+    const row = await env.DB.prepare('SELECT planet_id FROM planets WHERE owner_hash = ?').bind(ownerHash).first().catch(() => null);
+    if (row?.planet_id) planetId = row.planet_id;
+  }
+  const resolvedId = planetId || `FS-26-${seed}`;
+  const res = await env.DB.prepare(
+    'SELECT q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, unlocked_at FROM world_chunks WHERE planet_id = ?'
+  ).bind(resolvedId).all().catch(() => ({ results: [] }));
+
+  const viewport = buildViewportChunksResponse({
+    planetId: resolvedId,
+    seed,
+    centerQ,
+    centerR,
+    ring,
+    unlockedRows: res?.results || []
+  });
+  return { status: 200, body: { ok: true, source: 'd1', planetId: resolvedId, ...viewport } };
+}
+
+export async function handleD1ChunkUnlock(env, authHeader, body = {}) {
+  const token = String(authHeader || '').replace(/^Bearer\s+/i, '');
+  const ownerHash = token ? verifySessionToken(token) : null;
+  let planetId = cleanId(body.planetId, 48);
+  if (ownerHash) {
+    const row = await env.DB.prepare('SELECT planet_id FROM planets WHERE owner_hash = ?').bind(ownerHash).first().catch(() => null);
+    if (row?.planet_id) planetId = row.planet_id;
+  }
+  const seed = Number(body.seed || 0) || 0;
+  const resolvedId = planetId || `FS-26-${seed}`;
+
+  const curRes = await env.DB.prepare(
+    'SELECT q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, unlocked_at FROM world_chunks WHERE planet_id = ?'
+  ).bind(resolvedId).all().catch(() => ({ results: [] }));
+  const rows = curRes?.results || [];
+  const unlockedSet = new Set(['0,0', ...rows.map((x) => hexKey(x.q, x.r))]);
+
+  const check = validateChunkUnlock({ q: body.q, r: body.r, unlockedSet });
+  if (!check.ok) return { status: check.status, body: { ok: false, error: check.error } };
+
+  if (!check.alreadyUnlocked) {
+    const spec = deriveHexChunkSpec(resolvedId, seed, check.q, check.r);
+    const now = Date.now();
+    const stmts = [
+      env.DB.prepare(
+        `INSERT INTO world_chunks (planet_id, q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, delta_blob, unlocked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+         ON CONFLICT(planet_id, q, r) DO UPDATE SET bridge_mask = bridge_mask | excluded.bridge_mask`
+      ).bind(resolvedId, check.q, check.r, spec.archetypeId, spec.rotStep, spec.biomeBand, spec.poiId, check.bridgeMask, now)
+    ];
+
+    for (const nb of check.connectedNeighbors) {
+      const nbBit = 1 << nb.oppositeDirIdx;
+      const nbSpec = deriveHexChunkSpec(resolvedId, seed, nb.q, nb.r);
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO world_chunks (planet_id, q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, delta_blob, unlocked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+           ON CONFLICT(planet_id, q, r) DO UPDATE SET bridge_mask = bridge_mask | excluded.bridge_mask`
+        ).bind(resolvedId, nb.q, nb.r, nbSpec.archetypeId, nbSpec.rotStep, nbSpec.biomeBand, nbSpec.poiId, nbBit, nb.q === 0 && nb.r === 0 ? 0 : now)
+      );
+    }
+    await env.DB.batch(stmts);
+  }
+
+  const nextRes = await env.DB.prepare(
+    'SELECT q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, unlocked_at FROM world_chunks WHERE planet_id = ?'
+  ).bind(resolvedId).all().catch(() => ({ results: [] }));
+  const viewport = buildViewportChunksResponse({
+    planetId: resolvedId,
+    seed,
+    centerQ: check.q,
+    centerR: check.r,
+    ring: 2,
+    unlockedRows: nextRes?.results || []
+  });
+  return { status: 200, body: { ok: true, source: 'd1', planetId: resolvedId, unlockedChunk: { q: check.q, r: check.r }, ...viewport } };
+}
+
+export async function handleD1ChunkConnect(env, authHeader, body = {}) {
+  const token = String(authHeader || '').replace(/^Bearer\s+/i, '');
+  const ownerHash = token ? verifySessionToken(token) : null;
+  let planetId = cleanId(body.planetId, 48);
+  if (ownerHash) {
+    const row = await env.DB.prepare('SELECT planet_id FROM planets WHERE owner_hash = ?').bind(ownerHash).first().catch(() => null);
+    if (row?.planet_id) planetId = row.planet_id;
+  }
+  const seed = Number(body.seed || 0) || 0;
+  const resolvedId = planetId || `FS-26-${seed}`;
+  const q1 = Math.trunc(Number(body.q1));
+  const r1 = Math.trunc(Number(body.r1));
+  const q2 = Math.trunc(Number(body.q2));
+  const r2 = Math.trunc(Number(body.r2));
+
+  const curRes = await env.DB.prepare('SELECT q, r FROM world_chunks WHERE planet_id = ?').bind(resolvedId).all().catch(() => ({ results: [] }));
+  const unlockedSet = new Set(['0,0', ...(curRes?.results || []).map((x) => hexKey(x.q, x.r))]);
+  const nb = hexNeighbors(q1, r1).find((n) => n.q === q2 && n.r === r2);
+  if (!nb || !unlockedSet.has(hexKey(q1, r1)) || !unlockedSet.has(hexKey(q2, r2))) {
+    return { status: 400, body: { ok: false, error: 'Chunks must be adjacent and unlocked to connect' } };
+  }
+
+  const now = Date.now();
+  const s1 = deriveHexChunkSpec(resolvedId, seed, q1, r1);
+  const s2 = deriveHexChunkSpec(resolvedId, seed, q2, r2);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO world_chunks (planet_id, q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, delta_blob, unlocked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+       ON CONFLICT(planet_id, q, r) DO UPDATE SET bridge_mask = bridge_mask | excluded.bridge_mask`
+    ).bind(resolvedId, q1, r1, s1.archetypeId, s1.rotStep, s1.biomeBand, s1.poiId, 1 << nb.dirIdx, now),
+    env.DB.prepare(
+      `INSERT INTO world_chunks (planet_id, q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, delta_blob, unlocked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+       ON CONFLICT(planet_id, q, r) DO UPDATE SET bridge_mask = bridge_mask | excluded.bridge_mask`
+    ).bind(resolvedId, q2, r2, s2.archetypeId, s2.rotStep, s2.biomeBand, s2.poiId, 1 << nb.oppositeDirIdx, now)
+  ]);
+
+  const nextRes = await env.DB.prepare(
+    'SELECT q, r, archetype_id, rot_step, biome_band, poi_id, bridge_mask, unlocked_at FROM world_chunks WHERE planet_id = ?'
+  ).bind(resolvedId).all().catch(() => ({ results: [] }));
+  const viewport = buildViewportChunksResponse({
+    planetId: resolvedId,
+    seed,
+    centerQ: q1,
+    centerR: r1,
+    ring: 2,
+    unlockedRows: nextRes?.results || []
+  });
+  return { status: 200, body: { ok: true, source: 'd1', planetId: resolvedId, connected: true, ...viewport } };
 }

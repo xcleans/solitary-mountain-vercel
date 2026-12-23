@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BUILDER_STRUCTURES } from '../core/catalogMeta.js';
 import { disposeObject } from '../dispose.js';
+import { applyMountainHarmonizedShader } from '../mountainTrail.js';
 
 const MAX_BUILDER_HISTORY = 24;
 
@@ -647,6 +648,16 @@ export class BuilderSystem {
         holder.rotation.z = st.tilt[1];
       }
       mesh.rotation.y = st.rotY || 0;
+      const sharedUniforms = biome?.shaderUniforms || null;
+      if (sharedUniforms) {
+        mesh.traverse((o) => {
+          if (o.isMesh && o.material && !o.material.userData?.fushanHarmonized) {
+            o.material = o.material.clone();
+            o.material.userData = { ...(o.material.userData || {}), fushanHarmonized: true };
+            applyMountainHarmonizedShader(o.material, sharedUniforms, { snowMix: 0.72, rimBoost: 0.24 });
+          }
+        });
+      }
       holder.scale.setScalar(st.scale || 1);
       holder.add(mesh);
       holder.userData = { builderUid: st.uid, assetRef: st.assetRef, kind: 'structure' };
@@ -832,6 +843,12 @@ export class BuilderSystem {
   }
 
   // === 供 TravelerAI 与沉浸镜头查询的统一拓扑接口 ===
+  // 地形雕刻/侵蚀后自动重算已建路径、桥梁与本地建筑贴地高度
+  regroundAll() {
+    this._rebuildPathsMesh();
+    this._rebuildLocalStructuresMesh();
+  }
+
   getAllStructures() {
     if (this.worldStore?.isAuthoritative && Array.isArray(this.worldStore.blueprint?.structures)) {
       return this.worldStore.blueprint.structures;

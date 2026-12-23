@@ -2,7 +2,8 @@ import crypto from 'crypto';
 
 export const BLUEPRINT_SCHEMA_VERSION = 1;
 export const WORLD_FEATURE_FLAGS = Object.freeze({
-  ENABLE_BIOME_UNIVERSE: false
+  ENABLE_BIOME_UNIVERSE: false,
+  ENABLE_INFINITE_RANGE: false
 });
 export const ALLOWED_BIOMES = new Set(['mountain', 'island', 'meadow', 'desert', 'forest']);
 export const ALLOWED_FORMS = new Set(['stone', 'crystal', 'earth', 'bronze', 'gold', 'silver']);
@@ -26,7 +27,13 @@ export const DEFAULT_STARTER_ASSETS = [
   'struct.campfire_warm_v1',
   'struct.dock_boat_v1',
   'struct.windchime_arch_v1',
-  'comp.traveler.cloak_v1'
+  'comp.traveler.cloak_v1',
+  'range.hex.ridge_spire_v1',
+  'range.hex.canyon_falls_v1',
+  'range.hex.saddle_cloud_v1',
+  'range.kit.cliff_rock_v1',
+  'range.poi.cliff_pavilion_v1',
+  'range.poi.cloud_bridge_v1'
 ];
 
 // 服务端权威「心境生境」映射算法（创世或心境重塑时由服务端隐式凝结最契合的地貌与稀有奇观标记）

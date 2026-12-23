@@ -1,5 +1,21 @@
 import * as THREE from 'three';
 import { disposeObject } from '../dispose.js';
+import { applyMountainHarmonizedShader } from '../mountainTrail.js';
+
+function createContactShadowTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  g.addColorStop(0, 'rgba(6, 12, 22, 0.52)');
+  g.addColorStop(0.6, 'rgba(6, 12, 22, 0.22)');
+  g.addColorStop(1, 'rgba(6, 12, 22, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
 
 // 私有 R2 资产流式挂载子系统：仅在线获得服务端权威蓝图后按需解密并挂载；离线/无后端严格清空（防复制边界）
 export class VaultAssetMountSystem {
@@ -16,6 +32,8 @@ export class VaultAssetMountSystem {
     this._mounted = [];
     this._mountEpoch = 0;
     this._sampleHeight = null;
+    this._harmonizedUniforms = null;
+    this._contactShadowTex = createContactShadowTexture();
     this._disposed = false;
 
     this._unsub = this.worldStore?.subscribe((eventType, snap) => {
@@ -29,6 +47,25 @@ export class VaultAssetMountSystem {
 
   setHeightSampler(fn) {
     this._sampleHeight = typeof fn === 'function' ? fn : null;
+  }
+
+  setHarmonizedUniforms(sharedUniforms) {
+    this._harmonizedUniforms = sharedUniforms || null;
+  }
+
+  // 地形雕刻/侵蚀后自动重新贴地所有已挂载私有 3D 建筑，消除悬空或掩埋
+  regroundMounted() {
+    if (!this._sampleHeight) return;
+    for (const item of this._mounted) {
+      if (item.kind !== 'structure' || !item.obj) continue;
+      const px = item.obj.position.x;
+      const pz = item.obj.position.z;
+      const gy = this._sampleHeight(px, pz);
+      if (Number.isFinite(gy) && Math.abs(gy) < 4.5) {
+        item.baseY = gy - 0.018;
+        item.obj.position.y = item.baseY;
+      }
+    }
   }
 
   clearMounted() {
@@ -97,12 +134,28 @@ export class VaultAssetMountSystem {
       }
       clone.rotation.y = Number(st.rotY || 0);
       holder.scale.setScalar(Number(st.scale || 1));
-      if (!this.isMobile) {
-        clone.traverse((o) => {
-          if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
-        });
-      }
+      clone.traverse((o) => {
+        if (!o.isMesh) return;
+        if (!this.isMobile) { o.castShadow = true; o.receiveShadow = true; }
+        // 统一注入山体季节/积雪/雾效着色器，杜绝外部模型与原典孤山割裂感
+        if (this._harmonizedUniforms && o.material && !o.material.userData?.fushanHarmonized) {
+          o.material = o.material.clone();
+          o.material.userData = { ...(o.material.userData || {}), fushanHarmonized: true };
+          applyMountainHarmonizedShader(o.material, this._harmonizedUniforms, { snowBoost: 0.72 });
+        }
+      });
       holder.add(clone);
+
+      // 柔和接地阴影贴花圆盘（消除建筑与坡面之间的悬浮感）
+      if (this._contactShadowTex) {
+        const shadowPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.56, 0.56),
+          new THREE.MeshBasicMaterial({ map: this._contactShadowTex, transparent: true, depthWrite: false })
+        );
+        shadowPlane.rotation.x = -Math.PI / 2;
+        shadowPlane.position.y = 0.024;
+        holder.add(shadowPlane);
+      }
 
       // 动态诗意微光点缀（灯塔光束 / 营火摇曳 / 风铃微光）
       let fx = null;

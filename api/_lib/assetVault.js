@@ -91,6 +91,43 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     format: 'ktx2',
     contentType: 'image/ktx2',
     tier: 'biome'
+  },
+  // Stage A: Blender 4.5 3A 六边形无限山脉私有资产（KTX2 + Draco + FSAV 混淆流）
+  'range.hex.ridge_spire_v1': {
+    r2Key: 'range/hex_ridge_spire_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
+  'range.hex.canyon_falls_v1': {
+    r2Key: 'range/hex_canyon_falls_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
+  'range.hex.saddle_cloud_v1': {
+    r2Key: 'range/hex_saddle_cloud_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
+  'range.kit.cliff_rock_v1': {
+    r2Key: 'range/cliff_rock_eastern_kit_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
+  'range.poi.cliff_pavilion_v1': {
+    r2Key: 'range/poi_cliff_pavilion_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
+  'range.poi.cloud_bridge_v1': {
+    r2Key: 'range/poi_cloud_bridge_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
   }
 });
 

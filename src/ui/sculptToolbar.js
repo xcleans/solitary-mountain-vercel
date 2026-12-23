@@ -4,11 +4,14 @@ import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
 
 const TOOLS = [
   { id: 'raise', icon: '⛰', zh: '抬峰', en: 'Raise' },
-  { id: 'carve', icon: '🌊', zh: '凿湖', en: 'Carve' },
+  { id: 'carve', icon: '🌊', zh: '凿谷', en: 'Carve' },
+  { id: 'smooth', icon: '〰️', zh: '平滑', en: 'Smooth' },
+  { id: 'flatten', icon: '📐', zh: '压平', en: 'Flatten' },
+  { id: 'erode', icon: '💧', zh: '侵蚀', en: 'Erode' },
+  { id: 'terrace', icon: '🪜', zh: '梯田', en: 'Terrace' },
   { id: 'paint_snow', icon: '❄️', zh: '绘雪', en: 'Snow' },
-  { id: 'paint_moss', icon: '🌿', zh: '绘草', en: 'Moss' },
-  { id: 'paint_sand', icon: '🏖️', zh: '绘沙', en: 'Sand' },
-  { id: 'paint_water', icon: '💧', zh: '绘海', en: 'Water' }
+  { id: 'paint_moss', icon: '🌿', zh: '绘苔', en: 'Moss' },
+  { id: 'paint_water', icon: '💎', zh: '绘水', en: 'Water' }
 ];
 
 export function createSculptToolbar({ getRenderer, getLang, showToast }) {

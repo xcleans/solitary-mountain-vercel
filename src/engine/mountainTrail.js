@@ -655,10 +655,16 @@ export function applyMountainHarmonizedShader(mat, sharedUniforms, opts = {}) {
          vec3 addEmissive = uRimCol * fres * uHarmRimBoost;
 
          if (uStyleMode > 2.5) {
-           // 自然写实：保留真实木石 PBR 质感，仅柔和融入山体自然风化色调与冬雪，无荧光与卡通勾边
-           vec3 natCol = mix(diffuseColor.rgb, envRock * 0.95, uHarmRockMix * 0.62);
-           natCol = mix(natCol, uTopColorA * 0.96, snowMask * uHarmSnowMix * 0.85);
+           // 混合画风（写实 3A 山体 + 吉卜力温润风格化道具/建筑）：
+           // 保留木石 PBR 肌理，叠加柔光向阳暖调、天青阴影提亮与轻柔轮廓逆光，既精致通透又不割裂
+           float ghibliLit = smoothstep(-0.25, 0.72, ndl);
+           vec3 warmSun = vec3(1.06, 0.99, 0.90);
+           vec3 coolShade = vec3(0.76, 0.84, 0.96);
+           vec3 natCol = mix(diffuseColor.rgb, envRock * 0.96, uHarmRockMix * 0.45);
+           natCol *= mix(coolShade, warmSun, ghibliLit);
+           natCol = mix(natCol, uTopColorA * 0.97, snowMask * uHarmSnowMix * 0.82);
            diffuseColor.rgb = natCol;
+           totalEmissiveRadiance += mix(vec3(0.95, 0.88, 0.74), uRimCol, 0.35) * fres * uHarmRimBoost * 0.45;
          } else if (uStyleMode > 0.5 && uStyleMode < 1.5) {
            // 水墨意境：三阶墨色 + 细墨轮廓，完全融入宣纸山水
            float band = floor(clamp(ndl * 0.5 + 0.5, 0.0, 0.999) * 3.0) / 2.0;

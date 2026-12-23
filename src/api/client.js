@@ -95,6 +95,45 @@ export class FuShanApiClient {
     }
   }
 
+  async getWorldChunks({ planetId = '', seed = 0, q = 0, r = 0, ring = 2 } = {}) {
+    try {
+      const qs = new URLSearchParams({
+        planetId: String(planetId || ''),
+        seed: String(seed || 0),
+        q: String(q || 0),
+        r: String(r || 0),
+        ring: String(ring || 2)
+      });
+      return await this._request(`/api/world/chunks?${qs.toString()}`, { auth: Boolean(this.sessionToken) });
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async unlockWorldChunk({ planetId = '', seed = 0, q, r } = {}) {
+    try {
+      return await this._request('/api/world/chunk-unlock', {
+        method: 'POST',
+        auth: Boolean(this.sessionToken),
+        body: { planetId, seed, q, r }
+      });
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
+  async connectWorldChunks({ planetId = '', seed = 0, q1, r1, q2, r2 } = {}) {
+    try {
+      return await this._request('/api/world/chunk-connect', {
+        method: 'POST',
+        auth: Boolean(this.sessionToken),
+        body: { planetId, seed, q1, r1, q2, r2 }
+      });
+    } catch {
+      return { ok: false, offline: true };
+    }
+  }
+
   async checkHealth() {
     if (this.forceMock) {
       this.isLive = false;

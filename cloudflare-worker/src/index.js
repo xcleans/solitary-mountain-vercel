@@ -2,6 +2,8 @@ import { generateDandelionOracle } from '../../api/_lib/oracle.js';
 import { cleanId, cleanText } from '../../api/_lib/vault.js';
 import {
   handleD1Analytics,
+  handleD1ChunkConnect,
+  handleD1ChunkUnlock,
   handleD1GalaxyOverview,
   handleD1Health,
   handleD1LanternExchange,
@@ -12,6 +14,7 @@ import {
   handleD1Visitors,
   handleD1WildernessClaim,
   handleD1WorldBlueprint,
+  handleD1WorldChunks,
   handleD1WorldMutate,
   runD1ExileSweep
 } from './d1Store.js';
@@ -345,6 +348,21 @@ export default {
       if (path === '/api/world/mutate') {
         if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
         const r = await handleD1WorldMutate(env, request.headers.get('authorization'), await readJsonBody(request));
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'private, no-store' });
+      }
+      if (path === '/api/world/chunks') {
+        if (request.method !== 'GET') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1WorldChunks(env, request.headers.get('authorization'), url);
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'private, no-store' });
+      }
+      if (path === '/api/world/chunk-unlock') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1ChunkUnlock(env, request.headers.get('authorization'), await readJsonBody(request));
+        return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'private, no-store' });
+      }
+      if (path === '/api/world/chunk-connect') {
+        if (request.method !== 'POST') return jsonResponse(env, 405, { ok: false, error: 'Method Not Allowed' });
+        const r = await handleD1ChunkConnect(env, request.headers.get('authorization'), await readJsonBody(request));
         return jsonResponse(env, r.status, r.body, { 'Cache-Control': 'private, no-store' });
       }
       if (path === '/api/wilderness/claim') {

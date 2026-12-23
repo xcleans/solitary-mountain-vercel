@@ -46,7 +46,53 @@ export class TerrainField {
     this.splatTexture.needsUpdate = true;
 
     this.voidBreaches = [];
+    this.protectedZones = [];
+    this.lastDirtyBounds = null;
+    this.dirtyVersion = 0;
     this.dirty = false;
+  }
+
+  setProtectedZones(zones = []) {
+    this.protectedZones = Array.isArray(zones)
+      ? zones.filter((z) => z && Number.isFinite(z.x) && Number.isFinite(z.z) && z.radius > 0)
+      : [];
+  }
+
+  // 保护区衰减因子：核心区域（古亭台基、山泉源头）返回 0，防止雕刻破坏关键地标
+  _protectionFactor(wx, wz) {
+    let factor = 1.0;
+    for (const z of this.protectedZones) {
+      const d = Math.hypot(wx - z.x, wz - z.z);
+      if (d < z.radius) {
+        const inner = z.radius * 0.55;
+        if (d <= inner) return 0;
+        const t = (d - inner) / Math.max(0.01, z.radius - inner);
+        factor = Math.min(factor, t * t * (3 - 2 * t));
+      }
+    }
+    return factor;
+  }
+
+  _recordDirtyBounds(wx, wz, radius) {
+    const b = { minX: wx - radius, maxX: wx + radius, minZ: wz - radius, maxZ: wz + radius };
+    if (!this.lastDirtyBounds) {
+      this.lastDirtyBounds = b;
+    } else {
+      this.lastDirtyBounds = {
+        minX: Math.min(this.lastDirtyBounds.minX, b.minX),
+        maxX: Math.max(this.lastDirtyBounds.maxX, b.maxX),
+        minZ: Math.min(this.lastDirtyBounds.minZ, b.minZ),
+        maxZ: Math.max(this.lastDirtyBounds.maxZ, b.maxZ)
+      };
+    }
+    this.dirtyVersion++;
+    this.dirty = true;
+  }
+
+  consumeDirtyBounds() {
+    const b = this.lastDirtyBounds;
+    this.lastDirtyBounds = null;
+    return b;
   }
 
   _initDefaultSplat(channel) {
@@ -136,7 +182,9 @@ export class TerrainField {
         if (rIsland > this.worldRadius * 0.96) continue;
 
         const t = 1 - Math.sqrt(dSq) / radius;
-        const falloff = t * t * (3 - 2 * t);
+        const protect = this._protectionFactor(wxCell, wzCell);
+        if (protect <= 0.001) continue;
+        const falloff = t * t * (3 - 2 * t) * protect;
         const idx = iz * g + ix;
         const prev = this.heightDelta[idx];
         const next = clamp(prev + strength * falloff, -1.65, 1.85);
@@ -159,7 +207,252 @@ export class TerrainField {
     if (changed) {
       this.splatTexture.needsUpdate = true;
       this.detectVoidBreaches();
-      this.dirty = true;
+      this._recordDirtyBounds(wx, wz, radius);
+    }
+    return changed;
+  }
+
+  // 3A 平滑笔刷（高斯 3x3 柔化陡刺，参考 ergin3d/heightmap-generator）
+  smoothHeight(wx, wz, { radius = 0.65, strength = 0.45 } = {}) {
+    const g = this.grid;
+    const rSq = radius * radius;
+    const src = new Float32Array(this.heightDelta);
+    let changed = false;
+
+    for (let iz = 1; iz < g - 1; iz++) {
+      const wzCell = (iz / (g - 1)) * this.worldSpan - this.worldRadius;
+      const dz = wzCell - wz;
+      if (Math.abs(dz) > radius) continue;
+      for (let ix = 1; ix < g - 1; ix++) {
+        const wxCell = (ix / (g - 1)) * this.worldSpan - this.worldRadius;
+        const dx = wxCell - wx;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= rSq) continue;
+        const protect = this._protectionFactor(wxCell, wzCell);
+        if (protect <= 0.001) continue;
+        const t = 1 - Math.sqrt(dSq) / radius;
+        const alpha = clamp(t * t * (3 - 2 * t) * strength * protect, 0, 0.85);
+        const idx = iz * g + ix;
+        const avg = (
+          src[idx] * 4 +
+          (src[idx - 1] + src[idx + 1] + src[idx - g] + src[idx + g]) * 2 +
+          (src[idx - g - 1] + src[idx - g + 1] + src[idx + g - 1] + src[idx + g + 1])
+        ) / 16;
+        const next = src[idx] + (avg - src[idx]) * alpha;
+        if (Math.abs(next - src[idx]) > 1e-4) {
+          this.heightDelta[idx] = next;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      this.detectVoidBreaches();
+      this._recordDirtyBounds(wx, wz, radius);
+    }
+    return changed;
+  }
+
+  // 3A 压平笔刷（整平观景台/建屋台基）
+  flattenHeight(wx, wz, { radius = 0.65, strength = 0.35, targetHeight = null } = {}) {
+    const g = this.grid;
+    const rSq = radius * radius;
+    const goalY = Number.isFinite(targetHeight) ? targetHeight : this.sampleHeight(wx, wz);
+    let changed = false;
+
+    for (let iz = 0; iz < g; iz++) {
+      const wzCell = (iz / (g - 1)) * this.worldSpan - this.worldRadius;
+      const dz = wzCell - wz;
+      if (Math.abs(dz) > radius) continue;
+      for (let ix = 0; ix < g; ix++) {
+        const wxCell = (ix / (g - 1)) * this.worldSpan - this.worldRadius;
+        const dx = wxCell - wx;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= rSq) continue;
+        if (Math.hypot(wxCell, wzCell) > this.worldRadius * 0.94) continue;
+        const protect = this._protectionFactor(wxCell, wzCell);
+        if (protect <= 0.001) continue;
+        const t = 1 - Math.sqrt(dSq) / radius;
+        const alpha = clamp(t * t * (3 - 2 * t) * strength * protect, 0, 0.9);
+        const idx = iz * g + ix;
+        const baseY = this.baseHeightFn(wxCell, wzCell);
+        const curY = baseY + this.heightDelta[idx];
+        const nextY = curY + (goalY - curY) * alpha;
+        const nextDelta = clamp(nextY - baseY, -1.65, 1.85);
+        if (Math.abs(nextDelta - this.heightDelta[idx]) > 1e-4) {
+          this.heightDelta[idx] = nextDelta;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      this.detectVoidBreaches();
+      this._recordDirtyBounds(wx, wz, radius);
+    }
+    return changed;
+  }
+
+  // 3A 梯田/叠岩阶地笔刷
+  terraceHeight(wx, wz, { radius = 0.68, strength = 0.32, stepHeight = 0.22 } = {}) {
+    const g = this.grid;
+    const rSq = radius * radius;
+    let changed = false;
+
+    for (let iz = 0; iz < g; iz++) {
+      const wzCell = (iz / (g - 1)) * this.worldSpan - this.worldRadius;
+      const dz = wzCell - wz;
+      if (Math.abs(dz) > radius) continue;
+      for (let ix = 0; ix < g; ix++) {
+        const wxCell = (ix / (g - 1)) * this.worldSpan - this.worldRadius;
+        const dx = wxCell - wx;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= rSq) continue;
+        if (Math.hypot(wxCell, wzCell) > this.worldRadius * 0.94) continue;
+        const protect = this._protectionFactor(wxCell, wzCell);
+        if (protect <= 0.001) continue;
+        const t = 1 - Math.sqrt(dSq) / radius;
+        const alpha = clamp(t * t * (3 - 2 * t) * strength * protect, 0, 0.85);
+        const idx = iz * g + ix;
+        const baseY = this.baseHeightFn(wxCell, wzCell);
+        const curY = baseY + this.heightDelta[idx];
+        const steppedY = Math.round(curY / stepHeight) * stepHeight;
+        const nextY = curY + (steppedY - curY) * alpha;
+        const nextDelta = clamp(nextY - baseY, -1.65, 1.85);
+        if (Math.abs(nextDelta - this.heightDelta[idx]) > 1e-4) {
+          this.heightDelta[idx] = nextDelta;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      this.detectVoidBreaches();
+      this._recordDirtyBounds(wx, wz, radius);
+    }
+    return changed;
+  }
+
+  // 3A 局部水力 + 热力侵蚀笔刷（模拟雨水沿坡面冲刷出自然沟壑并沉积于低谷，再做岩屑休止角松弛）
+  erodeLocal(wx, wz, { radius = 0.85, droplets = 70, thermalSteps = 2 } = {}) {
+    const g = this.grid;
+    let changed = false;
+
+    // 1) 水力侵蚀液滴模拟（Hydraulic Droplet Erosion）
+    const maxSteps = 22;
+    const inertia = 0.28;
+    const sedimentCapFactor = 3.2;
+    const erodeRate = 0.24;
+    const depositRate = 0.22;
+    const evapRate = 0.05;
+
+    let seed = ((Math.round(wx * 1000) * 73856093) ^ (Math.round(wz * 1000) * 19349663) ^ (this.dirtyVersion * 83492791)) >>> 0;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    for (let d = 0; d < droplets; d++) {
+      const ang = nextRand() * Math.PI * 2;
+      const dist = Math.sqrt(nextRand()) * radius * 0.85;
+      let px = wx + Math.cos(ang) * dist;
+      let pz = wz + Math.sin(ang) * dist;
+      let dirX = 0;
+      let dirZ = 0;
+      let speed = 1.0;
+      let water = 1.0;
+      let sediment = 0.0;
+
+      for (let step = 0; step < maxSteps; step++) {
+        const { gx, gz } = this.worldToGrid(px, pz);
+        const ix = Math.floor(gx);
+        const iz = Math.floor(gz);
+        if (ix < 1 || iz < 1 || ix >= g - 2 || iz >= g - 2) break;
+        const protect = this._protectionFactor(px, pz);
+        if (protect <= 0.01) break;
+
+        const hC = this.sampleHeight(px, pz);
+        const eps = this.worldSpan / (g - 1);
+        const gradX = (this.sampleHeight(px + eps, pz) - this.sampleHeight(px - eps, pz)) / (2 * eps);
+        const gradZ = (this.sampleHeight(px, pz + eps) - this.sampleHeight(px, pz - eps)) / (2 * eps);
+
+        dirX = dirX * inertia - gradX * (1 - inertia);
+        dirZ = dirZ * inertia - gradZ * (1 - inertia);
+        const dLen = Math.hypot(dirX, dirZ);
+        if (dLen < 1e-4) break;
+        dirX /= dLen;
+        dirZ /= dLen;
+
+        const nx = px + dirX * eps * 0.85;
+        const nz = pz + dirZ * eps * 0.85;
+        if (Math.hypot(nx - wx, nz - wz) > radius * 1.15) break;
+
+        const newH = this.sampleHeight(nx, nz);
+        const dh = newH - hC;
+        const capacity = Math.max(-dh * speed * water * sedimentCapFactor, 0.008);
+        const idx = iz * g + ix;
+
+        if (sediment > capacity || dh > 0) {
+          const toDeposit = (dh > 0 ? Math.min(dh, sediment) : (sediment - capacity) * depositRate) * protect;
+          sediment -= toDeposit;
+          this.heightDelta[idx] = clamp(this.heightDelta[idx] + toDeposit * 0.55, -1.65, 1.85);
+          changed = true;
+        } else {
+          const toErode = Math.min((capacity - sediment) * erodeRate, -dh * 0.85, 0.045) * protect;
+          sediment += toErode;
+          this.heightDelta[idx] = clamp(this.heightDelta[idx] - toErode * 0.55, -1.65, 1.85);
+          // 冲刷出的沟槽轻微露岩
+          this._blendSplatCell(idx, 'rock', toErode * 2.4);
+          changed = true;
+        }
+
+        speed = Math.sqrt(Math.max(0.04, speed * speed + Math.max(0, -dh) * 4.0));
+        water *= (1 - evapRate);
+        px = nx;
+        pz = nz;
+      }
+    }
+
+    // 2) 热力侵蚀（Thermal Talus Relaxation：自然坍塌过陡尖峰）
+    const cellStep = this.worldSpan / (g - 1);
+    const talus = cellStep * 0.95;
+    for (let iter = 0; iter < thermalSteps; iter++) {
+      const snap = new Float32Array(this.heightDelta);
+      for (let iz = 1; iz < g - 1; iz++) {
+        const wzCell = (iz / (g - 1)) * this.worldSpan - this.worldRadius;
+        if (Math.abs(wzCell - wz) > radius) continue;
+        for (let ix = 1; ix < g - 1; ix++) {
+          const wxCell = (ix / (g - 1)) * this.worldSpan - this.worldRadius;
+          if (Math.hypot(wxCell - wx, wzCell - wz) > radius) continue;
+          const protect = this._protectionFactor(wxCell, wzCell);
+          if (protect <= 0.01) continue;
+          const idx = iz * g + ix;
+          const hHere = this.baseHeightFn(wxCell, wzCell) + snap[idx];
+          const nbrs = [idx - 1, idx + 1, idx - g, idx + g];
+          let maxDiff = 0;
+          let lowestIdx = -1;
+          for (const ni of nbrs) {
+            const nix = ni % g;
+            const niz = Math.floor(ni / g);
+            const nw = this.gridToWorld(nix, niz);
+            const nh = this.baseHeightFn(nw.x, nw.z) + snap[ni];
+            const diff = hHere - nh;
+            if (diff > maxDiff) {
+              maxDiff = diff;
+              lowestIdx = ni;
+            }
+          }
+          if (lowestIdx >= 0 && maxDiff > talus) {
+            const move = (maxDiff - talus) * 0.25 * protect;
+            this.heightDelta[idx] = clamp(this.heightDelta[idx] - move, -1.65, 1.85);
+            this.heightDelta[lowestIdx] = clamp(this.heightDelta[lowestIdx] + move * 0.85, -1.65, 1.85);
+            changed = true;
+          }
+        }
+      }
+    }
+
+    if (changed) {
+      this.splatTexture.needsUpdate = true;
+      this.detectVoidBreaches();
+      this._recordDirtyBounds(wx, wz, radius);
     }
     return changed;
   }

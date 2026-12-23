@@ -40,6 +40,10 @@ export function createRangeTerrainMaterial({ biome, sharedUniforms, isMobile = f
     uSnowAmount: { value: NATURAL_SEASONS.spring.snowAmount },
     uSnowLine: { value: 1.38 },
     uMountainForm: { value: 0.0 },
+    uStyleBlend: { value: 0.0 },
+    uStyleTopCol: { value: new THREE.Color(0xdaf4ff) },
+    uStyleMidCol: { value: new THREE.Color(0x4ca64a) },
+    uStyleRockCol: { value: new THREE.Color(0x4b5563) },
     uMistColor: { value: new THREE.Color(0x6d9bb5) },
     uTime: sharedUniforms?.uTime || { value: 0 }
   };
@@ -89,6 +93,10 @@ export function createRangeTerrainMaterial({ biome, sharedUniforms, isMobile = f
          uniform float uSnowAmount;
          uniform float uSnowLine;
          uniform float uMountainForm;
+         uniform float uStyleBlend;
+         uniform vec3 uStyleTopCol;
+         uniform vec3 uStyleMidCol;
+         uniform vec3 uStyleRockCol;
          uniform vec3 uMistColor;
          uniform float uTime;
 
@@ -195,9 +203,17 @@ export function createRangeTerrainMaterial({ biome, sharedUniforms, isMobile = f
          arm.g = mix(arm.g, 0.74, snowMask * 0.8);
          worldN = normalize(mix(worldN, rWN, snowMask * 0.72));
 
-         // 5) 倒悬山根深暗阴影
-         float rootDark = smoothstep(-0.18, -1.15, vRangeH);
-         alb *= mix(1.0, 0.46, rootDark);
+         // 5) 倒悬山根深暗阴影（底部仰视保持清晰分层岩石纹理而非纯黑）
+         float rootDark = smoothstep(-0.22, -1.85, vRangeH);
+         alb *= mix(1.0, 0.58, rootDark);
+
+         // 5b) 画风意境预设同步（当用户切至缥缈/水墨/青绿/绘本/赛博等非自然画风时，整片群峰色调与原点孤山 100% 一致）
+         if (uStyleBlend > 0.01) {
+           vec3 stBase = mix(uStyleRockCol, uStyleMidCol, vegMask * 0.85 + cliffDrip * 0.25);
+           stBase = mix(stBase, uStyleTopCol, smoothstep(0.85, 1.95, vRangeH) * smoothstep(0.35, 0.82, rUp) * 0.72);
+           stBase *= mix(0.76, 1.14, clamp(arm.r * 0.85 + rMacro * 0.25, 0.0, 1.0));
+           alb = mix(alb, stBase, clamp(uStyleBlend, 0.0, 1.0));
+         }
 
          // 6) 特殊山体材质同步（冰晶/黄土/青铜/鎏金/秘银）
          float rMetal = 0.0;

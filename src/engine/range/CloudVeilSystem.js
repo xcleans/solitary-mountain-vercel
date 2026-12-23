@@ -147,9 +147,25 @@ export class CloudVeilSystem {
       `
     });
     this.seaOfClouds = new THREE.Mesh(geo, mat);
-    this.seaOfClouds.position.y = -0.18;
+    this.seaOfClouds.position.y = -0.46;
     this.seaOfClouds.renderOrder = 2;
     this.group.add(this.seaOfClouds);
+  }
+
+  syncPalette({ mistLight, mistShadow, horizonCol } = {}) {
+    if (mistLight && this._cloudUniforms?.uColA) {
+      this._cloudUniforms.uColA.value.lerp(mistLight, 0.08);
+      if (this._valleyMistUniforms?.uMistLight) this._valleyMistUniforms.uMistLight.value.lerp(mistLight, 0.08);
+    }
+    if (mistShadow && this._cloudUniforms?.uColB) {
+      this._cloudUniforms.uColB.value.lerp(mistShadow, 0.08);
+      if (this._valleyMistUniforms?.uMistShadow) this._valleyMistUniforms.uMistShadow.value.lerp(mistShadow, 0.08);
+    }
+    if (horizonCol && this._horizonMats?.length) {
+      for (const hm of this._horizonMats) {
+        hm.mat.uniforms.uMistColor.value.lerp(horizonCol, 0.08);
+      }
+    }
   }
 
   // Ring 3+ 远景地平线：《千里江山图》式石青/石绿大气散射远山剪影环（单 DrawCall 极轻量）

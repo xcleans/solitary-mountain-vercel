@@ -323,13 +323,44 @@ export function createRangeWorldField({ seed, unlockedChunks = [], originField =
     return false;
   }
 
-  // 获取某区块的外围倒悬山根底高（仅在未接壤外侧形成浮空石根）
+  // 获取任意世界坐标处的倒悬浮空山根底面高程（全山脉连续函数，保证相邻区块底部岩根同样 0 接缝水密闭合！）
   function sampleUndersideY(wx, wz) {
     const sdf = sampleOrganicSdf(wx, wz);
-    const crag = fbm2D(wx * 0.55 + 9.2, wz * 0.55 - 6.4, safeSeed + 701, 3);
-    // 越靠近山体内部山根越深，越靠近外崖边缘平滑收拢并和顶面峭壁闭合
-    const depthFactor = 1.0 - smoothstep(-0.85, 0.26, sdf);
-    return -0.26 - depthFactor * (1.15 + crag * 0.85);
+    const crag = ridgedFbm2D(wx * 0.42 + 9.2, wz * 0.42 - 6.4, safeSeed + 701, 3);
+    const fine = fbm2D(wx * 1.15 - 3.7, wz * 1.15 + 5.1, safeSeed + 811, 2);
+
+    // 峰顶正下方岩根更深邃（倒锥钟乳石般悬垂至 -1.6 ~ -2.4），山梁鞍部下方为拱形连贯岩底（-0.75 ~ -1.35）
+    let spireRoot = 0;
+    for (let i = 0; i < centers.length; i++) {
+      const c = centers[i];
+      const cx = c.isOrigin ? 0 : c.peakX;
+      const cz = c.isOrigin ? 0 : c.peakZ;
+      const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+      const depth = c.isOrigin ? 1.55 : (1.18 + (c.peakBoost || 1.0) * 0.45);
+      spireRoot = Math.max(spireRoot, Math.exp(-d2 * 0.42) * depth);
+    }
+
+    // 越接近外侧悬崖轮廓 (sdf -> +0.10)，底面平滑收拢贴合崖沿；山体内部向下垂挂成厚重悬空山岩
+    const innerFactor = 1.0 - smoothstep(-0.72, 0.14, sdf);
+    const baseRoot = -0.34 - innerFactor * (0.62 + spireRoot * 0.85 + crag * 0.62 + (fine - 0.5) * 0.24);
+
+    // 确保在悬崖最外沿底面严格低于顶面至少 0.18，避免顶底穿插且形成厚实岩檐
+    const topY = sampleHeight(wx, wz);
+    return Math.min(topY - 0.18, baseRoot);
+  }
+
+  // 底面解析世界法线（严格朝下/朝外，跨区块共享边同样 0 法线折痕！）
+  function sampleUndersideNormal(wx, wz, eps = 0.09) {
+    const hL = sampleUndersideY(wx - eps, wz);
+    const hR = sampleUndersideY(wx + eps, wz);
+    const hD = sampleUndersideY(wx, wz - eps);
+    const hU = sampleUndersideY(wx, wz + eps);
+    // 底面朝 -Y 方向，法线 = normalize(dU/dx, -1, dU/dz)
+    const nx = hR - hL;
+    const ny = -2.0 * eps;
+    const nz = hU - hD;
+    const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1);
+    return { x: nx * inv, y: ny * inv, z: nz * inv };
   }
 
   return {
@@ -343,6 +374,7 @@ export function createRangeWorldField({ seed, unlockedChunks = [], originField =
     sampleHeight,
     sampleNormal,
     sampleUndersideY,
+    sampleUndersideNormal,
     isInChasm
   };
 }
@@ -468,44 +500,12 @@ export function buildWeldedHexChunkGeometry(q, r, worldField, { subdiv = 16 } = 
     }
   }
 
-  // 为外崖轮廓向下拉伸 2 圈有机倒悬浮空岩根，汇向区块底部中心岩锥
-  const bottomCenterIdx = topPositions.length / 3;
-  const rootTipY = worldField.sampleUndersideY(center.x, center.z) - 0.55;
-  topPositions.push(0, rootTipY, 0);
-  topNormals.push(0, -1, 0);
-  topHeights.push(rootTipY);
-  topUvs.push(center.x * 0.22, center.z * 0.22);
-
-  const midVertMap = new Map();
-  const getMidVertex = (topIdx) => {
-    const ex = midVertMap.get(topIdx);
-    if (ex !== undefined) return ex;
-    const lx = topPositions[topIdx * 3];
-    const ly = topPositions[topIdx * 3 + 1];
-    const lz = topPositions[topIdx * 3 + 2];
-    const wx = center.x + lx;
-    const wz = center.z + lz;
-    const shrink = 0.72;
-    const my = Math.min(ly - 0.55, worldField.sampleUndersideY(wx, wz));
-    const idx = topPositions.length / 3;
-    topPositions.push(lx * shrink, my, lz * shrink);
-    const len = Math.hypot(lx, -0.8, lz) || 1;
-    topNormals.push(lx / len, -0.55, lz / len);
-    topHeights.push(my);
-    topUvs.push(wx * 0.22, wz * 0.22);
-    midVertMap.set(topIdx, idx);
-    return idx;
-  };
-
-  // 仅对未接壤的外侧悬崖轮廓顶点沿 SDF 梯度平滑吸附到等值线（彻底消除三角网锯齿，同时绝不移动内部共享边顶点！）
+  // 0) 对未接壤的外侧悬崖轮廓顶点沿 SDF 梯度平滑吸附到等值线（消灭锯齿，绝不移动共享边顶点！）
   const outerRimVerts = new Set();
   for (const [a, b] of edgeCount.values()) {
-    const ax = center.x + topPositions[a * 3];
-    const az = center.z + topPositions[a * 3 + 2];
-    const bx = center.x + topPositions[b * 3];
-    const bz = center.z + topPositions[b * 3 + 2];
-    const midSdf = worldField.sampleOrganicSdf((ax + bx) * 0.5, (az + bz) * 0.5);
-    if (midSdf > -0.06) {
+    const ax = center.x + topPositions[a * 3], az = center.z + topPositions[a * 3 + 2];
+    const bx = center.x + topPositions[b * 3], bz = center.z + topPositions[b * 3 + 2];
+    if (worldField.sampleOrganicSdf((ax + bx) * 0.5, (az + bz) * 0.5) > -0.06) {
       outerRimVerts.add(a);
       outerRimVerts.add(b);
     }
@@ -514,16 +514,13 @@ export function buildWeldedHexChunkGeometry(q, r, worldField, { subdiv = 16 } = 
   for (const vi of outerRimVerts) {
     let wx = center.x + topPositions[vi * 3];
     let wz = center.z + topPositions[vi * 3 + 2];
-    // 跳过紧贴六边形外边的顶点，保护 3-way 共享角点不被拉偏
     if (Math.hypot(wx - center.x, wz - center.z) > HEX_RADIUS * 0.96) continue;
     for (let it = 0; it < 2; it++) {
-      const sVal = worldField.sampleOrganicSdf(wx, wz);
-      const err = sVal - TARGET_RIM_SDF;
+      const err = worldField.sampleOrganicSdf(wx, wz) - TARGET_RIM_SDF;
       if (Math.abs(err) < 0.015) break;
       const gx = (worldField.sampleOrganicSdf(wx + 0.05, wz) - worldField.sampleOrganicSdf(wx - 0.05, wz)) / 0.1;
       const gz = (worldField.sampleOrganicSdf(wx, wz + 0.05) - worldField.sampleOrganicSdf(wx, wz - 0.05)) / 0.1;
-      const g2 = gx * gx + gz * gz + 1e-4;
-      const step = clamp(err / g2, -0.18, 0.18);
+      const step = clamp(err / (gx * gx + gz * gz + 1e-4), -0.18, 0.18);
       wx -= gx * step;
       wz -= gz * step;
     }
@@ -538,18 +535,43 @@ export function buildWeldedHexChunkGeometry(q, r, worldField, { subdiv = 16 } = 
     topHeights[vi] = wy;
   }
 
+  // 1) 为所有顶面顶点同步构建一一对应的「连续倒悬浮空岩根底面」顶点（水密闭合，任意底部仰视视角 0 穿帮、0 空洞！）
+  const topVertCount = topPositions.length / 3;
+  const botStartIdx = topVertCount;
+  for (let vi = 0; vi < topVertCount; vi++) {
+    const lx = topPositions[vi * 3];
+    const lz = topPositions[vi * 3 + 2];
+    const wx = center.x + lx;
+    const wz = center.z + lz;
+    const by = worldField.sampleUndersideY(wx, wz);
+    const bn = worldField.sampleUndersideNormal(wx, wz);
+    topPositions.push(lx, by, lz);
+    topNormals.push(bn.x, bn.y, bn.z);
+    topHeights.push(by);
+    topUvs.push(wx * 0.22, wz * 0.22);
+  }
+
+  // 2) 镜像全部顶面三角形生成朝下/朝外的实心底壳三角形（反绕序 CCW 朝向 -Y，跨共享边与邻块底部岩根 0 接缝无缝焊接！）
+  const topTriCount = topIndices.length;
+  for (let t = 0; t < topTriCount; t += 3) {
+    const i0 = topIndices[t];
+    const i1 = topIndices[t + 1];
+    const i2 = topIndices[t + 2];
+    topIndices.push(botStartIdx + i0, botStartIdx + i2, botStartIdx + i1);
+  }
+
+  // 3) 仅在未接壤的外部悬崖轮廓处，用垂直陡崖壁将顶面悬崖缘与底面岩根缘水密缝合（内部共享边敞开与邻块无缝拼接！）
   for (const [a, b] of edgeCount.values()) {
     const ax = center.x + topPositions[a * 3];
     const az = center.z + topPositions[a * 3 + 2];
     const bx = center.x + topPositions[b * 3];
     const bz = center.z + topPositions[b * 3 + 2];
     const midSdf = worldField.sampleOrganicSdf((ax + bx) * 0.5, (az + bz) * 0.5);
-    // 仅在未接壤的外部悬崖轮廓处生成倒悬岩壁（外朝 CCW 正面绕序），内部共享边完全敞开无缝贴合邻块！
     if (midSdf > -0.06) {
-      const ma = getMidVertex(a);
-      const mb = getMidVertex(b);
-      topIndices.push(a, ma, mb, a, mb, b);
-      topIndices.push(ma, bottomCenterIdx, mb);
+      const ba = botStartIdx + a;
+      const bb = botStartIdx + b;
+      // 垂直悬崖外侧面（CCW 朝外）
+      topIndices.push(a, ba, bb, a, bb, b);
       outerRimEdges.push([a, b]);
     }
   }
@@ -676,6 +698,50 @@ export function buildOriginFoothillSkirtGeometry(worldField, { subdiv = 16 } = {
   }
 
   if (!activeSectors || !indices.length) return null;
+
+  // 为原点余脉裙边同步构建水密底面岩根（与 Ring-1 块底面在共享边 100% 对齐，底部仰视绝不穿帮露空！）
+  const skirtTopVertCount = positions.length / 3;
+  const skirtBotStart = skirtTopVertCount;
+  for (let vi = 0; vi < skirtTopVertCount; vi++) {
+    const wx = positions[vi * 3];
+    const wz = positions[vi * 3 + 2];
+    const by = worldField.sampleUndersideY(wx, wz);
+    const bn = worldField.sampleUndersideNormal(wx, wz);
+    positions.push(wx, by, wz);
+    normals.push(bn.x, bn.y, bn.z);
+    heights.push(by);
+    uvs.push(wx * 0.22, wz * 0.22);
+  }
+
+  // 收集顶面边界边，用外侧陡崖壁闭合未接壤的两侧翼缘
+  const skirtEdgeCount = new Map();
+  const skirtTopTriCount = indices.length;
+  for (let t = 0; t < skirtTopTriCount; t += 3) {
+    const i0 = indices[t];
+    const i1 = indices[t + 1];
+    const i2 = indices[t + 2];
+    // 镜像底面三角形（CCW 朝下）
+    indices.push(skirtBotStart + i0, skirtBotStart + i2, skirtBotStart + i1);
+    const tri = [i0, i1, i2];
+    for (let e = 0; e < 3; e++) {
+      const a = tri[e];
+      const b = tri[(e + 1) % 3];
+      const rev = `${b}_${a}`;
+      if (skirtEdgeCount.has(rev)) skirtEdgeCount.delete(rev);
+      else skirtEdgeCount.set(`${a}_${b}`, [a, b]);
+    }
+  }
+  for (const [a, b] of skirtEdgeCount.values()) {
+    const ax = positions[a * 3], az = positions[a * 3 + 2];
+    const bx = positions[b * 3], bz = positions[b * 3 + 2];
+    const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+    // 外缘翼边且不在原点主山腹内时用垂壁闭合
+    if (Math.hypot(mx, mz) > 1.35 && worldField.sampleOrganicSdf(mx, mz) > -0.10) {
+      const ba = skirtBotStart + a;
+      const bb = skirtBotStart + b;
+      indices.push(a, ba, bb, a, bb, b);
+    }
+  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

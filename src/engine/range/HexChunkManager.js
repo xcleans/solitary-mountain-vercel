@@ -622,25 +622,48 @@ export class HexChunkManager {
     }
   }
 
-  // 每帧实时同步原点主山的四季苔藓/积雪/山体材质参数，确保整片连绵山脉色调与天气 100% 一体化
+  // 每帧实时同步原点主山的四季苔藓/积雪/画风意境/山体材质参数，确保所有预设视图与画风切换下整片连绵山脉 100% 一体化
   _syncSeasonAndFormUniforms() {
     const originBiome = this.getOriginBiome?.();
     const src = originBiome?.aaaMountainMaterial?.userData?.terrainUniforms;
+    const shared = originBiome?.shaderUniforms || this.getSharedUniforms?.();
     const dst = this._terrainMaterial?.userData?.rangeUniforms;
-    if (src && dst) {
-      if (src.uMossTint?.value) dst.uMossTint.value.copy(src.uMossTint.value);
-      if (src.uLawnTint?.value) dst.uLawnTint.value.copy(src.uLawnTint.value);
-      if (src.uSnowColor?.value) dst.uSnowColor.value.copy(src.uSnowColor.value);
-      if (src.uSnowAmount) dst.uSnowAmount.value = src.uSnowAmount.value;
-      if (src.uSnowLine) dst.uSnowLine.value = src.uSnowLine.value + 0.14;
-      if (src.uMountainForm) dst.uMountainForm.value = src.uMountainForm.value;
-      if (src.uLithoTint?.value) dst.uLithoTint.value.copy(src.uLithoTint.value);
+    const isNatural = Boolean(originBiome?.mountainMesh && originBiome.mountainMesh.material === originBiome.aaaMountainMaterial);
+
+    if (dst) {
+      if (src) {
+        if (src.uMossTint?.value) dst.uMossTint.value.copy(src.uMossTint.value);
+        if (src.uLawnTint?.value) dst.uLawnTint.value.copy(src.uLawnTint.value);
+        if (src.uSnowColor?.value) dst.uSnowColor.value.copy(src.uSnowColor.value);
+        if (src.uSnowAmount) dst.uSnowAmount.value = src.uSnowAmount.value;
+        if (src.uSnowLine) dst.uSnowLine.value = src.uSnowLine.value + 0.14;
+        if (src.uLithoTint?.value) dst.uLithoTint.value.copy(src.uLithoTint.value);
+      }
+      if (shared) {
+        if (shared.uMountainForm) dst.uMountainForm.value = shared.uMountainForm.value;
+        if (shared.uTopColorA?.value) dst.uStyleTopCol.value.copy(shared.uTopColorA.value);
+        if (shared.uMidColorA?.value) dst.uStyleMidCol.value.copy(shared.uMidColorA.value);
+        if (shared.uRockColorA?.value) dst.uStyleRockCol.value.copy(shared.uRockColorA.value);
+        if (shared.uMistColB?.value) dst.uMistColor.value.copy(shared.uMistColB.value);
+        dst.uStyleBlend.value += ((isNatural ? 0.0 : 0.86) - dst.uStyleBlend.value) * 0.12;
+      }
     }
-    if (src && this._pineCanopyUniforms) {
-      if (src.uMossTint?.value) this._pineCanopyUniforms.uLeafTint.value.copy(src.uMossTint.value);
-      if (src.uSnowColor?.value) this._pineCanopyUniforms.uSnowColor.value.copy(src.uSnowColor.value);
-      if (src.uSnowAmount) this._pineCanopyUniforms.uSnowAmount.value = src.uSnowAmount.value;
-      if (src.uSnowLine) this._pineCanopyUniforms.uSnowLine.value = src.uSnowLine.value + 0.10;
+    if (this._pineCanopyUniforms) {
+      if (isNatural && src?.uMossTint?.value) {
+        this._pineCanopyUniforms.uLeafTint.value.copy(src.uMossTint.value);
+      } else if (!isNatural && shared?.uTreeColB?.value) {
+        this._pineCanopyUniforms.uLeafTint.value.copy(shared.uTreeColB.value);
+      }
+      if (src?.uSnowColor?.value) this._pineCanopyUniforms.uSnowColor.value.copy(src.uSnowColor.value);
+      if (src?.uSnowAmount) this._pineCanopyUniforms.uSnowAmount.value = src.uSnowAmount.value;
+      if (src?.uSnowLine) this._pineCanopyUniforms.uSnowLine.value = src.uSnowLine.value + 0.10;
+    }
+    if (shared && this.cloudVeil?.syncPalette) {
+      this.cloudVeil.syncPalette({
+        mistLight: shared.uMistColA?.value,
+        mistShadow: shared.uMistColB?.value,
+        horizonCol: shared.uSkyHorizon?.value
+      });
     }
   }
 

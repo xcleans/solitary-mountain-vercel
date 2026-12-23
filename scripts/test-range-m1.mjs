@@ -211,12 +211,29 @@ for (const [q, r] of HEX_DIRS) {
 }
 assert.ok(ridgeEdgesChecked >= 3, 'At least 3 non-chasm welded saddles must exist around Origin');
 
-// 6d) 原点 (0,0) 余脉融合裙边生成校验
+// 6d) 原点 (0,0) 余脉融合裙边生成校验 + 水密底部岩根校验（杜绝底部视角看空）
 const skirtGeo = buildOriginFoothillSkirtGeometry(rangeField, { subdiv: 12 });
 assert.ok(skirtGeo && skirtGeo.index.count > 100, 'Origin foothill saddle skirt geometry must be non-empty');
+
+let chunkBottomVerts = 0;
+let chunkDeepestY = 0;
+for (let i = 0; i < posA.count; i++) {
+  if (normA.getY(i) < -0.25) chunkBottomVerts++;
+  if (posA.getY(i) < chunkDeepestY) chunkDeepestY = posA.getY(i);
+}
+assert.ok(chunkBottomVerts >= 100, `Chunk must have solid downward-facing underside shell, got ${chunkBottomVerts}`);
+assert.ok(chunkDeepestY <= -1.0, `Chunk floating underside rock root must descend <= -1.0, got ${chunkDeepestY}`);
+
+const skirtNorm = skirtGeo.attributes.normal;
+let skirtBottomVerts = 0;
+for (let i = 0; i < skirtNorm.count; i++) {
+  if (skirtNorm.getY(i) < -0.25) skirtBottomVerts++;
+}
+assert.ok(skirtBottomVerts >= 60, `Origin foothill skirt must have solid underside shell, got ${skirtBottomVerts}`);
+
 geoA.dispose();
 geoB.dispose();
 skirtGeo.dispose();
-console.log(`[PASS] 6. 方案 A 无缝山系校验通过（共享边焊接顶点=${sharedMatched}, 稀疏云桥=${rangeField.chasmEdges.length}/12, 连绵鞍部=${ridgeEdgesChecked}）`);
+console.log(`[PASS] 6. 方案 A 无缝山系+水密底壳校验通过（共享边焊接顶点=${sharedMatched}, 稀疏云桥=${rangeField.chasmEdges.length}/12, 底壳深度=${chunkDeepestY.toFixed(2)}）`);
 
 console.log('=== ALL RANGE MILESTONE 1 CHECKS PASSED ===');

@@ -117,8 +117,20 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     contentType: 'model/gltf-binary',
     tier: 'range'
   },
+  'range.kit.tripo_hero_rock_v1': {
+    r2Key: 'range/tripo_hero_rock_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
   'range.poi.cliff_pavilion_v1': {
     r2Key: 'range/poi_cliff_pavilion_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
+  },
+  'range.poi.tripo_pavilion_v1': {
+    r2Key: 'range/tripo_pavilion_v1.glb',
     format: 'glb-draco',
     contentType: 'model/gltf-binary',
     tier: 'range'

@@ -32,7 +32,9 @@ export const DEFAULT_STARTER_ASSETS = [
   'range.hex.canyon_falls_v1',
   'range.hex.saddle_cloud_v1',
   'range.kit.cliff_rock_v1',
+  'range.kit.tripo_hero_rock_v1',
   'range.poi.cliff_pavilion_v1',
+  'range.poi.tripo_pavilion_v1',
   'range.poi.cloud_bridge_v1'
 ];
 

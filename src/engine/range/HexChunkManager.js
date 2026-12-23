@@ -500,21 +500,29 @@ export class HexChunkManager {
           const holder = new THREE.Group();
           holder.position.set(
             bestSpot.x - this.floatingOrigin.offset.x,
-            bestSpot.y - 0.04,
+            bestSpot.y - 0.06,
             bestSpot.z - this.floatingOrigin.offset.z
           );
           holder.rotation.y = bestSpot.yaw;
 
-          // 石砌嵌入基台（向下延伸 0.38 深入山脊，绝不悬空）
-          const plinthMat = new THREE.MeshStandardMaterial({ color: 0x5c666a, roughness: 0.9, metalness: 0.04 });
+          // 石砌嵌入基台（向下延伸 0.42 深入山脊，绝不悬空）
+          const plinthMat = new THREE.MeshStandardMaterial({ color: 0x566064, roughness: 0.9, metalness: 0.04 });
           if (sharedUniforms) applyMountainHarmonizedShader(plinthMat, sharedUniforms, { rockMix: 0.55, snowMix: 0.72 });
-          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.42, 8), plinthMat);
-          plinth.position.y = -0.18;
+          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 0.46, 8), plinthMat);
+          plinth.position.y = -0.22;
           holder.add(plinth);
 
           const pavClone = pavGltf.scene.clone(true);
-          pavClone.scale.setScalar(0.76);
-          this._harmonizeProp(pavClone, sharedUniforms, { rockMix: 0.16, snowMix: 0.82, rimBoost: 0.22 });
+          // Tripo HD 飞檐古亭已归一化为 0.88m 底部居中原点，按 0.86 缩放与主山观云亭比例严丝合缝
+          pavClone.scale.setScalar(0.86);
+          pavClone.traverse((o) => {
+            if (o.isMesh && o.material) {
+              o.material = o.material.clone();
+              if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.68);
+              if (typeof o.material.metalness === 'number') o.material.metalness = Math.min(o.material.metalness, 0.14);
+            }
+          });
+          this._harmonizeProp(pavClone, sharedUniforms, { rockMix: 0.12, snowMix: 0.84, rimBoost: 0.22 });
           holder.add(pavClone);
           this.propsGroup.add(holder);
         }
@@ -523,8 +531,11 @@ export class HexChunkManager {
 
     if (sampleRockMesh && rockTransforms.length > 0) {
       const rMat = sampleRockMesh.material.clone();
+      // 压住 Tripo 奇岩金属/高光，保持真实风化哑光花岗岩质感并与山体融为一体
+      if (typeof rMat.roughness === 'number') rMat.roughness = Math.max(rMat.roughness, 0.84);
+      if (typeof rMat.metalness === 'number') rMat.metalness = Math.min(rMat.metalness, 0.05);
       if (sharedUniforms) {
-        applyMountainHarmonizedShader(rMat, sharedUniforms, { rockMix: 0.52, snowMix: 0.72, rimBoost: 0.12 });
+        applyMountainHarmonizedShader(rMat, sharedUniforms, { rockMix: 0.46, snowMix: 0.76, rimBoost: 0.14 });
       }
       const inst = new THREE.InstancedMesh(sampleRockMesh.geometry, rMat, rockTransforms.length);
       if (!this.isMobile) {

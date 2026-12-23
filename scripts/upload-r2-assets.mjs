@@ -11,7 +11,7 @@ if (!fs.existsSync(ROOT)) {
   process.exit(1);
 }
 
-const SKIP_DIRS = new Set(['raw', 'baked-tex', 'qa']);
+const SKIP_DIRS = new Set(['raw', 'baked-tex', 'qa', 'tripo']);
 function walk(dir, base = '') {
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

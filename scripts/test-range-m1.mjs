@@ -57,7 +57,9 @@ const expectedAssets = [
   { file: 'hex_saddle_cloud_v1.glb', ktx2: true, qa: 'hex_saddle_cloud_v1.png' },
   { file: 'cliff_rock_eastern_kit_v1.glb', ktx2: true, qa: 'cliff_rock_eastern_kit_v1.png' },
   { file: 'poi_cliff_pavilion_3a_v1.glb', ktx2: false, qa: 'poi_cliff_pavilion_3a_v1.png' },
-  { file: 'poi_cloud_bridge_3a_v1.glb', ktx2: false, qa: 'poi_cloud_bridge_3a_v1.png' }
+  { file: 'poi_cloud_bridge_3a_v1.glb', ktx2: false, qa: 'poi_cloud_bridge_3a_v1.png' },
+  { file: 'tripo_hero_rock_v1.glb', ktx2: true, qa: 'tripo_hero_rock_v1.png' },
+  { file: 'tripo_pavilion_v1.glb', ktx2: true, qa: 'tripo_pavilion_v1.png' }
 ];
 
 for (const item of expectedAssets) {
@@ -68,11 +70,12 @@ for (const item of expectedAssets) {
   const gltf = readGlbJson(glbPath);
   const used = new Set(gltf.extensionsUsed || []);
   assert.ok(used.has('KHR_draco_mesh_compression'), `${item.file} must use Draco compression`);
+  assert.ok(!used.has('EXT_meshopt_compression'), `${item.file} must not require Meshopt decoder`);
   if (item.ktx2) {
     assert.ok(used.has('KHR_texture_basisu'), `${item.file} must embed KTX2 BasisU textures`);
   }
 }
-console.log('[PASS] 1. 6 个真 Blender 4.5 3A GLB 资产完整通过 KTX2 + Draco + QA 校验');
+console.log('[PASS] 1. 8 个真 Blender/Tripo 3A GLB 资产完整通过 KTX2 + Draco + 无 Meshopt + QA 校验');
 
 // 2. 验证零 .glb 泄漏到 public/ 且自托管 Basis / Draco 解码器就绪
 const publicFiles = walkFiles(path.join(ROOT, 'public'));
@@ -131,7 +134,9 @@ for (const ref of [
   'range.hex.canyon_falls_v1',
   'range.hex.saddle_cloud_v1',
   'range.kit.cliff_rock_v1',
+  'range.kit.tripo_hero_rock_v1',
   'range.poi.cliff_pavilion_v1',
+  'range.poi.tripo_pavilion_v1',
   'range.poi.cloud_bridge_v1'
 ]) {
   const meta = resolvePrivateAsset(ref);

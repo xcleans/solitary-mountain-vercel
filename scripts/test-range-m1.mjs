@@ -19,6 +19,12 @@ import {
 } from '../api/_lib/assetVault.js';
 import { WORLD_FEATURE_FLAGS } from '../api/_lib/worldBlueprint.js';
 import { FEATURE_FLAGS } from '../src/engine/core/featureFlags.js';
+import {
+  buildOriginFoothillSkirtGeometry,
+  buildWeldedHexChunkGeometry,
+  createRangeWorldField,
+  HEX_DIRS
+} from '../src/engine/range/RangeHeightField.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -146,5 +152,71 @@ assert.equal(Buffer.from(protectedBuf.subarray(0, 4)).toString('utf8'), 'FSAV', 
 const decodedBuf = decodeFsavEnvelope(protectedBuf, grant.decodeKey);
 assert.equal(Buffer.compare(rawGlb, Buffer.from(decodedBuf)), 0, 'FSAV decode round-trip must be byte-exact');
 console.log('[PASS] 5. 私有 R2 资产目录与 FSAV 流式混淆解密（byte-exact）通过');
+
+// 6. 验证方案 A「一脉相连 · 无缝自然山系拼接」数学不变量（共享边 0 接缝 + 鞍部不归零 + 原点余脉裙边 + 稀疏点睛云桥）
+const sevenCluster = [
+  { q: 0, r: 0, archetypeId: 'origin_mountain' },
+  ...HEX_DIRS.map(([q, r], i) => ({
+    q,
+    r,
+    archetypeId: i % 3 === 0 ? 'ridge_spire' : (i % 3 === 1 ? 'canyon_falls' : 'saddle_cloud'),
+    macroScaleY: 1.0
+  }))
+];
+const rangeField = createRangeWorldField({ seed: 482910, unlockedChunks: sevenCluster });
+
+// 6a) 7 峰 12 条邻边中，深渊裂谷桥必须严格克制（砍掉至少 60% 以上蜘蛛网桥）
+assert.ok(rangeField.chasmEdges.length <= 5, `Chasm bridges must be sparse (<= 5 out of 12), got ${rangeField.chasmEdges.length}`);
+
+// 6b) 验证相邻两块 (1,0) 与 (0,1) 共享边上世界顶点高度与法线 0 接缝（< 1e-4）
+const geoA = buildWeldedHexChunkGeometry(1, 0, rangeField, { subdiv: 12 });
+const geoB = buildWeldedHexChunkGeometry(0, 1, rangeField, { subdiv: 12 });
+const cA = hexToWorld(1, 0);
+const cB = hexToWorld(0, 1);
+const posA = geoA.attributes.position;
+const normA = geoA.attributes.normal;
+const posB = geoB.attributes.position;
+const normB = geoB.attributes.normal;
+let sharedMatched = 0;
+for (let i = 0; i < posA.count; i++) {
+  const ax = cA.x + posA.getX(i);
+  const ay = posA.getY(i);
+  const az = cA.z + posA.getZ(i);
+  if (ay < -0.15) continue;
+  for (let j = 0; j < posB.count; j++) {
+    const bx = cB.x + posB.getX(j);
+    const by = posB.getY(j);
+    const bz = cB.z + posB.getZ(j);
+    if (by < -0.15) continue;
+    if (Math.hypot(ax - bx, az - bz) < 1e-3) {
+      assert.ok(Math.abs(ay - by) < 1e-4, `Seam height mismatch: ${ay} vs ${by}`);
+      assert.ok(Math.abs(normA.getY(i) - normB.getY(j)) < 1e-4, `Seam normal mismatch: ${normA.getY(i)} vs ${normB.getY(j)}`);
+      sharedMatched++;
+      break;
+    }
+  }
+}
+assert.ok(sharedMatched >= 10, `Expected >= 10 seamlessly welded shared-edge vertices, got ${sharedMatched}`);
+
+// 6c) 非裂谷邻边中点必须保持连绵山梁海拔（>= 0.35，严禁归零）
+const chasmKeys = new Set(rangeField.chasmEdges.map((e) => e.key));
+let ridgeEdgesChecked = 0;
+for (const [q, r] of HEX_DIRS) {
+  const ek = `0,0|${q},${r}` < `${q},${r}|0,0` ? `0,0|${q},${r}` : `${q},${r}|0,0`;
+  if (chasmKeys.has(ek)) continue;
+  const wp = hexToWorld(q, r);
+  const midY = rangeField.sampleHeight(wp.x * 0.5, wp.z * 0.5);
+  assert.ok(midY >= 0.35, `Non-chasm saddle midpoint (${q},${r}) dropped too low: ${midY}`);
+  ridgeEdgesChecked++;
+}
+assert.ok(ridgeEdgesChecked >= 3, 'At least 3 non-chasm welded saddles must exist around Origin');
+
+// 6d) 原点 (0,0) 余脉融合裙边生成校验
+const skirtGeo = buildOriginFoothillSkirtGeometry(rangeField, { subdiv: 12 });
+assert.ok(skirtGeo && skirtGeo.index.count > 100, 'Origin foothill saddle skirt geometry must be non-empty');
+geoA.dispose();
+geoB.dispose();
+skirtGeo.dispose();
+console.log(`[PASS] 6. 方案 A 无缝山系校验通过（共享边焊接顶点=${sharedMatched}, 稀疏云桥=${rangeField.chasmEdges.length}/12, 连绵鞍部=${ridgeEdgesChecked}）`);
 
 console.log('=== ALL RANGE MILESTONE 1 CHECKS PASSED ===');

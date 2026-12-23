@@ -3,63 +3,37 @@ import { disposeObject } from '../dispose.js';
 import { applyMountainHarmonizedShader } from '../mountainTrail.js';
 import { CloudVeilSystem } from './CloudVeilSystem.js';
 import { FloatingOrigin } from './FloatingOrigin.js';
+import {
+  buildOriginFoothillSkirtGeometry,
+  buildWeldedHexChunkGeometry,
+  createRangeWorldField,
+  HEX_DIRS,
+  hexDist,
+  hexKey,
+  hexToWorld
+} from './RangeHeightField.js';
+import { buildRangePineForest } from './RangePineForest.js';
+import { createRangeTerrainMaterial, extractKtx2DetailFromGltf } from './RangeTerrainMaterial.js';
 
-const HEX_RADIUS = 2.55;
-const HEX_SQRT3 = Math.sqrt(3);
-const HEX_DIRS = [
-  [1, 0],
-  [1, -1],
-  [0, -1],
-  [-1, 0],
-  [-1, 1],
-  [0, 1]
-];
 const LOCAL_ARCHETYPES = [
   { id: 'ridge_spire', assetRef: 'range.hex.ridge_spire_v1', hintZh: '孤脊奇峰 · 云雾深处', hintEn: 'Knife-Edge Spire' },
   { id: 'canyon_falls', assetRef: 'range.hex.canyon_falls_v1', hintZh: '一线飞瀑 · 幽谷回声', hintEn: 'Canyon Falls' },
   { id: 'saddle_cloud', assetRef: 'range.hex.saddle_cloud_v1', hintZh: '双峰云鞍 · 悬桥古亭', hintEn: 'Cloud Saddle' }
 ];
 
-function hexKey(q, r) {
-  return `${Math.trunc(q)},${Math.trunc(r)}`;
-}
-function hexToWorld(q, r) {
-  return { x: HEX_RADIUS * 1.5 * q, z: HEX_RADIUS * HEX_SQRT3 * (r + q * 0.5) };
-}
-function hexDist(q1, r1, q2, r2) {
-  const dq = q1 - q2;
-  const dr = r1 - r2;
-  return (Math.abs(dq) + Math.abs(dq + dr) + Math.abs(dr)) / 2;
-}
+// 方案 B（Tripo 3D 雕塑级奇岩与飞檐古亭）热替换插槽：一旦新资产入库签名，自动无缝优先加载，否则平滑回退 Blender 4.5 3A 私有资产
+export const RANGE_ASSET_SLOTS = {
+  cliffRock: ['range.kit.tripo_hero_rock_v1', 'range.kit.cliff_rock_v1'],
+  pavilion: ['range.poi.tripo_pavilion_v1', 'range.poi.cliff_pavilion_v1'],
+  cloudBridge: ['range.poi.cloud_bridge_v1'],
+  ktxDetailSources: ['range.hex.ridge_spire_v1', 'range.hex.canyon_falls_v1', 'range.hex.saddle_cloud_v1']
+};
 
-// 仅在本地离线预览无后端 R2 时兜底的程序化山峰轮廓（零 .glb 泄漏；线上自动从私有 R2 流式解密真 Blender 4.5 KTX2+Draco 3A 资产）
-function buildOfflineFallbackHexMesh(archetypeId, sharedUniforms) {
-  const g = new THREE.Group();
-  const geo = new THREE.ConeGeometry(2.35, archetypeId === 'ridge_spire' ? 1.95 : 1.55, 6, 8);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i) + 0.78;
-    const z = pos.getZ(i);
-    const r = Math.hypot(x, z);
-    const n = Math.sin(x * 2.3 + z * 1.7) * 0.14 + Math.cos(r * 3.1) * 0.08;
-    pos.setY(i, Math.max(0, y + n * Math.max(0, 1 - r / 2.4)));
-  }
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x4b5c58, roughness: 0.84, metalness: 0.04 });
-  if (sharedUniforms) applyMountainHarmonizedShader(mat, sharedUniforms, { rockMix: 0.5, snowMix: 0.75 });
-  const peak = new THREE.Mesh(geo, mat);
-  const under = new THREE.Mesh(
-    new THREE.ConeGeometry(2.3, 1.65, 6),
-    new THREE.MeshStandardMaterial({ color: 0x3b444d, roughness: 0.9 })
-  );
-  under.rotation.x = Math.PI;
-  under.position.y = -0.82;
-  g.add(peak, under);
-  return g;
-}
-
-// 《千里浮山》Milestone 1：六边形流式无限山脉区块管理器（3 级 LOD + 严格 dispose + 陡坡岩块 InstancedMesh + POI + 双峰云桥）
+// 《千里浮山》方案 A：一脉相连 · 无缝自然山系拼接引擎
+// 1) 全局连续世界高度场 + 动态内外双态边界重缝合（0 接缝、0 笔直六角边）
+// 2) 原点 (0,0) 主山余脉融合裙边
+// 3) 跨山 3A 苍松林带 + 35%~45% 深嵌陡崖峭壁岩块 + 诗意崖亭
+// 4) 克制架桥（仅在 ~25% 深渊裂谷处点睛架设 3A 悬空云桥，其余 75% 以连绵山梁/林间垭口自然相连）
 export class HexChunkManager {
   constructor({
     rootGroup,
@@ -68,6 +42,7 @@ export class HexChunkManager {
     cloudTex,
     particleTex,
     getSharedUniforms,
+    getOriginBiome,
     isMobile = false,
     onStateChange,
     onChunkUnlocked
@@ -76,6 +51,7 @@ export class HexChunkManager {
     this.api = api;
     this.assetVault = assetVault;
     this.getSharedUniforms = getSharedUniforms;
+    this.getOriginBiome = getOriginBiome;
     this.isMobile = Boolean(isMobile);
     this.onStateChange = onStateChange;
     this.onChunkUnlocked = onChunkUnlocked;
@@ -86,11 +62,23 @@ export class HexChunkManager {
     this.rootGroup.add(this.rangeGroup);
 
     this.chunksGroup = new THREE.Group();
-    this.chunksGroup.name = 'HexChunks';
+    this.chunksGroup.name = 'WeldedMountainChunks';
     this.rangeGroup.add(this.chunksGroup);
 
+    this.originSkirtGroup = new THREE.Group();
+    this.originSkirtGroup.name = 'OriginFoothillSkirt';
+    this.rangeGroup.add(this.originSkirtGroup);
+
+    this.propsGroup = new THREE.Group();
+    this.propsGroup.name = 'RangeCliffsAndPOIs';
+    this.rangeGroup.add(this.propsGroup);
+
+    this.forestGroup = new THREE.Group();
+    this.forestGroup.name = 'RangeForestLayer';
+    this.rangeGroup.add(this.forestGroup);
+
     this.bridgesGroup = new THREE.Group();
-    this.bridgesGroup.name = 'HexCloudBridges';
+    this.bridgesGroup.name = 'ChasmCloudBridges';
     this.rangeGroup.add(this.bridgesGroup);
 
     this.cloudVeil = new CloudVeilSystem({
@@ -103,37 +91,18 @@ export class HexChunkManager {
     this.planetId = '';
     this.seed = 0;
     this.focusHex = { q: 0, r: 0 };
-    this.mountedChunks = new Map(); // key -> { group, data, riseProgress, lodRing }
-    this.mountedBridges = new Map(); // "k1|k2" -> { group, swayMeshes }
+    this.mountedChunks = new Map(); // key -> { group, mesh, data, riseProgress, lodRing }
+    this.mountedBridges = new Map(); // edgeKey -> { group, phase }
     this.frontier = [];
-    this._localUnlocked = new Map(); // 离线/无后端回退表
+    this.worldField = null;
+    this._terrainMaterial = null;
+    this._ktxInjected = false;
+    this._pineCanopyUniforms = null;
+    this._localUnlocked = new Map();
     this._offlineMode = false;
     this._unlockingKeys = new Set();
     this._initEpoch = 0;
     this._disposed = false;
-  }
-
-  setVisible(visible) {
-    if (this.rangeGroup) this.rangeGroup.visible = Boolean(visible);
-  }
-
-  reset() {
-    this._initEpoch++;
-    for (const e of this.mountedChunks.values()) {
-      disposeObject(e.group);
-      this.chunksGroup.remove(e.group);
-    }
-    this.mountedChunks.clear();
-    for (const b of this.mountedBridges.values()) {
-      disposeObject(b.group);
-      this.bridgesGroup.remove(b.group);
-    }
-    this.mountedBridges.clear();
-    this._localUnlocked.clear();
-    this._unlockingKeys.clear();
-    this.frontier = [];
-    this.cloudVeil?.syncFrontier([], this.floatingOrigin);
-    this._emitState();
   }
 
   get interactTargets() {
@@ -143,7 +112,7 @@ export class HexChunkManager {
   getStats() {
     return {
       mountedCount: this.mountedChunks.size,
-      unlockedCount: this.mountedChunks.size + 1, // +1 原典孤山 (0,0)
+      unlockedCount: this.mountedChunks.size + 1,
       frontierCount: this.frontier.length,
       bridgeCount: this.mountedBridges.size,
       offlineMode: this._offlineMode
@@ -152,6 +121,75 @@ export class HexChunkManager {
 
   _emitState() {
     this.onStateChange?.(this.getStats());
+  }
+
+  setVisible(visible) {
+    if (this.rangeGroup) this.rangeGroup.visible = Boolean(visible);
+  }
+
+  _clearGroup(group) {
+    while (group.children.length > 0) {
+      const child = group.children[group.children.length - 1];
+      disposeObject(child);
+      group.remove(child);
+    }
+  }
+
+  reset() {
+    this._initEpoch++;
+    for (const e of this.mountedChunks.values()) {
+      disposeObject(e.group);
+      this.chunksGroup.remove(e.group);
+    }
+    this.mountedChunks.clear();
+    this._clearGroup(this.originSkirtGroup);
+    this._clearGroup(this.propsGroup);
+    this._clearGroup(this.forestGroup);
+    this._clearGroup(this.bridgesGroup);
+    this.mountedBridges.clear();
+    this._pineCanopyUniforms = null;
+    this.worldField = null;
+    this._localUnlocked.clear();
+    this._unlockingKeys.clear();
+    this.frontier = [];
+    this.cloudVeil?.syncFrontier([], this.floatingOrigin);
+    this._emitState();
+  }
+
+  _ensureTerrainMaterial() {
+    if (!this._terrainMaterial) {
+      const originBiome = this.getOriginBiome?.();
+      this._terrainMaterial = createRangeTerrainMaterial({
+        biome: originBiome?._activeBiome || null,
+        sharedUniforms: this.getSharedUniforms?.() || null,
+        isMobile: this.isMobile
+      });
+    }
+    if (!this._ktxInjected && this.assetVault) {
+      for (const ref of RANGE_ASSET_SLOTS.ktxDetailSources) {
+        const gltf = this.assetVault.getCached(ref);
+        if (!gltf) continue;
+        const { normalMap, ormMap } = extractKtx2DetailFromGltf(gltf);
+        const u = this._terrainMaterial.userData?.rangeUniforms;
+        if (u && (normalMap || ormMap)) {
+          if (normalMap) u.uKtxRockNor.value = normalMap;
+          if (ormMap) u.uKtxRockOrm.value = ormMap;
+          u.uHasKtxDetail.value = 1.0;
+          this._ktxInjected = true;
+          break;
+        }
+      }
+    }
+    return this._terrainMaterial;
+  }
+
+  _resolveCachedSlot(slotKey) {
+    const candidates = RANGE_ASSET_SLOTS[slotKey] || [];
+    for (const ref of candidates) {
+      const gltf = this.assetVault?.getCached(ref);
+      if (gltf?.scene) return gltf;
+    }
+    return null;
   }
 
   async init({ planetId, seed }) {
@@ -217,7 +255,6 @@ export class HexChunkManager {
 
     try {
       const wp = hexToWorld(q, r);
-      // 立刻触发「云海退散」视觉仪式
       this.cloudVeil.triggerPartingAt(wp.x - this.floatingOrigin.offset.x, wp.z - this.floatingOrigin.offset.z);
 
       const res = await this.api?.unlockWorldChunk?.({
@@ -229,16 +266,11 @@ export class HexChunkManager {
 
       if (res?.ok && Array.isArray(res.unlocked)) {
         this._offlineMode = false;
-        await this._syncFromViewportPayload(res);
+        await this._syncFromViewportPayload(res, this._initEpoch, key);
       } else {
         this._offlineMode = true;
         const h = Math.abs((this.seed * 31 + q * 73856093) ^ (r * 19349663)) >>> 0;
         const arch = LOCAL_ARCHETYPES[h % LOCAL_ARCHETYPES.length];
-        let bridgeMask = 0;
-        HEX_DIRS.forEach(([dq, dr], idx) => {
-          const nk = hexKey(q + dq, r + dr);
-          if (nk === '0,0' || this._localUnlocked.has(nk)) bridgeMask |= (1 << idx);
-        });
         this._localUnlocked.set(key, {
           q,
           r,
@@ -248,12 +280,12 @@ export class HexChunkManager {
           rotStep: (h >>> 3) % 6,
           poiId: 'cliff_pavilion',
           poiAssetRef: 'range.poi.cliff_pavilion_v1',
-          bridgeMask,
-          macroScaleY: 0.95 + ((h % 25) / 100),
+          bridgeMask: 0,
+          macroScaleY: 0.94 + ((h % 26) / 100),
           worldPos: wp
         });
         const localPayload = this._buildLocalViewportPayload(this.focusHex.q, this.focusHex.r, 2);
-        await this._syncFromViewportPayload(localPayload);
+        await this._syncFromViewportPayload(localPayload, this._initEpoch, key);
       }
 
       this.onChunkUnlocked?.({ q, r, key, stats: this.getStats() });
@@ -265,18 +297,17 @@ export class HexChunkManager {
 
   async unlockNextFrontier() {
     if (!this.frontier.length) return false;
-    // 优先解锁距离原点最近的 Ring 1 雾口
     const sorted = this.frontier.slice().sort((a, b) => hexDist(0, 0, a.q, a.r) - hexDist(0, 0, b.q, b.r));
     return await this.unlockChunk(sorted[0].q, sorted[0].r);
   }
 
-  async _syncFromViewportPayload(payload, epoch = this._initEpoch) {
+  async _syncFromViewportPayload(payload, epoch = this._initEpoch, newlyUnlockedKey = null) {
     if (this._disposed || !payload || epoch !== this._initEpoch) return;
     const unlockedList = Array.isArray(payload.unlocked) ? payload.unlocked : [];
     const frontierList = Array.isArray(payload.frontier) ? payload.frontier : [];
     this.frontier = frontierList;
 
-    // 1) 在线模式下优先预取本视野所需的 R2 私有 3A KTX2+Draco .glb 资产
+    // 1) 在线模式下预取本视野所需的 R2 私有 3A KTX2+Draco 资产（用于 KTX2 岩石微雕法线注入、嵌山峭壁岩块、崖亭与深渊云桥）
     const refs = Array.isArray(payload.requiredAssetRefs) ? payload.requiredAssetRefs.filter(Boolean) : [];
     if (!this._offlineMode && refs.length && this.assetVault) {
       try {
@@ -285,7 +316,18 @@ export class HexChunkManager {
     }
     if (this._disposed || epoch !== this._initEpoch) return;
 
-    // 2) 严格卸载视野外区块并释放显存（防内存泄漏）
+    const sharedUniforms = this.getSharedUniforms?.() || null;
+    const originBiome = this.getOriginBiome?.() || null;
+    const terrainMat = this._ensureTerrainMaterial();
+
+    // 2) 重建跨区块全局连续高度场（包含所有已解锁区块与稀疏深渊裂谷边）
+    this.worldField = createRangeWorldField({
+      seed: this.seed,
+      unlockedChunks: unlockedList,
+      originField: originBiome?._activeField || null
+    });
+
+    // 3) 卸载视野外区块并释放显存
     const activeKeys = new Set(unlockedList.map((u) => u.key));
     for (const [k, entry] of this.mountedChunks.entries()) {
       if (!activeKeys.has(k)) {
@@ -295,38 +337,75 @@ export class HexChunkManager {
       }
     }
 
-    // 3) 挂载新解锁区块（原点 0,0 保留现有原典孤山，跳过重复挂载）
-    const sharedUniforms = this.getSharedUniforms?.() || null;
+    // 4) 动态内外双态边界重缝合：构建新解锁块并同步更新已挂载块的无缝邻边网格（由悬崖外边实时融合成连绵山梁）
+    const subdiv = this.isMobile ? 12 : 16;
     for (const chunk of unlockedList) {
       if (chunk.q === 0 && chunk.r === 0) continue;
-      if (this.mountedChunks.has(chunk.key)) {
-        const existing = this.mountedChunks.get(chunk.key);
+      const geo = buildWeldedHexChunkGeometry(chunk.q, chunk.r, this.worldField, { subdiv });
+      const wp = hexToWorld(chunk.q, chunk.r);
+      const px = wp.x - this.floatingOrigin.offset.x;
+      const pz = wp.z - this.floatingOrigin.offset.z;
+
+      const existing = this.mountedChunks.get(chunk.key);
+      if (existing) {
+        existing.mesh.geometry?.dispose?.();
+        existing.mesh.geometry = geo;
         existing.data = chunk;
         existing.lodRing = chunk.lodRing ?? 1;
-        continue;
+        existing.group.position.x = px;
+        existing.group.position.z = pz;
+      } else {
+        const holder = new THREE.Group();
+        holder.name = `WeldedHex_${chunk.q}_${chunk.r}`;
+        const mesh = new THREE.Mesh(geo, terrainMat);
+        if (!this.isMobile) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+        }
+        holder.add(mesh);
+        const startRise = newlyUnlockedKey === chunk.key ? 0.0 : 1.0;
+        holder.position.set(px, startRise < 1.0 ? -1.1 : 0, pz);
+        this.chunksGroup.add(holder);
+        this.mountedChunks.set(chunk.key, {
+          group: holder,
+          mesh,
+          data: chunk,
+          lodRing: chunk.lodRing ?? 1,
+          riseProgress: startRise
+        });
       }
-      const chunkGroup = this._buildChunkGroup(chunk, sharedUniforms);
-      const px = chunk.worldPos.x - this.floatingOrigin.offset.x;
-      const pz = chunk.worldPos.z - this.floatingOrigin.offset.z;
-      chunkGroup.position.set(px, -1.2, pz);
-      this.chunksGroup.add(chunkGroup);
-      this.mountedChunks.set(chunk.key, {
-        group: chunkGroup,
-        data: chunk,
-        lodRing: chunk.lodRing ?? 1,
-        riseProgress: 0.0
-      });
     }
 
-    // 4) 自动在相邻已解锁山峰间架起「3A 悬空云桥」
-    this._syncCloudBridges(unlockedList, sharedUniforms);
+    // 5) 更新原点 (0,0) 主山余脉融合裙边（与主山山腰平滑融合、与 Ring-1 共享边 0 接缝）
+    this._rebuildOriginFoothillSkirt(terrainMat, subdiv);
 
-    // 5) 同步前沿云海雾口
+    // 6) 更新 35%~45% 深嵌峭壁岩块 + 诗意崖亭 POI + 跨山苍松林带
+    const pavilionSpots = this._rebuildEmbeddedCliffsAndPOIs(unlockedList, sharedUniforms);
+    this._rebuildPineForest(unlockedList, pavilionSpots);
+
+    // 7) 克制架桥：仅在 ~25% 深渊裂谷边架设点睛 3A 悬空云桥，并将桥头精准锚定两侧悬崖真实海拔
+    this._syncChasmBridges(sharedUniforms);
+
+    // 8) 同步前沿云海星标雾口
     this.cloudVeil.syncFrontier(frontierList, this.floatingOrigin);
     this._emitState();
   }
 
-  _harmonizeObject(obj, sharedUniforms, opts = {}) {
+  _rebuildOriginFoothillSkirt(terrainMat, subdiv) {
+    this._clearGroup(this.originSkirtGroup);
+    if (!this.worldField || this.mountedChunks.size === 0) return;
+    const skirtGeo = buildOriginFoothillSkirtGeometry(this.worldField, { subdiv });
+    if (!skirtGeo) return;
+    const skirtMesh = new THREE.Mesh(skirtGeo, terrainMat);
+    if (!this.isMobile) {
+      skirtMesh.castShadow = true;
+      skirtMesh.receiveShadow = true;
+    }
+    skirtMesh.position.set(-this.floatingOrigin.offset.x, 0, -this.floatingOrigin.offset.z);
+    this.originSkirtGroup.add(skirtMesh);
+  }
+
+  _harmonizeProp(obj, sharedUniforms, opts = {}) {
     obj.traverse((child) => {
       if (!child.isMesh) return;
       if (!this.isMobile) {
@@ -341,135 +420,227 @@ export class HexChunkManager {
     });
   }
 
-  _buildChunkGroup(chunk, sharedUniforms) {
-    const holder = new THREE.Group();
-    holder.name = `HexChunk_${chunk.q}_${chunk.r}`;
-    const rotY = ((chunk.rotStep || 0) * Math.PI) / 3;
-    const scaleY = chunk.macroScaleY || 1.0;
+  _rebuildEmbeddedCliffsAndPOIs(unlockedList, sharedUniforms) {
+    this._clearGroup(this.propsGroup);
+    const pavilionSpots = [];
+    if (!this.worldField || unlockedList.length <= 1) return pavilionSpots;
 
-    // 1) 主 3A 侵蚀六边形山脉母版（优先使用 R2 解密后的 Blender KTX2+Draco .glb）
-    const hexGltf = chunk.assetRef ? this.assetVault?.getCached(chunk.assetRef) : null;
-    if (hexGltf?.scene) {
-      const clone = hexGltf.scene.clone(true);
-      clone.rotation.y = rotY;
-      clone.scale.set(1.0, scaleY, 1.0);
-      this._harmonizeObject(clone, sharedUniforms, { rockMix: 0.34, snowMix: 0.78, rimBoost: 0.16 });
-      holder.add(clone);
-    } else {
-      const fallback = buildOfflineFallbackHexMesh(chunk.archetypeId, sharedUniforms);
-      fallback.rotation.y = rotY;
-      fallback.scale.set(1.0, scaleY, 1.0);
-      holder.add(fallback);
-    }
+    const rockKitGltf = this._resolveCachedSlot('cliffRock');
+    const pavGltf = this._resolveCachedSlot('pavilion');
 
-    // 2) Ring 1 陡坡自动穿插东方斧劈皴峭壁岩块套件（InstancedMesh 零额外 DrawCall）
-    const rockKitGltf = this.assetVault?.getCached('range.kit.cliff_rock_v1');
-    if (rockKitGltf?.scene && (chunk.lodRing ?? 1) <= 1) {
-      let sampleRockMesh = null;
+    // A) 峭壁巨岩 35%~45% 深嵌陡坡与山脊鞍部（InstancedMesh 零额外 DrawCall）
+    let sampleRockMesh = null;
+    if (rockKitGltf?.scene) {
       rockKitGltf.scene.traverse((o) => {
         if (!sampleRockMesh && o.isMesh && o.geometry) sampleRockMesh = o;
       });
-      if (sampleRockMesh) {
-        const count = this.isMobile ? 4 : 7;
-        const rMat = sampleRockMesh.material.clone();
-        if (sharedUniforms) applyMountainHarmonizedShader(rMat, sharedUniforms, { rockMix: 0.42, snowMix: 0.65 });
-        const inst = new THREE.InstancedMesh(sampleRockMesh.geometry, rMat, count);
-        const dummy = new THREE.Object3D();
-        for (let i = 0; i < count; i++) {
-          const ang = rotY + (i / count) * Math.PI * 2 + 0.35;
-          const rad = 1.05 + (i % 3) * 0.28;
-          dummy.position.set(Math.cos(ang) * rad, (0.35 + (i % 2) * 0.32) * scaleY, Math.sin(ang) * rad);
-          dummy.rotation.set((i % 2 ? 0.14 : -0.1), ang + 1.1, 0.08);
-          dummy.scale.setScalar(0.68 + (i % 3) * 0.22);
-          dummy.updateMatrix();
-          inst.setMatrixAt(i, dummy.matrix);
+    }
+
+    const rockTransforms = [];
+    for (const chunk of unlockedList) {
+      if (chunk.q === 0 && chunk.r === 0) continue;
+      if ((chunk.lodRing ?? 1) > 2) continue;
+      const center = hexToWorld(chunk.q, chunk.r);
+      const hBase = Math.abs((this.seed * 17 + chunk.q * 31337) ^ (chunk.r * 9973)) >>> 0;
+
+      // 在陡峭崖壁 (ny < 0.72) 与山脊线搜索 5~8 处岩块嵌入点
+      const probes = this.isMobile ? 16 : 28;
+      let placedForChunk = 0;
+      const cap = this.isMobile ? 4 : 7;
+      for (let i = 0; i < probes && placedForChunk < cap; i++) {
+        const ang = ((hBase + i * 137) % 360) * (Math.PI / 180);
+        const rad = 0.65 + ((hBase + i * 53) % 150) / 100;
+        const wx = center.x + Math.cos(ang) * rad;
+        const wz = center.z + Math.sin(ang) * rad;
+        if (this.worldField.sampleOrganicSdf(wx, wz) > -0.15) continue;
+        if (this.worldField.isInChasm(wx, wz)) continue;
+        const wy = this.worldField.sampleHeight(wx, wz);
+        const n = this.worldField.sampleNormal(wx, wz);
+        if (wy < 0.25 || n.y > 0.76) continue; // 专挑陡崖与脊肩嵌石
+
+        const sc = 0.56 + ((hBase + i * 29) % 42) / 100;
+        // 深度 38%~45% 嵌入崖壁内部，彻底杜绝贴面悬空感！
+        const embedDepth = sc * 0.42;
+        rockTransforms.push({
+          x: wx - n.x * embedDepth - this.floatingOrigin.offset.x,
+          y: wy - embedDepth * 0.68,
+          z: wz - n.z * embedDepth - this.floatingOrigin.offset.z,
+          rx: Math.atan2(n.z, n.y) * 0.45,
+          ry: ang + 1.2,
+          rz: -Math.atan2(n.x, n.y) * 0.45,
+          sx: sc * 1.15,
+          sy: sc * 0.88,
+          sz: sc * 1.05
+        });
+        placedForChunk++;
+      }
+
+      // B) 诗意飞檐崖亭 POI：精选约 45% 具备观云高台的区块落座，并配石台基牢牢扎根山脊
+      const wantsPav = ((hBase % 100) < 48 || chunk.archetypeId === 'saddle_cloud') && (chunk.lodRing ?? 1) <= 1;
+      if (wantsPav && pavGltf?.scene) {
+        // 在区块中寻找一处高耸且相对平缓的观云肩台
+        let bestSpot = null;
+        for (let k = 0; k < 18; k++) {
+          const ang = ((hBase + k * 79) % 360) * (Math.PI / 180);
+          const rad = 0.35 + (k % 5) * 0.28;
+          const wx = center.x + Math.cos(ang) * rad;
+          const wz = center.z + Math.sin(ang) * rad;
+          if (this.worldField.sampleOrganicSdf(wx, wz) > -0.45 || this.worldField.isInChasm(wx, wz)) continue;
+          const wy = this.worldField.sampleHeight(wx, wz);
+          const n = this.worldField.sampleNormal(wx, wz);
+          if (wy < 0.78 || n.y < 0.74) continue;
+          const score = wy * 1.4 + n.y * 0.9;
+          if (!bestSpot || score > bestSpot.score) {
+            bestSpot = { x: wx, y: wy, z: wz, score, yaw: Math.atan2(-wx, -wz) };
+          }
         }
-        inst.instanceMatrix.needsUpdate = true;
-        holder.add(inst);
+
+        if (bestSpot) {
+          pavilionSpots.push(bestSpot);
+          const holder = new THREE.Group();
+          holder.position.set(
+            bestSpot.x - this.floatingOrigin.offset.x,
+            bestSpot.y - 0.04,
+            bestSpot.z - this.floatingOrigin.offset.z
+          );
+          holder.rotation.y = bestSpot.yaw;
+
+          // 石砌嵌入基台（向下延伸 0.38 深入山脊，绝不悬空）
+          const plinthMat = new THREE.MeshStandardMaterial({ color: 0x5c666a, roughness: 0.9, metalness: 0.04 });
+          if (sharedUniforms) applyMountainHarmonizedShader(plinthMat, sharedUniforms, { rockMix: 0.55, snowMix: 0.72 });
+          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.42, 8), plinthMat);
+          plinth.position.y = -0.18;
+          holder.add(plinth);
+
+          const pavClone = pavGltf.scene.clone(true);
+          pavClone.scale.setScalar(0.76);
+          this._harmonizeProp(pavClone, sharedUniforms, { rockMix: 0.16, snowMix: 0.82, rimBoost: 0.22 });
+          holder.add(pavClone);
+          this.propsGroup.add(holder);
+        }
       }
     }
 
-    // 3) 锚定 3A 飞檐悬崖古亭 POI
-    if (chunk.poiAssetRef && (chunk.lodRing ?? 1) <= 1) {
-      const poiGltf = this.assetVault?.getCached(chunk.poiAssetRef);
-      if (poiGltf?.scene) {
-        const pav = poiGltf.scene.clone(true);
-        const pavH = (chunk.archetypeId === 'ridge_spire' ? 1.55 : (chunk.archetypeId === 'saddle_cloud' ? 1.12 : 1.25)) * scaleY;
-        pav.position.set(Math.cos(rotY) * 0.28, pavH, Math.sin(rotY) * 0.28);
-        pav.rotation.y = rotY + Math.PI * 0.25;
-        pav.scale.setScalar(0.88);
-        this._harmonizeObject(pav, sharedUniforms, { rockMix: 0.28, snowMix: 0.72, rimBoost: 0.26 });
-        holder.add(pav);
+    if (sampleRockMesh && rockTransforms.length > 0) {
+      const rMat = sampleRockMesh.material.clone();
+      if (sharedUniforms) {
+        applyMountainHarmonizedShader(rMat, sharedUniforms, { rockMix: 0.52, snowMix: 0.72, rimBoost: 0.12 });
       }
+      const inst = new THREE.InstancedMesh(sampleRockMesh.geometry, rMat, rockTransforms.length);
+      if (!this.isMobile) {
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+      }
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < rockTransforms.length; i++) {
+        const rt = rockTransforms[i];
+        dummy.position.set(rt.x, rt.y, rt.z);
+        dummy.rotation.set(rt.rx, rt.ry, rt.rz);
+        dummy.scale.set(rt.sx, rt.sy, rt.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.propsGroup.add(inst);
     }
 
-    return holder;
+    return pavilionSpots;
   }
 
-  _syncCloudBridges(unlockedList, sharedUniforms) {
-    const byKey = new Map(unlockedList.map((u) => [u.key, u]));
-    const wantedPairs = new Set();
+  _rebuildPineForest(unlockedList, pavilionSpots) {
+    this._clearGroup(this.forestGroup);
+    this._pineCanopyUniforms = null;
+    const built = buildRangePineForest({
+      worldField: this.worldField,
+      unlockedChunks: unlockedList,
+      floatingOffset: this.floatingOrigin.offset,
+      pavilionSpots,
+      isMobile: this.isMobile
+    });
+    if (built) {
+      this.forestGroup.add(built.group);
+      this._pineCanopyUniforms = built.canopyUniforms;
+    }
+  }
 
-    for (const c of unlockedList) {
-      const mask = Number(c.bridgeMask || 0);
-      for (let dirIdx = 0; dirIdx < 6; dirIdx++) {
-        const [dq, dr] = HEX_DIRS[dirIdx];
-        const nbKey = hexKey(c.q + dq, c.r + dr);
-        if (!byKey.has(nbKey)) continue;
-        // 只要任一端带有该方向连接位或已相邻即建桥（按字典序去重）
-        if (mask > 0 || c.key !== '0,0') {
-          const pairKey = c.key < nbKey ? `${c.key}|${nbKey}` : `${nbKey}|${c.key}`;
-          wantedPairs.add(pairKey);
+  // 克制架桥：仅在 worldField.chasmEdges（约 25% 险峻深渊裂谷）架设 3A 悬空云桥，桥头严密锚定两侧真实悬崖高度
+  _syncChasmBridges(sharedUniforms) {
+    this._clearGroup(this.bridgesGroup);
+    this.mountedBridges.clear();
+    if (!this.worldField || !this.worldField.chasmEdges.length) return;
+
+    const bridgeGltf = this._resolveCachedSlot('cloudBridge');
+    const originField = this.worldField.originField;
+
+    for (const edge of this.worldField.chasmEdges) {
+      // 桥头落在深渊两侧的真实崖肩位置（距离裂谷中心 ±1.12）
+      const halfSpan = 1.12;
+      const ax = edge.mx - edge.dirX * halfSpan;
+      const az = edge.mz - edge.dirZ * halfSpan;
+      const bx = edge.mx + edge.dirX * halfSpan;
+      const bz = edge.mz + edge.dirZ * halfSpan;
+
+      const sampleAnchorY = (x, z, isOriginSide) => {
+        if (isOriginSide && originField?.sampleSurfaceY && Math.hypot(x, z) < 2.2) {
+          return Math.max(0.32, originField.sampleSurfaceY(x, z, 3));
         }
-      }
-    }
+        return Math.max(0.32, this.worldField.sampleHeight(x, z));
+      };
 
-    for (const [pk, entry] of this.mountedBridges.entries()) {
-      if (!wantedPairs.has(pk)) {
-        disposeObject(entry.group);
-        this.bridgesGroup.remove(entry.group);
-        this.mountedBridges.delete(pk);
-      }
-    }
-
-    const bridgeGltf = this.assetVault?.getCached('range.poi.cloud_bridge_v1');
-    for (const pk of wantedPairs) {
-      if (this.mountedBridges.has(pk)) continue;
-      const [k1, k2] = pk.split('|');
-      const a = byKey.get(k1);
-      const b = byKey.get(k2);
-      if (!a || !b) continue;
-
-      const ax = a.worldPos.x - this.floatingOrigin.offset.x;
-      const az = a.worldPos.z - this.floatingOrigin.offset.z;
-      const bx = b.worldPos.x - this.floatingOrigin.offset.x;
-      const bz = b.worldPos.z - this.floatingOrigin.offset.z;
-      const mx = (ax + bx) * 0.5;
-      const mz = (az + bz) * 0.5;
-      const dist = Math.hypot(bx - ax, bz - az);
+      const yA = sampleAnchorY(ax, az, edge.a.q === 0 && edge.a.r === 0);
+      const yB = sampleAnchorY(bx, bz, edge.b.q === 0 && edge.b.r === 0);
+      const midX = (ax + bx) * 0.5 - this.floatingOrigin.offset.x;
+      const midZ = (az + bz) * 0.5 - this.floatingOrigin.offset.z;
+      const midY = (yA + yB) * 0.5 + 0.04;
+      const spanDist = Math.hypot(bx - ax, bz - az);
       const yaw = Math.atan2(-(bz - az), bx - ax);
+      const pitch = Math.atan2(yB - yA, spanDist);
 
       const bg = new THREE.Group();
-      bg.position.set(mx, 0.72, mz);
+      bg.position.set(midX, midY, midZ);
+      bg.rotation.order = 'YXZ';
       bg.rotation.y = yaw;
+      bg.rotation.z = pitch;
 
       if (bridgeGltf?.scene) {
         const clone = bridgeGltf.scene.clone(true);
-        // Blender 桥母版跨度 2.6 -> 按两峰实际鞍部间距缩放
-        const sx = Math.max(0.85, (dist * 0.62) / 2.6);
-        clone.scale.set(sx, 1.0, 1.0);
-        this._harmonizeObject(clone, sharedUniforms, { rockMix: 0.3, snowMix: 0.65, rimBoost: 0.24 });
+        // 桥母版净跨 2.6，略放大 1.08 让桥头石柱牢牢扎进两侧悬崖岩石
+        const sx = (spanDist * 1.08) / 2.6;
+        clone.scale.set(sx, 0.92, 0.92);
+        this._harmonizeProp(clone, sharedUniforms, { rockMix: 0.28, snowMix: 0.65, rimBoost: 0.22 });
         bg.add(clone);
       } else {
-        // 离线回退木质吊桥廓形
         const deck = new THREE.Mesh(
-          new THREE.BoxGeometry(dist * 0.62, 0.04, 0.26),
-          new THREE.MeshStandardMaterial({ color: 0x7b5233, roughness: 0.8 })
+          new THREE.BoxGeometry(spanDist * 1.04, 0.045, 0.24),
+          new THREE.MeshStandardMaterial({ color: 0x7a5134, roughness: 0.82 })
         );
         bg.add(deck);
       }
+
       this.bridgesGroup.add(bg);
-      this.mountedBridges.set(pk, { group: bg, phase: mx * 0.7 + mz * 0.5 });
+      this.mountedBridges.set(edge.key, { group: bg, phase: midX * 0.7 + midZ * 0.5, basePitch: pitch });
+    }
+  }
+
+  // 每帧实时同步原点主山的四季苔藓/积雪/山体材质参数，确保整片连绵山脉色调与天气 100% 一体化
+  _syncSeasonAndFormUniforms() {
+    const originBiome = this.getOriginBiome?.();
+    const src = originBiome?.aaaMountainMaterial?.userData?.terrainUniforms;
+    const dst = this._terrainMaterial?.userData?.rangeUniforms;
+    if (src && dst) {
+      if (src.uMossTint?.value) dst.uMossTint.value.copy(src.uMossTint.value);
+      if (src.uLawnTint?.value) dst.uLawnTint.value.copy(src.uLawnTint.value);
+      if (src.uSnowColor?.value) dst.uSnowColor.value.copy(src.uSnowColor.value);
+      if (src.uSnowAmount) dst.uSnowAmount.value = src.uSnowAmount.value;
+      if (src.uSnowLine) dst.uSnowLine.value = src.uSnowLine.value + 0.14;
+      if (src.uMountainForm) dst.uMountainForm.value = src.uMountainForm.value;
+      if (src.uLithoTint?.value) dst.uLithoTint.value.copy(src.uLithoTint.value);
+    }
+    if (src && this._pineCanopyUniforms) {
+      if (src.uMossTint?.value) this._pineCanopyUniforms.uLeafTint.value.copy(src.uMossTint.value);
+      if (src.uSnowColor?.value) this._pineCanopyUniforms.uSnowColor.value.copy(src.uSnowColor.value);
+      if (src.uSnowAmount) this._pineCanopyUniforms.uSnowAmount.value = src.uSnowAmount.value;
+      if (src.uSnowLine) this._pineCanopyUniforms.uSnowLine.value = src.uSnowLine.value + 0.10;
     }
   }
 
@@ -497,18 +668,18 @@ export class HexChunkManager {
     this.rangeGroup.visible = mountainVis > 0.03;
     if (!this.rangeGroup.visible) return;
 
-    // 新解锁山峰从云海中缓缓浮升就位
+    this._syncSeasonAndFormUniforms();
+
     for (const entry of this.mountedChunks.values()) {
       if (entry.riseProgress < 1.0) {
         entry.riseProgress = Math.min(1.0, entry.riseProgress + dt * 0.95);
         const ease = 1 - Math.pow(1 - entry.riseProgress, 3);
-        entry.group.position.y = -1.2 * (1 - ease);
+        entry.group.position.y = -1.1 * (1 - ease);
       }
     }
 
-    // 双峰悬索云桥随山风轻柔微摆
     for (const b of this.mountedBridges.values()) {
-      b.group.rotation.x = Math.sin(time * 1.45 + b.phase) * 0.018;
+      b.group.rotation.x = Math.sin(time * 1.45 + b.phase) * 0.016;
     }
 
     this.cloudVeil.update(time, dt, mountainVis);
@@ -516,10 +687,13 @@ export class HexChunkManager {
 
   dispose() {
     this._disposed = true;
-    for (const e of this.mountedChunks.values()) disposeObject(e.group);
-    this.mountedChunks.clear();
-    for (const b of this.mountedBridges.values()) disposeObject(b.group);
-    this.mountedBridges.clear();
+    this.reset();
+    if (this._terrainMaterial) {
+      const defaults = this._terrainMaterial.userData?._defaultTextures || [];
+      defaults.forEach((t) => t?.dispose?.());
+      this._terrainMaterial.dispose();
+      this._terrainMaterial = null;
+    }
     this.cloudVeil?.dispose();
     this.rootGroup?.remove(this.rangeGroup);
   }

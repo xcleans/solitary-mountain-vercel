@@ -27,7 +27,70 @@ export class CloudVeilSystem {
     this._hoveredKey = null;
 
     this._buildSeaOfClouds();
+    this._buildValleyCloudRiver();
     this._buildDistantInkMountains();
+  }
+
+  // 山谷云涧（Valley Cloud River）：沿低洼山坳与裂谷深处缓缓流淌的柔边山岚，凸显“山腰苍松相连、谷底云雾流淌”
+  _buildValleyCloudRiver() {
+    const geo = new THREE.PlaneGeometry(24.0, 24.0, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    this._valleyMistUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.48 },
+      uMistLight: { value: new THREE.Color(0xdaf0fc) },
+      uMistShadow: { value: new THREE.Color(0x52829e) }
+    };
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: this._valleyMistUniforms,
+      vertexShader: /* glsl */ `
+        varying vec3 vWPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uMistLight;
+        uniform vec3 uMistShadow;
+        varying vec3 vWPos;
+        float vhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(vhash(i), vhash(i + vec2(1,0)), f.x), mix(vhash(i + vec2(0,1)), vhash(i + vec2(1,1)), f.x), f.y);
+        }
+        float vfbm(vec2 p) {
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) { v += a * vnoise(p); p *= 2.05; a *= 0.5; }
+          return v;
+        }
+        void main() {
+          float r = length(vWPos.xz);
+          float inner = smoothstep(1.55, 2.85, r);
+          float outer = 1.0 - smoothstep(8.2, 11.8, r);
+          vec2 flow1 = vWPos.xz * 0.34 + vec2(uTime * 0.055, uTime * 0.028);
+          vec2 flow2 = vWPos.xz * 0.56 - vec2(uTime * 0.032, -uTime * 0.044);
+          float n = vfbm(flow1 + vec2(vfbm(flow2) * 1.15));
+          // 带状流云云涧质感
+          float ribbon = smoothstep(0.36, 0.78, n);
+          vec3 col = mix(uMistShadow, uMistLight, ribbon);
+          float alpha = inner * outer * ribbon * 0.34 * uOpacity;
+          if (alpha < 0.008) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+    this.valleyMist = new THREE.Mesh(geo, mat);
+    this.valleyMist.position.y = 0.24;
+    this.valleyMist.renderOrder = 3;
+    this.group.add(this.valleyMist);
   }
 
   // 环绕群峰的低空流动云海平面（柔和淡出，遮蔽六边形底部接缝）
@@ -255,6 +318,10 @@ export class CloudVeilSystem {
 
     this._cloudUniforms.uTime.value = time;
     this._cloudUniforms.uOpacity.value = 0.72 * mountainVis;
+    if (this._valleyMistUniforms) {
+      this._valleyMistUniforms.uTime.value = time;
+      this._valleyMistUniforms.uOpacity.value = 0.48 * mountainVis;
+    }
 
     for (const hm of this._horizonMats) {
       hm.mat.uniforms.uOpacity.value = hm.baseOp * mountainVis;

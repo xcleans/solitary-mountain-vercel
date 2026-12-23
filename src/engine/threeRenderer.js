@@ -538,6 +538,7 @@ export class ThreeWebGLRenderer {
         cloudTex: this.cloudTex,
         particleTex: this.particleTex,
         getSharedUniforms: () => this.activeBiome?.shaderUniforms || null,
+        getOriginBiome: () => this.activeBiome || null,
         isMobile: this.isMobile,
         onStateChange: (stats) => this.callbacks.onRangeStateChange?.(stats),
         onChunkUnlocked: (info) => {

@@ -582,6 +582,7 @@ export function initGenesisUI(deps) {
     preGenesisBackup = null;
     document.body.classList.remove('in-genesis');
     genesisOverlay.classList.add('hidden');
+    renderer?.resetRangeForPlanet?.({ planetId: id, seed });
     audio.playGuqinChord();
     trackFunnelEvent('genesis_complete');
     if (!localStorage.getItem('fushan_zoom_guide_done')) {
@@ -659,6 +660,7 @@ export function initGenesisUI(deps) {
         document.body.classList.remove('in-genesis');
         genesisOverlay.classList.add('hidden');
         getRenderer()?.rebuildForSeed(seed, []);
+        getRenderer()?.resetRangeForPlanet?.({ planetId: res.planetId, seed });
         syncPlacedRelicsToMountain();
         closeModal();
         audio.playGuqinChord();

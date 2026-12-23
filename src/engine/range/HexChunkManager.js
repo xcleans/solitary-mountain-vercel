@@ -109,7 +109,31 @@ export class HexChunkManager {
     this._localUnlocked = new Map(); // 离线/无后端回退表
     this._offlineMode = false;
     this._unlockingKeys = new Set();
+    this._initEpoch = 0;
     this._disposed = false;
+  }
+
+  setVisible(visible) {
+    if (this.rangeGroup) this.rangeGroup.visible = Boolean(visible);
+  }
+
+  reset() {
+    this._initEpoch++;
+    for (const e of this.mountedChunks.values()) {
+      disposeObject(e.group);
+      this.chunksGroup.remove(e.group);
+    }
+    this.mountedChunks.clear();
+    for (const b of this.mountedBridges.values()) {
+      disposeObject(b.group);
+      this.bridgesGroup.remove(b.group);
+    }
+    this.mountedBridges.clear();
+    this._localUnlocked.clear();
+    this._unlockingKeys.clear();
+    this.frontier = [];
+    this.cloudVeil?.syncFrontier([], this.floatingOrigin);
+    this._emitState();
   }
 
   get interactTargets() {
@@ -131,12 +155,18 @@ export class HexChunkManager {
   }
 
   async init({ planetId, seed }) {
-    this.planetId = planetId || `FS-26-${seed || 0}`;
-    this.seed = Number(seed || 0);
-    await this.refreshViewport(0, 0, 2);
+    const nextPlanetId = planetId || `FS-26-${seed || 0}`;
+    const nextSeed = Number(seed || 0);
+    if (this.planetId && (this.planetId !== nextPlanetId || this.seed !== nextSeed)) {
+      this.reset();
+    }
+    this.planetId = nextPlanetId;
+    this.seed = nextSeed;
+    const epoch = ++this._initEpoch;
+    await this.refreshViewport(0, 0, 2, epoch);
   }
 
-  async refreshViewport(q = 0, r = 0, ring = 2) {
+  async refreshViewport(q = 0, r = 0, ring = 2, epoch = this._initEpoch) {
     this.focusHex = { q, r };
     const res = await this.api?.getWorldChunks?.({
       planetId: this.planetId,
@@ -145,14 +175,15 @@ export class HexChunkManager {
       r,
       ring
     });
+    if (this._disposed || epoch !== this._initEpoch) return;
 
     if (res?.ok && Array.isArray(res.unlocked)) {
       this._offlineMode = false;
-      await this._syncFromViewportPayload(res);
+      await this._syncFromViewportPayload(res, epoch);
     } else {
       this._offlineMode = true;
       const localPayload = this._buildLocalViewportPayload(q, r, ring);
-      await this._syncFromViewportPayload(localPayload);
+      await this._syncFromViewportPayload(localPayload, epoch);
     }
   }
 
@@ -239,8 +270,8 @@ export class HexChunkManager {
     return await this.unlockChunk(sorted[0].q, sorted[0].r);
   }
 
-  async _syncFromViewportPayload(payload) {
-    if (this._disposed || !payload) return;
+  async _syncFromViewportPayload(payload, epoch = this._initEpoch) {
+    if (this._disposed || !payload || epoch !== this._initEpoch) return;
     const unlockedList = Array.isArray(payload.unlocked) ? payload.unlocked : [];
     const frontierList = Array.isArray(payload.frontier) ? payload.frontier : [];
     this.frontier = frontierList;
@@ -252,7 +283,7 @@ export class HexChunkManager {
         await this.assetVault.prefetch(refs, { planetId: this.planetId, parse: true });
       } catch {}
     }
-    if (this._disposed) return;
+    if (this._disposed || epoch !== this._initEpoch) return;
 
     // 2) 严格卸载视野外区块并释放显存（防内存泄漏）
     const activeKeys = new Set(unlockedList.map((u) => u.key));
@@ -443,7 +474,7 @@ export class HexChunkManager {
   }
 
   handleHover(raycaster) {
-    if (!this.interactTargets.length) return false;
+    if (!this.rangeGroup?.visible || !this.interactTargets.length) return false;
     const hits = raycaster.intersectObjects(this.interactTargets, false);
     const key = hits.length > 0 ? hits[0].object.userData?.chunkKey : null;
     this.cloudVeil.setHoveredKey(key);
@@ -451,7 +482,7 @@ export class HexChunkManager {
   }
 
   handleTap(raycaster) {
-    if (!this.interactTargets.length) return false;
+    if (!this.rangeGroup?.visible || !this.interactTargets.length) return false;
     const hits = raycaster.intersectObjects(this.interactTargets, false);
     if (!hits.length) return false;
     const ud = hits[0].object.userData;

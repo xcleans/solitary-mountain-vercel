@@ -217,6 +217,7 @@ export class ThreeWebGLRenderer {
     this._hexRangeLoading = false;
     this._hexRangeInitParams = null;
     this._rangeOverviewOn = false;
+    this._lastRangeVisible = null;
     this._biomeReady = false;
     this._firstFrameFired = false;
 
@@ -287,11 +288,8 @@ export class ThreeWebGLRenderer {
       }
 
       this._loadMicroWorldAsync();
-      if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && !this.hexRange && !this._hexRangeLoading) {
-        this._initHexRangeAsync({
-          planetId: this._hexRangeInitParams?.planetId || `FS-26-${targetSeed}`,
-          seed: targetSeed
-        });
+      if (this._isRangeContextActive() && !this.hexRange && !this._hexRangeLoading && this._hexRangeInitParams) {
+        this._initHexRangeAsync(this._hexRangeInitParams);
       }
     } catch (err) {
       console.error('[FuShan] Failed to mount biome:', err);
@@ -485,9 +483,37 @@ export class ThreeWebGLRenderer {
       }
     }
     if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE) {
-      this._initHexRangeAsync({ planetId, seed: seed ?? this.state.currentSeed });
+      this._hexRangeInitParams = {
+        planetId: planetId || `FS-26-${seed ?? this.state.currentSeed ?? 0}`,
+        seed: Number(seed ?? this.state.currentSeed ?? 0)
+      };
+      if (this._isRangeContextActive()) {
+        this._initHexRangeAsync(this._hexRangeInitParams);
+      }
     }
     return snap;
+  }
+
+  _isRangeContextActive() {
+    if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE) return false;
+    if (this.state.expeditionTarget || this.state.gazingTarget || this.state.visitingTarget) return false;
+    if (typeof document !== 'undefined' && document.body?.classList?.contains('in-genesis')) return false;
+    return true;
+  }
+
+  async resetRangeForPlanet({ planetId, seed } = {}) {
+    if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE) return null;
+    const resolvedSeed = Number(seed ?? this.state.currentSeed ?? 0);
+    const resolvedPlanetId = planetId || `FS-26-${resolvedSeed}`;
+    this._hexRangeInitParams = { planetId: resolvedPlanetId, seed: resolvedSeed };
+    this._rangeOverviewOn = false;
+    if (this.hexRange) {
+      this.hexRange.reset();
+    }
+    if (this._isRangeContextActive()) {
+      return await this._initHexRangeAsync(this._hexRangeInitParams);
+    }
+    return null;
   }
 
   async _initHexRangeAsync({ planetId, seed } = {}) {
@@ -981,6 +1007,9 @@ export class ThreeWebGLRenderer {
       this.setPlacedRelics(this._lastPlacedRelics);
     }
     this.rootGroup.position.y = -0.55;
+    if (this.hexRange && !this._isRangeContextActive()) {
+      this.hexRange.setVisible(false);
+    }
     if (opts?.grow) this.triggerSculptGrow();
   }
 
@@ -1131,7 +1160,7 @@ export class ThreeWebGLRenderer {
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && this.hexRange) {
+    if (this._isRangeContextActive() && this.hexRange) {
       const gateHover = this.hexRange.handleHover(this.raycaster);
       if (gateHover) {
         this.renderer.domElement.style.cursor = 'pointer';
@@ -1152,7 +1181,7 @@ export class ThreeWebGLRenderer {
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && this.hexRange && this.state.scaleLog > -0.75) {
+    if (this._isRangeContextActive() && this.hexRange && this.state.scaleLog > -0.75) {
       if (this.hexRange.handleTap(this.raycaster)) {
         return true;
       }
@@ -1500,8 +1529,19 @@ export class ThreeWebGLRenderer {
       deepSpaceBlend, cometSyncIntensity, breathMain, camera: this.camera
     });
     this.vaultMount?.update(s.time, mountainVis);
-    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE && this.hexRange) {
-      this.hexRange.update(s.time, dt, mountainVis);
+    if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE) {
+      const rangeActive = this._isRangeContextActive() && mountainVis > 0.03;
+      if (rangeActive !== this._lastRangeVisible) {
+        this._lastRangeVisible = rangeActive;
+        this.callbacks.onRangeVisibilityChange?.(rangeActive);
+      }
+      if (this.hexRange) {
+        if (rangeActive) {
+          this.hexRange.update(s.time, dt, mountainVis);
+        } else {
+          this.hexRange.setVisible(false);
+        }
+      }
     }
     if (FEATURE_FLAGS.ENABLE_POETIC_BUILDER) {
       this.builderSystem?.update(s.time, mountainVis);

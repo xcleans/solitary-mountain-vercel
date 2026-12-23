@@ -917,6 +917,7 @@ try {
       audio.playChime(659.25);
     },
     onImmersionChange: (active) => syncImmersionPill(active),
+    onRangeVisibilityChange: (visible) => setRangeHudVisible(visible),
     onRangeStateChange: (stats) => syncRangeHudPill(stats),
     onRangeChunkUnlocked: (info) => {
       audio.unlock();
@@ -948,6 +949,10 @@ let ritualsUI = null;
 
 // 《千里浮山》云海退散式无限山脉预览 HUD（仅 ?preview=range 激活，主站零污染）
 let rangeHudPillEl = null;
+function setRangeHudVisible(visible) {
+  if (!rangeHudPillEl) return;
+  rangeHudPillEl.style.display = visible ? 'inline-flex' : 'none';
+}
 function syncRangeHudPill(stats = null) {
   if (!FEATURE_FLAGS.ENABLE_INFINITE_RANGE) return;
   if (!rangeHudPillEl) {
@@ -995,6 +1000,8 @@ function syncRangeHudPill(stats = null) {
 }
 if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE) {
   syncRangeHudPill({ unlockedCount: 1, bridgeCount: 0 });
+  const initVisible = isOnboarded && !state.visitingTarget && !state.expeditionTarget && !state.gazingTarget;
+  setRangeHudVisible(initVisible);
 }
 
 const archiveUI = createArchiveUI({

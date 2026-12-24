@@ -56,6 +56,30 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     contentType: 'model/gltf-binary',
     tier: 'starter'
   },
+  'companion.traveler_3a_v1': {
+    r2Key: 'companions/traveler_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'companion.cat_3a_v1': {
+    r2Key: 'companions/cat_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'companion.dog_3a_v1': {
+    r2Key: 'companions/dog_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
+  'companion.deer_3a_v1': {
+    r2Key: 'companions/deer_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
   'relic.lantern_jade_v1': {
     r2Key: 'relics/lantern_jade_v1.glb',
     format: 'glb-draco',

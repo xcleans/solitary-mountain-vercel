@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { mulberry32 } from './seasons.js';
 import { smoothstep } from './mountainGeometry.js';
+import { MOSS_FOUR_FACTOR_GLSL } from './systems/MossEcologySystem.js';
 
 const TRAIL_MAP_EXTENT = 3.1;
 
@@ -297,6 +298,7 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
     uTrailClarity: { value: 1.15 },
     uRainWetness: sharedUniforms.uRainWetness || { value: 0.22 },
     uMountainForm: { value: 0.0 },
+    uSunDir: sharedUniforms.uSunDir || { value: new THREE.Vector3(0.52, 0.72, 0.45).normalize() },
     uTime: sharedUniforms.uTime,
     uFoldActive: sharedUniforms.uFoldActive
   };
@@ -365,8 +367,10 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          uniform float uTrailClarity;
          uniform float uRainWetness;
          uniform float uMountainForm;
+         uniform vec3 uSunDir;
          uniform float uTime;
          uniform float uFoldActive;
+         ${MOSS_FOUR_FACTOR_GLSL}
 
          varying vec3 vTerrainLPos;
          varying vec3 vTerrainLNorm;
@@ -452,17 +456,27 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          vec3 mossArm = triplanarSample(uMossArm, vTerrainLPos, aaaTriW, 0.88);
          vec3 mossNW = triplanarNormalWorld(uMossNor, vTerrainLPos, aaaWN, aaaTriW, 0.88, 0.96);
 
-         // 陡崖壁缘垂挂浓绿青苔流苏，缓坡全面铺满青苔草甸，仅极陡崖与底锥裸石
-         float aboveRim = smoothstep(-0.24, 0.02, vTerrainHeight);
-         float cliffMossDrip = smoothstep(0.24, 0.44, aaaUp + (aaaMacroN - 0.42) * 0.22) * smoothstep(-0.36, 0.08, vTerrainHeight);
-         float vegMask = smoothstep(0.36 + uMossLineBias, 0.54 + uMossLineBias, aaaUp + (aaaMacroN - 0.46) * 0.16) * aboveRim;
+         // 2. 四因子丝绒青苔生态层（背阳阴坡法线 + 溪涧湿度 + 岩石凹缝 AO + 山道石缝）+ Velvet Sheen 柔光
+         float aboveRim = smoothstep(-0.24, 0.04, vTerrainHeight);
+         float cliffMossDrip = smoothstep(0.24, 0.46, aaaUp + (aaaMacroN - 0.42) * 0.22) * smoothstep(-0.36, 0.08, vTerrainHeight);
+         float vegMask = computeFourFactorMossMask(
+           aaaWN,
+           uSunDir,
+           vTerrainStream,
+           cliffArm.r,
+           vTerrainTrail,
+           aaaMacroN,
+           aaaFineN,
+           aboveRim
+         );
+         vec3 velvetMossAlb = applyVelvetMossSheen(mossAlb, aaaWN, normalize(cameraPosition - vTerrainWPos), vegMask, aaaFineN, 0.0);
 
-         vec3 dripMossAlb = mossAlb * vec3(0.76, 1.12, 0.78);
-         vec3 aaaAlb = mix(cliffAlb, dripMossAlb, cliffMossDrip * 0.68);
-         vec3 aaaArm = mix(cliffArm, mossArm, cliffMossDrip * 0.55);
-         vec3 aaaWorldN = normalize(mix(cliffNW, mossNW, cliffMossDrip * 0.55));
+         vec3 dripMossAlb = velvetMossAlb * vec3(0.74, 1.08, 0.76);
+         vec3 aaaAlb = mix(cliffAlb, dripMossAlb, cliffMossDrip * 0.56);
+         vec3 aaaArm = mix(cliffArm, mossArm, cliffMossDrip * 0.48);
+         vec3 aaaWorldN = normalize(mix(cliffNW, mossNW, cliffMossDrip * 0.48));
 
-         aaaAlb = mix(aaaAlb, mossAlb, vegMask);
+         aaaAlb = mix(aaaAlb, velvetMossAlb, vegMask);
          aaaArm = mix(aaaArm, mossArm, vegMask);
          aaaWorldN = normalize(mix(aaaWorldN, mossNW, vegMask));
 
@@ -474,10 +488,13 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          aaaArm.g = mix(aaaArm.g, 0.72, snowMask * 0.8);
          aaaWorldN = normalize(mix(aaaWorldN, aaaWN, snowMask * 0.78));
 
-         // 4. 溪流湿石反射床
-         float streamWet = smoothstep(0.14, 0.74, vTerrainStream);
-         aaaAlb = mix(aaaAlb, aaaAlb * uWaterDeep * 1.55, streamWet * 0.76);
-         aaaArm.g = mix(aaaArm.g, 0.12, streamWet * 0.90);
+         // 4. 溪流湿岸暗化与低粗糙度反光过渡带（消除水体与岩石的贴片感）
+         float wetBankBand = smoothstep(0.05, 0.52, vTerrainStream);
+         float streamWet = smoothstep(0.18, 0.76, vTerrainStream);
+         aaaAlb = mix(aaaAlb, aaaAlb * vec3(0.56, 0.62, 0.66), wetBankBand * 0.62);
+         aaaAlb = mix(aaaAlb, aaaAlb * uWaterDeep * 1.55, streamWet * 0.78);
+         aaaArm.g = mix(aaaArm.g, 0.16, wetBankBand * 0.78);
+         aaaArm.g = mix(aaaArm.g, 0.09, streamWet * 0.92);
 
          // 5. 3A 写实青石古道（Poly Haven 不规则青石板 + 湿润青苔卵石高度混合 + 缝隙生苔 + 微湿反光）
          vec2 tUv = (vTerrainLPos.xz / uTrailExtent) * 0.5 + 0.5;

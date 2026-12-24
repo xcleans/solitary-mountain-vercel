@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { fbm3 } from './mountainGeometry.js';
 import { applyMountainHarmonizedShader, buildMountainTrailGroup, createMountainTrail } from './mountainTrail.js';
 import { mulberry32 } from './seasons.js';
+import { MOSS_FOUR_FACTOR_GLSL } from './systems/MossEcologySystem.js';
+import { VolumetricCloudSystem } from './systems/VolumetricCloudSystem.js';
 
 export const ART_STYLE_LIST = [
   { id: 'natural', mode: 3.0 },
@@ -384,7 +386,8 @@ export function createEtherealMountainMaterial(sharedUniforms) {
              a *= 0.48;
            }
            return v;
-         }`
+         }
+         ${MOSS_FOUR_FACTOR_GLSL}`
       )
       .replace(
         '#include <color_fragment>',
@@ -405,8 +408,20 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          vec3 topCol = mix(uTopColorA, uTopColorB, foldMask);
 
          vec3 cliffBase = rockCol * mix(0.62, 1.25, strata * 0.6 + cragDark * 0.4);
-         float grassMask = smoothstep(-0.14, 0.24, h) * flatSlope * (1.0 - smoothstep(1.32, 1.92, h));
+         float elevMossMask = smoothstep(-0.14, 0.24, h) * (1.0 - smoothstep(1.32, 1.92, h));
+         float fineMossN = vnoise3(vLocalPos * 14.5);
+         float grassMask = computeFourFactorMossMask(
+           nrm,
+           uSunDir,
+           vStream,
+           cragDark,
+           vTrail,
+           detailN,
+           fineMossN,
+           elevMossMask
+         );
          vec3 meadowRich = mix(midCol * 0.78, mix(midCol, uGrassTipCol, 0.42), detailN);
+         meadowRich = applyVelvetMossSheen(meadowRich, nrm, normalize(cameraPosition - vWorldPos), grassMask, fineMossN, 0.0);
 
          float snowNoise = detailN * 0.35 - (1.0 - flatSlope) * 0.26;
          float snowLine = smoothstep(1.16 + uSnowLineOffset, 1.78 + uSnowLineOffset, h + snowNoise) * smoothstep(0.16, 0.66, upness);
@@ -421,7 +436,11 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          vec3 surf = mix(cliffBase, meadowRich, grassMask * (1.0 - trailBed * 0.94) * 0.94);
          surf = mix(surf, surf * 0.68, trailCutShadow * 0.60);
          surf = mix(surf, carvedRoadCol, trailBed * 0.94);
-         surf = mix(surf, rockCol * 0.52, smoothstep(0.28, 0.88, vStream) * 0.82);
+         // 溪流两岸深色湿润岩石过渡带（扩大湿岸暗化区 + 微湿冷调反射，消除水体贴片感）
+         float wetShoreBand = smoothstep(0.06, 0.48, vStream);
+         float wetStreamBed = smoothstep(0.30, 0.88, vStream);
+         surf = mix(surf, surf * vec3(0.58, 0.65, 0.70), wetShoreBand * 0.62);
+         surf = mix(surf, rockCol * 0.46, wetStreamBed * 0.84);
          surf = mix(surf, topCol, snowLine * (1.0 - trailBed * 0.42) * 0.94);
 
          float bottomAO = smoothstep(-3.4, 0.25, h) * 0.62 + 0.38;
@@ -1054,7 +1073,7 @@ export function buildEasternPavilion(sharedUniforms = null) {
 }
 
 // 为当前浮山种子创建完整山水云林生态（山腰云海 + 穿林山岚 + 碧潭小溪 + 奇石叠瀑 + 风吹草地 + 虬曲迎客松 + 观云古亭 + 绕峰飞鹤）
-export function createMountainEcosystem({ seed, field, traits, sharedUniforms, mobile = false, pbrMaps = null }) {
+export function createMountainEcosystem({ seed, field, traits, sharedUniforms, mobile = false, pbrMaps = null, qualityTier = 'high' }) {
   const group = new THREE.Group();
   const baseGeos = getBaseEcologyGeos();
   const rand = mulberry32((Math.abs(Number(seed) || 1) + 777) >>> 0);
@@ -1692,182 +1711,21 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   });
   if (treeSlots.length > 0) group.add(hitGroup);
 
-  // 7) 山腰 3 层流动云海 + 32 团立体穿林山岚浮云
-  function makeMistLayer(radius, yPos, speedScale, opacityMul) {
-    const geo = new THREE.RingGeometry(0.92, radius, 88, 6);
-    geo.rotateX(-Math.PI / 2);
-    disposableGeos.push(geo);
-    const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: sharedUniforms.uTime,
-        uColorA: sharedUniforms.uMistColA,
-        uColorB: sharedUniforms.uMistColB,
-        uVis: sharedUniforms.uMountainVis,
-        uSpeed: { value: speedScale },
-        uMul: { value: opacityMul },
-        uRadius: { value: radius }
-      },
-      vertexShader: /* glsl */ `
-        uniform float uTime;
-        uniform float uSpeed;
-        varying vec3 vPos;
-        void main() {
-          vec3 p = position;
-          float dist = length(p.xz);
-          p.y += sin(dist * 2.1 - uTime * uSpeed + atan(p.z, p.x) * 3.0) * 0.075;
-          vPos = p;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        uniform float uSpeed;
-        uniform float uMul;
-        uniform float uVis;
-        uniform float uRadius;
-        uniform vec3 uColorA;
-        uniform vec3 uColorB;
-        varying vec3 vPos;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-        float noise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
-        }
-        float fbm(vec2 p) {
-          float v = 0.0, a = 0.52;
-          for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.05 + vec2(1.7, 9.2); a *= 0.48; }
-          return v;
-        }
-        void main() {
-          float r = length(vPos.xz);
-          float ang = atan(vPos.z, vPos.x) + uTime * 0.07 * uSpeed;
-          vec2 swirlUv = vec2(cos(ang), sin(ang)) * r * 0.85 + vec2(uTime * 0.05 * uSpeed, -uTime * 0.035);
-          float cloud = fbm(swirlUv * 1.35 + noise(swirlUv * 0.9) * 0.65);
-          float innerFade = smoothstep(0.95, 1.7, r);
-          float outerFade = 1.0 - smoothstep(uRadius * 0.48, uRadius, r);
-          float density = smoothstep(0.3, 0.78, cloud) * innerFade * outerFade;
-          vec3 col = mix(uColorB, uColorA, smoothstep(0.32, 0.86, cloud));
-          gl_FragColor = vec4(col, density * uMul * uVis);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `
-    });
-    disposableMats.push(mat);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.y = yPos;
-    return mesh;
-  }
-
-  // 每次按种子随机演化云海形态（浩瀚云海 / 环峰流云 / 蓬松积云群 / 高空薄纱）
+  // 7) 3A 真实体积感云系统（VolumetricCloudSystem：4~6 层 Worley+Perlin 视差切片云海 + 绕山流体偏移 + 贴山软消融 + HG 银边立体积云团）
   const cloudArch = Math.floor(rand() * 4);
-  const cloudBaseLift = cloudArch === 0 ? -0.18 : (cloudArch === 1 ? 0.08 : (cloudArch === 2 ? 0.28 : 0.45));
-  const cloudDenseMul = cloudArch === 0 ? 1.22 : (cloudArch === 3 ? 0.78 : 1.0);
-  group.add(makeMistLayer(4.8 + rand() * 0.8, -0.08 + cloudBaseLift * 0.5, 0.85 + rand() * 0.35, 0.40 * cloudDenseMul));
-  group.add(makeMistLayer(5.6 + rand() * 0.9, -0.48 + cloudBaseLift * 0.4, -(0.55 + rand() * 0.3), 0.32 * cloudDenseMul));
-  if (!mobile) group.add(makeMistLayer(3.8 + rand() * 0.7, 0.26 + cloudBaseLift * 0.7, 1.05 + rand() * 0.35, 0.24 * cloudDenseMul));
-
-  const puffCount = mobile ? 14 : 34;
-  const valleyPuffs = mobile ? 5 : 11;
-  const plungePuffs = mobile ? 4 : 8;
-  const puffGeo = new THREE.PlaneGeometry(1.48, 0.84);
-  disposableGeos.push(puffGeo);
-  const puffSeeds = new Float32Array(puffCount);
-  for (let i = 0; i < puffCount; i++) puffSeeds[i] = rand() * 24.0 + i * 1.73;
-  puffGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(puffSeeds, 1));
-
-  const puffMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: {
-      uTime: sharedUniforms.uTime,
-      uStyleMode: sharedUniforms.uStyleMode,
-      uSunDir: sharedUniforms.uSunDir,
-      uColorA: sharedUniforms.uMistColA,
-      uColorB: sharedUniforms.uMistColB,
-      uVis: sharedUniforms.uMountainVis,
-      uCloudDense: { value: cloudDenseMul }
-    },
-    vertexShader: /* glsl */ `
-      attribute float aSeed;
-      varying vec2 vUv;
-      varying float vSeed;
-      varying vec3 vWorldPos;
-      void main() {
-        vUv = uv;
-        vSeed = aSeed;
-        vec4 worldCenter = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vWorldPos = worldCenter.xyz;
-        vec4 centerMV = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        float sx = length(vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]));
-        float sy = length(vec3(instanceMatrix[1][0], instanceMatrix[1][1], instanceMatrix[1][2]));
-        centerMV.xy += position.xy * vec2(sx, sy);
-        gl_Position = projectionMatrix * centerMV;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      varying float vSeed;
-      varying vec3 vWorldPos;
-      uniform float uTime;
-      uniform float uStyleMode;
-      uniform vec3 uSunDir;
-      uniform vec3 uColorA;
-      uniform vec3 uColorB;
-      uniform float uVis;
-      uniform float uCloudDense;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
-      }
-      float fbm(vec2 p) {
-        float v = 0.0, a = 0.52;
-        for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.08 + vec2(3.1, 5.7); a *= 0.48; }
-        return v;
-      }
-      void main() {
-        // 多瓣立体积云轮廓（底部平整、顶部蓬松起伏）
-        vec2 c0 = (vUv - vec2(0.50, 0.46)) * vec2(2.05, 2.35);
-        vec2 c1 = (vUv - vec2(0.32, 0.42)) * vec2(2.65, 2.85);
-        vec2 c2 = (vUv - vec2(0.68, 0.44)) * vec2(2.55, 2.75);
-        vec2 c3 = (vUv - vec2(0.50, 0.62)) * vec2(2.85, 2.65);
-        float lobes = max(
-          max(1.0 - smoothstep(0.18, 0.96, length(c0)), 1.0 - smoothstep(0.18, 0.95, length(c1))),
-          max(1.0 - smoothstep(0.18, 0.95, length(c2)), 1.0 - smoothstep(0.16, 0.92, length(c3)))
-        );
-        float n = fbm(vUv * 3.4 + vec2(vSeed + uTime * 0.045, -uTime * 0.018));
-        float shape = smoothstep(0.20, 0.74, n * 0.65 + lobes * 0.58) * lobes;
-        if (shape < 0.01) discard;
-
-        // 体积云顶部受光 + 底部自阴影 + 银边散射（Silver Lining）
-        vec3 viewDir = normalize(vWorldPos - cameraPosition);
-        float sunForward = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 4.0);
-        float topLit = smoothstep(0.18, 0.86, vUv.y + (n - 0.45) * 0.35);
-        float silverEdge = smoothstep(0.08, 0.38, shape) * (1.0 - smoothstep(0.45, 0.85, shape));
-
-        vec3 shadowCol = uColorB * 0.72;
-        vec3 litCol = mix(uColorA, vec3(1.0, 0.98, 0.95), 0.35);
-        vec3 col = mix(shadowCol, litCol, topLit);
-        col += vec3(1.0, 0.95, 0.86) * silverEdge * (0.28 + sunForward * 0.55);
-
-        float densityBoost = uStyleMode > 0.5 ? 1.38 : 1.08;
-        float alpha = shape * 0.36 * densityBoost * uCloudDense * uVis;
-        gl_FragColor = vec4(col, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
+  const cloudBaseLift = cloudArch === 0 ? -0.18 : (cloudArch === 1 ? 0.04 : (cloudArch === 2 ? 0.18 : 0.28));
+  const volumetricClouds = new VolumetricCloudSystem({
+    parentGroup: group,
+    mode: 'origin',
+    seed,
+    sharedUniforms,
+    qualityTier,
+    isMobile: mobile,
+    innerRadius: 1.28,
+    outerRadius: 5.8 + rand() * 0.8,
+    baseY: -0.18 + cloudBaseLift * 0.5,
+    thickness: 0.72
   });
-  disposableMats.push(puffMat);
-  const puffInst = new THREE.InstancedMesh(puffGeo, puffMat, puffCount);
-  puffInst.frustumCulled = false;
-  group.add(puffInst);
 
   // 8) 飞沫与山间微光灵尘
   const sprayCount = mobile ? 85 : 200;
@@ -2074,42 +1932,13 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       speciesMeshes[spKey].canopyInst.instanceMatrix.needsUpdate = true;
     }
 
-    // 立体穿林山岚浮云更新
-    for (let i = 0; i < puffCount; i++) {
-      if (i < valleyPuffs) {
-        const u = ((i / valleyPuffs) + time * 0.025 * dir + 10) % 1;
-        const lz = field.springZ + u * (field.cliffZ - field.springZ);
-        const wPt = field.toWorld(field.streamCenterLX(lz) + Math.sin(time * 0.35 + i) * 0.22, lz);
-        const y = field.sampleSurfaceY(wPt.x, wPt.z, 3) + 0.22 + Math.sin(time * 0.5 + i) * 0.06;
-        animDummy.position.set(wPt.x, y, wPt.z);
-        animDummy.scale.set(0.75, 0.48, 1);
-      } else if (i < valleyPuffs + plungePuffs) {
-        const k = i - valleyPuffs;
-        const cyc = (time * 0.18 + k / plungePuffs) % 1;
-        animDummy.position.set(
-          plungeCenter.x + Math.sin(k * 2.1 + time * 0.4) * 0.35,
-          plungeCenter.y - 2.35 + cyc * 0.75,
-          plungeCenter.z + Math.cos(k * 1.7 + time * 0.3) * 0.32
-        );
-        const s = 0.68 + Math.sin(cyc * Math.PI) * 0.65;
-        animDummy.scale.set(s * 1.15, s * 0.85, 1);
-      } else {
-        const ringCount = Math.max(1, puffCount - valleyPuffs - plungePuffs);
-        const k = i - valleyPuffs - plungePuffs;
-        const ang = (k / ringCount) * Math.PI * 2 + time * 0.042 * dir * (k % 2 ? 1 : -0.75);
-        const rad = 1.46 + (k % 3) * 0.35;
-        animDummy.position.set(
-          Math.cos(ang) * rad,
-          0.02 + (k % 4) * 0.22 + Math.sin(time * 0.4 + k) * 0.07,
-          Math.sin(ang) * rad
-        );
-        animDummy.scale.set(1.22 + (k % 3) * 0.28, 0.60, 1);
-      }
-      animDummy.rotation.set(0, 0, 0);
-      animDummy.updateMatrix();
-      puffInst.setMatrixAt(i, animDummy.matrix);
-    }
-    puffInst.instanceMatrix.needsUpdate = true;
+    // 3A 体积感云海与绕山立体积云团同步更新（含天光色温与太阳方向联动）
+    volumetricClouds.syncPalette({
+      litCol: sharedUniforms.uMistColA?.value,
+      shadowCol: sharedUniforms.uMistColB?.value,
+      sunDir: sharedUniforms.uSunDir?.value
+    });
+    volumetricClouds.update(time, dir, mountainVis);
 
     // 仙鹤绕峰盘旋
     for (let i = 0; i < craneCount; i++) {
@@ -2129,10 +1958,53 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     craneInst.instanceMatrix.needsUpdate = true;
   }
 
+  let pavilion3ASlot = null;
+  function mount3APavilion(gltfScene) {
+    if (!gltfScene || !pavilionGroup) return false;
+    for (const child of pavilionGroup.children) {
+      if (child === pavilion3ASlot || child.isLight) continue;
+      child.visible = false;
+    }
+    if (pavilion3ASlot) {
+      pavilionGroup.remove(pavilion3ASlot);
+    }
+    const clone = gltfScene.clone(true);
+    clone.scale.setScalar(0.56);
+    clone.position.y = -0.02;
+    clone.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!mobile) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+      if (o.material) {
+        o.material = o.material.clone();
+        if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.68);
+        if (typeof o.material.metalness === 'number') o.material.metalness = Math.min(o.material.metalness, 0.14);
+        applyMountainHarmonizedShader(o.material, sharedUniforms, { rockMix: 0.14, snowMix: 0.82, rimBoost: 0.22 });
+      }
+    });
+    pavilion3ASlot = clone;
+    pavilionGroup.add(clone);
+    return true;
+  }
+
   function dispose() {
+    volumetricClouds.dispose();
     trailVisual.dispose();
     for (const g of disposableGeos) g.dispose();
     for (const m of disposableMats) m.dispose();
+    if (pavilion3ASlot) {
+      // 保留 AssetVaultClient 缓存的共享几何体，仅释放克隆材质并解绑
+      pavilion3ASlot.traverse((c) => {
+        if (c.isMesh && c.material) {
+          if (Array.isArray(c.material)) c.material.forEach((m) => m?.dispose?.());
+          else c.material.dispose?.();
+        }
+      });
+      pavilionGroup.remove(pavilion3ASlot);
+      pavilion3ASlot = null;
+    }
     pavilionGroup.traverse((c) => {
       if (c.geometry) c.geometry.dispose();
       if (c.material) c.material.dispose();
@@ -2157,6 +2029,8 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     trail,
     pavilionGroup,
     trailVisual,
+    volumetricClouds,
+    mount3APavilion,
     setStylizedTreesVisible,
     setStylizedGrassVisible,
     update,

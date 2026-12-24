@@ -9,6 +9,14 @@ export const COMPANION_LIST = [
   { id: 'deer', unlockMins: 999, collectorOnly: true }
 ];
 
+// 陪伴物 R2 3A 雕塑手办级热替换插槽映射（待 Tripo 4 只陪伴物入库 R2 后自动无缝热替换旧拼装模型，并保留接地阴影与全部动画）
+export const COMPANION_3A_ASSET_REFS = Object.freeze({
+  traveler: 'companion.traveler_3a_v1',
+  cat: 'companion.cat_3a_v1',
+  dog: 'companion.dog_3a_v1',
+  deer: 'companion.deer_3a_v1'
+});
+
 // 3D 精工微型世界箱庭（5 位高精陶瓷感山中伴侣 + 搬星尘蚁队 + 夜光双生蘑菇 + 泪滴露珠 + 凤尾星尘蝶 + 柔光野花芽）
 export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 'traveler' }) {
   const group = new THREE.Group();
@@ -503,11 +511,71 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
   group.add(companionGroup);
 
   let activeCompanion = COMPANION_LIST.some((c) => c.id === initialCompanion) ? initialCompanion : 'traveler';
+  const companion3ASlots = {};
+  let boundAssetVault = null;
+  let boundPlanetId = '';
+  const attempted3ALoads = new Set();
+
+  function _syncCompanionVisibility() {
+    for (const [key, model] of Object.entries(companionModels)) {
+      const has3A = Boolean(companion3ASlots[key]);
+      model.visible = key === activeCompanion && !has3A;
+    }
+    for (const [key, slot] of Object.entries(companion3ASlots)) {
+      slot.visible = key === activeCompanion;
+    }
+  }
+
+  function mountCompanion3AModel(id, gltfScene) {
+    if (!id || !gltfScene || !companionModels[id]) return false;
+    if (companion3ASlots[id]) {
+      companionGroup.remove(companion3ASlots[id]);
+    }
+    const holder = new THREE.Group();
+    holder.name = `Companion3A_${id}`;
+    const clone = gltfScene.clone(true);
+    // 自动归一化高度至 ~0.24 并严格底部居中贴齐 contactShadow (y=0)
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    const targetH = id === 'deer' ? 0.27 : (id === 'traveler' ? 0.26 : 0.21);
+    const sc = targetH / Math.max(0.01, size.y);
+    clone.scale.multiplyScalar(sc);
+    clone.position.set(-center.x * sc, -box.min.y * sc, -center.z * sc);
+    clone.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    holder.add(clone);
+    companionGroup.add(holder);
+    companion3ASlots[id] = holder;
+    _syncCompanionVisibility();
+    return true;
+  }
+
+  function _tryLoadActive3ACompanion(id) {
+    const ref = COMPANION_3A_ASSET_REFS[id];
+    if (!ref || !boundAssetVault || companion3ASlots[id] || attempted3ALoads.has(ref)) return;
+    attempted3ALoads.add(ref);
+    boundAssetVault.load(ref, { planetId: boundPlanetId, parse: true }).then((gltf) => {
+      if (gltf?.scene) mountCompanion3AModel(id, gltf.scene);
+    }).catch(() => {});
+  }
+
+  function setAssetVault(assetVault, planetId = '') {
+    boundAssetVault = assetVault || null;
+    boundPlanetId = planetId || '';
+    _tryLoadActive3ACompanion(activeCompanion);
+  }
+
   function setCompanion(id) {
     activeCompanion = COMPANION_LIST.some((c) => c.id === id) ? id : 'traveler';
-    for (const [key, model] of Object.entries(companionModels)) {
-      model.visible = key === activeCompanion;
-    }
+    _syncCompanionVisibility();
+    _tryLoadActive3ACompanion(activeCompanion);
   }
   setCompanion(activeCompanion);
 
@@ -922,6 +990,18 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
       breathRingMat.opacity = 0;
     }
 
+    // 若当前伴侣已热替换为 R2 3A 雕塑级模型，同步保留呼吸、步态摇摆、崖边观星倾角与滑翔压坡动画
+    const active3A = companion3ASlots[activeCompanion];
+    if (active3A) {
+      const isMoving = !companionState.pauseTimer;
+      const walkSwing = isMoving ? Math.sin(time * 9.2) : 0;
+      const breathS = 1.0 + (breathMain - 0.5) * 0.045;
+      active3A.scale.set(breathS, 1.0 + (breathMain - 0.5) * 0.06, breathS);
+      active3A.position.y = Math.abs(walkSwing) * 0.014;
+      active3A.rotation.z = gliderGroup.visible ? Math.sin(time * 2.2) * 0.14 : walkSwing * 0.06;
+      active3A.rotation.x = companionState.pauseKind === 'stargaze' ? -0.14 : (gliderGroup.visible ? 0.18 : 0);
+    }
+
     if (antScatterTtl > 0) antScatterTtl = Math.max(0, antScatterTtl - 0.016);
     for (const a of ants) {
       a.scatter *= 0.94;
@@ -1065,6 +1145,8 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     group,
     interactTargets,
     setCompanion,
+    setAssetVault,
+    mountCompanion3AModel,
     setSurfaceSampler,
     setTrail,
     getCompanion: () => activeCompanion,

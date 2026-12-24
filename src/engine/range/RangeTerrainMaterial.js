@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getSharedPbrMaps, NATURAL_SEASONS } from '../naturalAAA.js';
+import { MOSS_FOUR_FACTOR_GLSL } from '../systems/MossEcologySystem.js';
 
 // 连续无缝山系 3A Triplanar PBR 材质（与原点孤山共享同源岩石/青苔/积雪调色与形态，
 // 并实时融合从 R2 私有仓解密的 Blender 4.5 KTX2 岩石微雕法线与 AO/粗糙度贴图）
@@ -45,6 +46,7 @@ export function createRangeTerrainMaterial({ biome, sharedUniforms, isMobile = f
     uStyleMidCol: { value: new THREE.Color(0x4ca64a) },
     uStyleRockCol: { value: new THREE.Color(0x4b5563) },
     uMistColor: { value: new THREE.Color(0x6d9bb5) },
+    uSunDir: sharedUniforms?.uSunDir || { value: new THREE.Vector3(0.52, 0.72, 0.45).normalize() },
     uTime: sharedUniforms?.uTime || { value: 0 }
   };
 
@@ -98,7 +100,9 @@ export function createRangeTerrainMaterial({ biome, sharedUniforms, isMobile = f
          uniform vec3 uStyleMidCol;
          uniform vec3 uStyleRockCol;
          uniform vec3 uMistColor;
+         uniform vec3 uSunDir;
          uniform float uTime;
+         ${MOSS_FOUR_FACTOR_GLSL}
 
          varying vec3 vRangeWPos;
          varying vec3 vRangeWNorm;
@@ -179,14 +183,25 @@ export function createRangeTerrainMaterial({ biome, sharedUniforms, isMobile = f
          vec3 mossNW = rTriNormal(uMossNor, vRangeWPos, rWN, rTriW, 0.72, 0.92);
 
          float aboveRoot = smoothstep(-0.14, 0.14, vRangeH);
+         float valleyHumidity = smoothstep(1.15, 0.12, vRangeH) * aboveRoot * 0.52;
          float cliffDrip = smoothstep(0.28, 0.48, rUp + (rMacro - 0.44) * 0.22) * smoothstep(-0.22, 0.18, vRangeH);
-         float vegMask = smoothstep(0.42, 0.62, rUp + (rMacro - 0.46) * 0.18) * aboveRoot;
+         float vegMask = computeFourFactorMossMask(
+           rWN,
+           uSunDir,
+           valleyHumidity,
+           rockArm.r,
+           0.0,
+           rMacro,
+           rFine,
+           aboveRoot
+         );
+         vec3 velvetMossAlb = applyVelvetMossSheen(mossAlb, rWN, normalize(cameraPosition - vRangeWPos), vegMask, rFine, 0.0);
 
-         vec3 alb = mix(rockAlb, mossAlb * vec3(0.76, 1.10, 0.78), cliffDrip * 0.62);
-         vec3 arm = mix(rockArm, mossArm, cliffDrip * 0.5);
-         vec3 worldN = normalize(mix(rockNW, mossNW, cliffDrip * 0.5));
+         vec3 alb = mix(rockAlb, velvetMossAlb * vec3(0.76, 1.08, 0.78), cliffDrip * 0.56);
+         vec3 arm = mix(rockArm, mossArm, cliffDrip * 0.46);
+         vec3 worldN = normalize(mix(rockNW, mossNW, cliffDrip * 0.46));
 
-         alb = mix(alb, mossAlb, vegMask);
+         alb = mix(alb, velvetMossAlb, vegMask);
          arm = mix(arm, mossArm, vegMask);
          worldN = normalize(mix(worldN, mossNW, vegMask));
 

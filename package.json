@@ -15,6 +15,7 @@
     "test:phase3": "node scripts/test-phase3.mjs",
     "test:v2": "node scripts/test-v2-living-mountain.mjs",
     "test:range": "node scripts/test-range-m1.mjs",
+    "test:p0": "node scripts/test-p0-env.mjs",
     "assets:build": "node scripts/build-private-assets.mjs",
     "assets:build:3a": "node scripts/blender-3a/pipeline.mjs",
     "assets:upload": "node scripts/upload-r2-assets.mjs"

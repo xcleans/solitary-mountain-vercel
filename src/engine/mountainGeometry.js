@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createMountainTrail } from './mountainTrail.js';
+import { applyCarvedTrailLedge } from './systems/TrailConformSystem.js';
 import { mulberry32 } from './seasons.js';
 
 export function smoothstep(edge0, edge1, x) {
@@ -369,21 +370,12 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       let y = field.sampleElevation(x, z, octaves) * falloff - edgeDrop;
       if (t > 0.9) y -= (t - 0.9) * 3.7 * (0.52 + Math.abs(noise3(x * 2.1, 1.0, z * 2.1, safeSeed)));
 
-      // 物理开挖山道阶台：沿路中心横向削平并下沉，形成自然开凿的山腰石道与切坡边沿
+      // 物理开挖山道阶台 + 外侧岩基护坡（TrailConformSystem：消除陡坡石板半悬空）
       let tw = 0;
       if (trail && t <= 0.88) {
-        const hit = trail.sampleNearestGround(x, z);
-        if (hit) {
-          const halfBed = hit.isBranch ? 0.082 : 0.108;
-          const cutOuter = hit.isBranch ? 0.19 : 0.24;
-          if (hit.dist < cutOuter) {
-            const roadFlat = smoothstep(cutOuter, halfBed, hit.dist);
-            const carveRecess = roadFlat * 0.028;
-            const targetY = hit.pathY - carveRecess;
-            y = y * (1 - roadFlat * 0.90) + targetY * (roadFlat * 0.90);
-            tw = smoothstep(cutOuter * 0.90, halfBed * 0.65, hit.dist);
-          }
-        }
+        const ledge = applyCarvedTrailLedge({ x, z, y, trail });
+        y = ledge.y;
+        tw = ledge.trailWeight;
       }
 
       if (y > maxPeakY) {
@@ -396,7 +388,8 @@ export function buildFloatingMountainGeometry(seed, detail = 'high', traits = nu
       const { lz } = field.toLocal(x, z);
       const sd = field.distanceToStream(x, z);
       const hw = field.streamHalfWidth(lz);
-      streamWeights.push(Math.max(0, 1 - sd / (hw * 2.3)));
+      // 扩大溪流湿润岸带范围（hw * 3.1），使水流两侧岩石出现自然深色湿润与反光过渡带
+      streamWeights.push(Math.max(0, 1 - sd / (hw * 3.1)));
       trailWeights.push(tw);
 
       if ((isHigh || isMobile) && r >= Math.floor(topRings * 0.14) && r <= Math.floor(topRings * 0.82) && i % 3 === 0 && y > 0.08 && sd > hw + 0.16) {

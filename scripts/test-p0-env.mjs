@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+
+import { resolvePrivateAsset } from '../api/_lib/assetVault.js';
+import { DEFAULT_STARTER_ASSETS } from '../api/_lib/worldBlueprint.js';
+import { buildFloatingMountainGeometry } from '../src/engine/mountainGeometry.js';
+import { COMPANION_3A_ASSET_REFS } from '../src/engine/microWorld.js';
+import {
+  createMossEcologySystem,
+  MOSS_FOUR_FACTOR_GLSL,
+  MOSS_SEASON_PALETTES
+} from '../src/engine/systems/MossEcologySystem.js';
+import {
+  applyCarvedTrailLedge,
+  createDeepBuriedFlagstoneGeometry,
+  createTrailGritPebbleGeometry,
+  sampleFourPointConformPose
+} from '../src/engine/systems/TrailConformSystem.js';
+import {
+  resolveCloudTierConfig,
+  VolumetricCloudSystem
+} from '../src/engine/systems/VolumetricCloudSystem.js';
+
+console.log('=== P0 三大环境系统 3A 模块化重构与主山质感升级自动化验收 ===');
+
+// 1. TrailConformSystem 校验（微削坡内切 + 外侧岩基托撑 + 4 点采坡半埋青石阶）
+const mockTrail = {
+  sampleNearestGround: () => ({ dist: 0.14, pathY: 0.80, isBranch: false })
+};
+const ledge = applyCarvedTrailLedge({ x: 0.4, z: 0.4, y: 0.62, trail: mockTrail });
+assert.ok(ledge.y > 0.62, 'Downhill outer shoulder must receive retaining embankment lift');
+assert.ok(ledge.trailWeight > 0, 'Trail weight must be positive inside cut band');
+
+const steepField = {
+  sampleSurfaceY: (x, z) => 0.80 - x * 0.45 + z * 0.32
+};
+const pose = sampleFourPointConformPose({
+  field: steepField,
+  x: 0.3,
+  z: 0.2,
+  tx: 0,
+  tz: 1,
+  halfWidth: 0.06,
+  halfLength: 0.04,
+  embedRatio: 0.40
+});
+assert.ok(Math.abs(pose.roll) > 0.08, '4-point conform pose must tilt roll to follow cross-slope');
+assert.ok(pose.y - 0.048 < pose.minEdgeY, 'Buried slab skirt must extend strictly below lowest corner terrain');
+
+const slabGeo = createDeepBuriedFlagstoneGeometry();
+const slabPos = slabGeo.attributes.position;
+let minSlabY = Infinity;
+for (let i = 0; i < slabPos.count; i++) minSlabY = Math.min(minSlabY, slabPos.getY(i));
+assert.ok(minSlabY <= -0.045, `Deep buried flagstone skirt must reach <= -0.045, got ${minSlabY}`);
+assert.ok(slabGeo.attributes.aSlabMoss, 'Flagstone geometry must carry aSlabMoss attribute');
+const gritGeo = createTrailGritPebbleGeometry();
+assert.ok(gritGeo.attributes.position.count > 10, 'Roadside grit pebble geometry valid');
+slabGeo.dispose();
+gritGeo.dispose();
+console.log('[PASS] 1. TrailConformSystem（微削坡内切 + 4 点采坡半埋青石阶 + 路缘石粒）通过');
+
+// 2. MossEcologySystem 校验（四因子丝绒青苔 GLSL + 3D 立体苔藓垫与微型蕨类 + 四季动态枯荣）
+assert.ok(MOSS_FOUR_FACTOR_GLSL.includes('computeFourFactorMossMask'), 'Missing 4-factor moss GLSL function');
+assert.ok(MOSS_FOUR_FACTOR_GLSL.includes('applyVelvetMossSheen'), 'Missing Velvet Sheen GLSL function');
+assert.ok(MOSS_SEASON_PALETTES.spring && MOSS_SEASON_PALETTES.winter.frost > 0.5, 'Season moss palettes valid');
+
+const { field } = buildFloatingMountainGeometry(482910, 'high');
+const testRoot = new THREE.Group();
+const mossSys = createMossEcologySystem({
+  rootGroup: testRoot,
+  field,
+  trail: field.trail,
+  seed: 482910,
+  isMobile: false
+});
+assert.ok(mossSys.cushionCount >= 40, `Expected >= 40 3D moss cushions, got ${mossSys.cushionCount}`);
+assert.ok(mossSys.fernCount >= 12, `Expected >= 12 3D micro-fern tufts, got ${mossSys.fernCount}`);
+mossSys.update({ seasonId: 'autumn', mountainVis: 1.0, ageLevel: 2 });
+mossSys.update({ seasonId: 'winter', mountainVis: 1.0, ageLevel: 3 });
+mossSys.dispose();
+console.log(`[PASS] 2. MossEcologySystem（四因子丝绒 GLSL + ${mossSys.cushionCount} 立体绒苔垫 + ${mossSys.fernCount} 微型蕨类）通过`);
+
+// 3. VolumetricCloudSystem 校验（QualityManager 分级 + 视差层数 + 双模式实例化）
+assert.equal(resolveCloudTierConfig('ultra', false).slices, 6);
+assert.equal(resolveCloudTierConfig('high', false).slices, 5);
+assert.equal(resolveCloudTierConfig('medium', false).slices, 3);
+assert.equal(resolveCloudTierConfig('low', false).slices, 2);
+assert.equal(resolveCloudTierConfig('ultra', true).slices, 3, 'Mobile must downshift to medium slice count');
+
+const cloudOrigin = new VolumetricCloudSystem({
+  parentGroup: testRoot,
+  mode: 'origin',
+  seed: 482910,
+  qualityTier: 'ultra',
+  isMobile: false
+});
+assert.equal(cloudOrigin.sliceCount, 6);
+cloudOrigin.update(1.5, 1, 1.0);
+cloudOrigin.dispose();
+
+const cloudRange = new VolumetricCloudSystem({
+  parentGroup: testRoot,
+  mode: 'range',
+  seed: 482910,
+  qualityTier: 'high',
+  isMobile: false
+});
+assert.equal(cloudRange.sliceCount, 5);
+cloudRange.update(2.2, 1, 1.0);
+cloudRange.dispose();
+console.log('[PASS] 3. VolumetricCloudSystem（4~6 层视差体积云 + 绕山流体偏移 + HG 银边 + 画质分级）通过');
+
+// 4. 陪伴物 4 个 R2 3A 热替换插槽注册校验
+for (const key of ['traveler', 'cat', 'dog', 'deer']) {
+  const ref = COMPANION_3A_ASSET_REFS[key];
+  assert.ok(ref && ref.startsWith('companion.'), `Missing 3A companion ref for ${key}`);
+  assert.ok(resolvePrivateAsset(ref)?.r2Key?.startsWith('companions/'), `Unregistered R2 vault ref: ${ref}`);
+  assert.ok(DEFAULT_STARTER_ASSETS.includes(ref), `Missing starter grant for ${ref}`);
+}
+console.log('[PASS] 4. 4 只核心陪伴物 R2 3A 热替换插槽（traveler / cat / dog / deer）注册完备');
+
+console.log('=== ALL P0 3A ENVIRONMENT & MAIN MOUNTAIN CHECKS PASSED ===');

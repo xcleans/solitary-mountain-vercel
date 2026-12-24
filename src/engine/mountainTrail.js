@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { mulberry32 } from './seasons.js';
+import {
+  createDeepBuriedFlagstoneGeometry,
+  createTrailGritPebbleGeometry,
+  sampleFourPointConformPose
+} from './systems/TrailConformSystem.js';
 
 // 「浮山立体多路线山径路网图（Nodes + Typed Edges）」生成器：
 // 1) 360° 环山青石主闭环（古亭石阶口 → 跨溪木拱桥 → 观景木栈台 → 山背望星坡 → 松林弯道 → 归亭）
@@ -897,8 +902,13 @@ function createFlagstonePBRMaterial(pbrMaps, sharedUniforms) {
            } else if (uMountainForm > 4.5) {
              stoneCol = mix(stoneCol, vec3(0.70, 0.78, 0.88), 0.45);
            }
-           vec3 mossEdgeCol = uMidColorA * vec3(0.32, 0.58, 0.32);
-           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.62);
+           vec3 mossEdgeCol = uMidColorA * vec3(0.30, 0.56, 0.30);
+           // 路缘石缝环境光遮蔽（Crevice AO）+ 丝绒边苔，消除石板“贴片感”
+           float creviceAo = mix(1.0, 0.56, smoothstep(0.42, 0.98, vSlabMoss));
+           stoneCol *= creviceAo;
+           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.68);
+           float velvetRim = pow(1.0 - max(dot(sV, sN), 0.0), 2.3) * slabMossEdge;
+           stoneCol += mossEdgeCol * velvetRim * 0.32;
            stoneCol *= mix(1.0, 0.58, slabWet * 0.85);
            stoneCol = mix(stoneCol, uTopColorA * 0.95, slabSnow * 0.60);
            diffuseColor.rgb = stoneCol;
@@ -1009,6 +1019,7 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
 
   const baseStepSpacing = mobile ? 0.105 : 0.082;
   const curbSpacing = mobile ? 0.28 : 0.18;
+  const gritSlots = [];
 
   for (const edge of trail.edges) {
     if (edge.kind !== 'stone_steps' || edge.totalLen < 0.08) continue;
@@ -1019,24 +1030,22 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
 
     while (dist < edge.totalLen - 0.03) {
       const u = dist / edge.totalLen;
-      const du = Math.min(0.035, 0.028 / Math.max(0.1, edge.totalLen));
       const p = edge.sampleAt(u);
-      const pPrev = edge.sampleAt(Math.max(0, u - du));
-      const pNext = edge.sampleAt(Math.min(1, u + du));
-      const ds = Math.max(0.001, Math.hypot(pNext.x - pPrev.x, pNext.z - pPrev.z));
-      const dy = pNext.y - pPrev.y;
-      const localSlope = Math.abs(dy / ds);
-      const rawPitch = -Math.atan2(dy, ds);
-      // 陡坡自动收缓俯仰角形成真实登峰石阶，缓坡则顺地形自然贴合
-      const pitch = rawPitch * (localSlope > 0.24 ? 0.56 : 0.86);
-      const yaw = Math.atan2(p.tx, p.tz);
       const perpX = -p.tz;
       const perpZ = p.tx;
 
       if (!isBlockedSpot(p.x, p.z, 0)) {
-        // 深嵌进开挖青石路床，仅露出约 0.0085 厚度，让底层 Poly Haven 苔石路床在石缝间自然透出
-        const carvedY = (p.y - 0.004) - 0.0272;
-        const doPair = !isBranch && !mobile && localSlope < 0.24 && rand() < 0.34;
+        const probePose = sampleFourPointConformPose({
+          field,
+          x: p.x,
+          z: p.z,
+          tx: p.tx,
+          tz: p.tz,
+          halfWidth: 0.055 * widthScale,
+          halfLength: 0.038,
+          embedRatio: 0.38
+        });
+        const doPair = !isBranch && !mobile && probePose.localSlope < 0.24 && rand() < 0.34;
 
         if (doPair) {
           for (const sgn of [-1, 1]) {
@@ -1044,41 +1053,87 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
             const sx = p.x + perpX * lat + p.tx * (rand() - 0.5) * 0.022;
             const sz = p.z + perpZ * lat + p.tz * (rand() - 0.5) * 0.022;
             if (isBlockedSpot(sx, sz, -0.01)) continue;
+            const pose = sampleFourPointConformPose({
+              field,
+              x: sx,
+              z: sz,
+              tx: p.tx,
+              tz: p.tz,
+              halfWidth: 0.036 * widthScale,
+              halfLength: 0.030,
+              embedRatio: 0.40
+            });
             slabSlots.push({
               x: sx,
-              y: carvedY + (rand() - 0.5) * 0.002,
+              y: pose.y,
               z: sz,
-              yaw: yaw + (rand() - 0.5) * 0.44,
-              pitch: pitch + (rand() - 0.5) * 0.05,
-              roll: (rand() - 0.5) * 0.06,
-              sx: (0.058 + rand() * 0.024) * widthScale,
-              sy: 0.88 + rand() * 0.22,
-              sz: 0.044 + rand() * 0.020,
+              yaw: pose.yaw + (rand() - 0.5) * 0.32,
+              pitch: pose.pitch + (rand() - 0.5) * 0.035,
+              roll: pose.roll + (rand() - 0.5) * 0.03,
+              sx: (0.058 + rand() * 0.022) * widthScale,
+              sy: 0.94 + rand() * 0.20,
+              sz: 0.044 + rand() * 0.018,
               tone: 0.72 + rand() * 0.30,
               cool: rand()
             });
           }
         } else {
-          const lat = (stepIdx % 2 === 0 ? 1 : -1) * (0.012 + rand() * 0.018) * widthScale;
+          const lat = (stepIdx % 2 === 0 ? 1 : -1) * (0.012 + rand() * 0.016) * widthScale;
           const sx = p.x + perpX * lat;
           const sz = p.z + perpZ * lat;
+          const pose = sampleFourPointConformPose({
+            field,
+            x: sx,
+            z: sz,
+            tx: p.tx,
+            tz: p.tz,
+            halfWidth: 0.058 * widthScale,
+            halfLength: 0.034,
+            embedRatio: probePose.localSlope > 0.26 ? 0.43 : 0.38
+          });
           slabSlots.push({
             x: sx,
-            y: carvedY + (rand() - 0.5) * 0.0022,
+            y: pose.y,
             z: sz,
-            yaw: yaw + (rand() - 0.5) * 0.30,
-            pitch: pitch + (rand() - 0.5) * 0.045,
-            roll: (rand() - 0.5) * 0.055,
-            sx: (0.092 + rand() * 0.036) * widthScale,
-            sy: 0.90 + rand() * 0.24,
-            sz: (0.044 + rand() * 0.020) * (localSlope > 0.28 ? 0.92 : 1.04),
+            yaw: pose.yaw + (rand() - 0.5) * 0.24,
+            pitch: pose.pitch + (rand() - 0.5) * 0.03,
+            roll: pose.roll + (rand() - 0.5) * 0.03,
+            sx: (0.092 + rand() * 0.032) * widthScale,
+            sy: 0.96 + rand() * 0.22,
+            sz: (0.044 + rand() * 0.018) * (pose.localSlope > 0.28 ? 0.92 : 1.04),
             tone: 0.70 + rand() * 0.32,
             cool: rand()
           });
         }
+
+        // 在石阶缝隙与路肩随机压入细碎路缘石粒，进一步柔化石板与坡面交界
+        if (!mobile && rand() < 0.55) {
+          const gSide = rand() > 0.5 ? 1 : -1;
+          const gLat = gSide * ((isBranch ? 0.068 : 0.092) + rand() * 0.034);
+          const gx = p.x + perpX * gLat + p.tx * (rand() - 0.5) * 0.04;
+          const gz = p.z + perpZ * gLat + p.tz * (rand() - 0.5) * 0.04;
+          if (!isBlockedSpot(gx, gz, -0.01)) {
+            const gy = field.sampleSurfaceY(gx, gz, 3);
+            if (Number.isFinite(gy) && gy > 0.04) {
+              gritSlots.push({
+                x: gx,
+                y: gy - 0.004,
+                z: gz,
+                yaw: rand() * Math.PI * 2,
+                pitch: (rand() - 0.5) * 0.4,
+                roll: (rand() - 0.5) * 0.4,
+                sx: 0.75 + rand() * 0.95,
+                sy: 0.65 + rand() * 0.65,
+                sz: 0.75 + rand() * 0.95,
+                tone: 0.68 + rand() * 0.30,
+                cool: rand()
+              });
+            }
+          }
+        }
       }
 
-      const slopePace = localSlope > 0.26 ? 0.84 : 1.0;
+      const slopePace = p.y > 0.75 ? 0.86 : 1.0;
       dist += baseStepSpacing * slopePace * (0.84 + rand() * 0.34);
       stepIdx++;
     }
@@ -1123,7 +1178,7 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
   instDummy.rotation.order = 'YXZ';
 
   if (slabSlots.length > 0) {
-    const slabGeo = createBeveledFlagstoneGeometry();
+    const slabGeo = createDeepBuriedFlagstoneGeometry();
     disposableGeos.push(slabGeo);
     const slabInst = new THREE.InstancedMesh(slabGeo, flagstoneMat, slabSlots.length);
     slabInst.castShadow = !mobile;
@@ -1169,6 +1224,29 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     curbInst.instanceMatrix.needsUpdate = true;
     if (curbInst.instanceColor) curbInst.instanceColor.needsUpdate = true;
     group.add(curbInst);
+  }
+
+  if (gritSlots.length > 0) {
+    const gritGeo = createTrailGritPebbleGeometry();
+    disposableGeos.push(gritGeo);
+    const gritInst = new THREE.InstancedMesh(gritGeo, flagstoneMat, gritSlots.length);
+    gritInst.receiveShadow = !mobile;
+    gritSlots.forEach((gr, idx) => {
+      instDummy.position.set(gr.x, gr.y, gr.z);
+      instDummy.rotation.set(gr.pitch, gr.yaw, gr.roll);
+      instDummy.scale.set(gr.sx, gr.sy, gr.sz);
+      instDummy.updateMatrix();
+      gritInst.setMatrixAt(idx, instDummy.matrix);
+      instColor.setRGB(
+        gr.tone * (0.88 + gr.cool * 0.08),
+        gr.tone * (0.94 + gr.cool * 0.04),
+        gr.tone * (0.96 - gr.cool * 0.04)
+      );
+      gritInst.setColorAt(idx, instColor);
+    });
+    gritInst.instanceMatrix.needsUpdate = true;
+    if (gritInst.instanceColor) gritInst.instanceColor.needsUpdate = true;
+    group.add(gritInst);
   }
 
   // 1b) 沿主环弯道与桥口稀疏点缀「古石微光路灯柱」，勾勒环山步道的蜿蜒走向与夜间温暖层次

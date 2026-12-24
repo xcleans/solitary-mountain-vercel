@@ -21,7 +21,8 @@ import {
 } from '../naturalAAA.js';
 import { mulberry32 } from '../seasons.js';
 import { createSoftParticleTexture } from '../core/particleTextures.js';
-import { buildMountainTrailGroup, createMountainTrail } from '../mountainTrail.js';
+import { buildMountainTrailGroup, createMountainTrail, applyMountainHarmonizedShader } from '../mountainTrail.js';
+import { createMossEcologySystem } from '../systems/MossEcologySystem.js';
 import { createLivingMountainField } from '../terrain/LivingMountainField.js';
 import { RecastNavTrailSystem } from '../terrain/RecastNavTrailSystem.js';
 import { TerrainField } from '../terrain/TerrainField.js';
@@ -53,6 +54,10 @@ export class MountainBiome {
     this.aaaMountainMaterial = null;
     this.aaaTrees = null;
     this.aaaFlora = null;
+    this.mossEcology = null;
+    this.originHeroRocks = null;
+    this._cached3AAssets = null;
+    this._qualityTier = 'high';
     this._trailMapTex = null;
     this._activeField = null;
     this._activeBiome = null;
@@ -78,11 +83,12 @@ export class MountainBiome {
     this._particleTex = null;
   }
 
-  mount({ scene, rootGroup, renderer, isMobile, seed, traits }) {
+  mount({ scene, rootGroup, renderer, isMobile, seed, traits, qualityTier = 'high' }) {
     this.scene = scene;
     this.rootGroup = rootGroup;
     this.renderer = renderer;
     this.isMobile = Boolean(isMobile);
+    this._qualityTier = qualityTier || (isMobile ? 'medium' : 'high');
     this._particleTex = createSoftParticleTexture();
     this.waterfallFx = new VoidWaterfallFx({ rootGroup: this.rootGroup, particleTex: this._particleTex });
     this.waterHydrology = new WaterHydrologyV2({
@@ -192,6 +198,19 @@ export class MountainBiome {
       this.rootGroup.add(this.aaaFlora.group);
     }
 
+    // 5b) 重建 3D 立体苔藓垫与微型蕨类贴合新山道与新地形
+    if (this.mossEcology) {
+      this.mossEcology.dispose();
+      this.mossEcology = createMossEcologySystem({
+        rootGroup: this.rootGroup,
+        field: this.livingField,
+        trail: nextTrail,
+        seed: this._lastSeed,
+        sharedUniforms: this.shaderUniforms,
+        isMobile: this.isMobile
+      });
+    }
+
     // 6) 通知外部子系统（伴侣 AI 平滑切轨 + 建筑重新贴地）
     this.livingField.notifyChanged(dirtyBounds);
     this.onLivingMountainSynced?.(nextTrail);
@@ -270,7 +289,8 @@ export class MountainBiome {
       traits,
       sharedUniforms: this.shaderUniforms,
       mobile: this.isMobile,
-      pbrMaps: getSharedPbrMaps(this.isMobile)
+      pbrMaps: getSharedPbrMaps(this.isMobile),
+      qualityTier: this._qualityTier
     });
     this.ecologySystem.setStylizedGrassVisible?.(false);
     if (!this.isMobile) {
@@ -284,6 +304,15 @@ export class MountainBiome {
     this.floraGroup = this.ecologySystem.hitGroup;
     this.rootGroup.add(this.ecologySystem.group);
 
+    this.mossEcology = createMossEcologySystem({
+      rootGroup: this.rootGroup,
+      field: this.livingField,
+      trail: this.ecologySystem.trail,
+      seed,
+      sharedUniforms: this.shaderUniforms,
+      isMobile: this.isMobile
+    });
+
     this.aaaTrees = buildRealisticBranchingTrees(seed, this.livingField, field.trail, this._activeBiome, this.shaderUniforms, this.isMobile);
     this.aaaTrees.group.visible = false;
     this.rootGroup.add(this.aaaTrees.group);
@@ -292,6 +321,99 @@ export class MountainBiome {
     this.rootGroup.add(this.aaaFlora.group);
 
     this._buildCompanionIslets(seed, traits);
+    if (this._cached3AAssets) {
+      this.applyOrigin3AAssets(this._cached3AAssets);
+    }
+  }
+
+  // 主山复用 R2 私有 Tripo 3A 雕塑级飞檐古亭与陡崖奇岩（离线保留原典兜底，在线解密后无缝热升级）
+  applyOrigin3AAssets({ pavilionGltf = null, rockGltf = null } = {}) {
+    this._cached3AAssets = {
+      pavilionGltf: pavilionGltf || this._cached3AAssets?.pavilionGltf || null,
+      rockGltf: rockGltf || this._cached3AAssets?.rockGltf || null
+    };
+    if (this._cached3AAssets.pavilionGltf?.scene && this.ecologySystem?.mount3APavilion) {
+      this.ecologySystem.mount3APavilion(this._cached3AAssets.pavilionGltf.scene);
+    }
+    if (this._cached3AAssets.rockGltf?.scene && this.livingField) {
+      this._mountOriginHeroCliffRocks(this._cached3AAssets.rockGltf.scene);
+    }
+  }
+
+  _mountOriginHeroCliffRocks(rockScene) {
+    if (this.originHeroRocks) {
+      this.originHeroRocks.material?.dispose?.();
+      this.rootGroup?.remove(this.originHeroRocks);
+      this.originHeroRocks = null;
+    }
+    let sampleMesh = null;
+    rockScene.traverse((o) => {
+      if (!sampleMesh && o.isMesh && o.geometry) sampleMesh = o;
+    });
+    if (!sampleMesh || !this.livingField) return;
+
+    const field = this.livingField;
+    const trail = this.ecologySystem?.trail;
+    const pav = field.pavilionSpot;
+    const rand = mulberry32((Math.abs(Number(this._lastSeed) || 1) * 541 + 83) >>> 0);
+    const placements = [];
+    const maxRocks = this.isMobile ? 4 : 8;
+
+    for (let i = 0; i < 64 && placements.length < maxRocks; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = 0.85 + rand() * 0.86;
+      const wx = Math.cos(a) * r;
+      const wz = Math.sin(a) * r;
+      if (pav && Math.hypot(wx - pav.x, wz - pav.z) < 0.42) continue;
+      if (field.distanceToStream && field.distanceToStream(wx, wz) < 0.24) continue;
+      if (trail?.sampleNearestGround) {
+        const hit = trail.sampleNearestGround(wx, wz);
+        if (hit && hit.dist < 0.24) continue;
+      }
+      const wy = field.sampleSurfaceY(wx, wz, 3);
+      if (!Number.isFinite(wy) || wy < 0.14 || wy > 1.42) continue;
+      const eps = 0.06;
+      const nx = field.sampleSurfaceY(wx - eps, wz, 3) - field.sampleSurfaceY(wx + eps, wz, 3);
+      const nz = field.sampleSurfaceY(wx, wz - eps, 3) - field.sampleSurfaceY(wx, wz + eps, 3);
+      const nLen = Math.hypot(nx, 2 * eps, nz) || 1;
+      const ny = (2 * eps) / nLen;
+      if (ny > 0.66) continue;
+
+      const sc = 0.28 + rand() * 0.22;
+      const embed = sc * 0.42;
+      placements.push({
+        x: wx - (nx / nLen) * embed,
+        y: wy - embed * 0.72,
+        z: wz - (nz / nLen) * embed,
+        rx: (rand() - 0.5) * 0.22,
+        ry: a + rand() * 1.4,
+        rz: (rand() - 0.5) * 0.22,
+        sx: sc * 1.12,
+        sy: sc * 0.92,
+        sz: sc * 1.04
+      });
+    }
+    if (!placements.length) return;
+
+    const rMat = sampleMesh.material.clone();
+    if (typeof rMat.roughness === 'number') rMat.roughness = Math.max(rMat.roughness, 0.84);
+    if (typeof rMat.metalness === 'number') rMat.metalness = Math.min(rMat.metalness, 0.05);
+    applyMountainHarmonizedShader(rMat, this.shaderUniforms, { rockMix: 0.48, snowMix: 0.76, rimBoost: 0.14 });
+
+    const inst = new THREE.InstancedMesh(sampleMesh.geometry, rMat, placements.length);
+    inst.castShadow = !this.isMobile;
+    inst.receiveShadow = !this.isMobile;
+    const dummy = new THREE.Object3D();
+    placements.forEach((p, idx) => {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(p.rx, p.ry, p.rz);
+      dummy.scale.set(p.sx, p.sy, p.sz);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx, dummy.matrix);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    this.rootGroup.add(inst);
+    this.originHeroRocks = inst;
   }
 
   _buildCompanionIslets(seed, traits) {
@@ -419,6 +541,11 @@ export class MountainBiome {
       mountainVis,
       stylePreset,
       flowerHex: sp.flower || seasonA.particleHex || 0x9bf6ff
+    });
+    this.mossEcology?.update({
+      seasonId: seasonA.id,
+      mountainVis,
+      ageLevel: state.ageLevel || 0
     });
 
     hemiLight.color.setHex(isCosmicSkyStyle ? seasonA.ambientHex : 0xeaf4ff);
@@ -556,6 +683,15 @@ export class MountainBiome {
       this.rootGroup?.remove(this.aaaFlora.group);
       this.aaaFlora.dispose();
       this.aaaFlora = null;
+    }
+    if (this.mossEcology) {
+      this.mossEcology.dispose();
+      this.mossEcology = null;
+    }
+    if (this.originHeroRocks) {
+      this.originHeroRocks.material?.dispose?.();
+      this.rootGroup?.remove(this.originHeroRocks);
+      this.originHeroRocks = null;
     }
     if (this.aaaMountainMaterial) {
       this.aaaMountainMaterial.dispose();

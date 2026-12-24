@@ -43,6 +43,7 @@ export class HexChunkManager {
     particleTex,
     getSharedUniforms,
     getOriginBiome,
+    qualityTier = 'high',
     isMobile = false,
     onStateChange,
     onChunkUnlocked
@@ -85,6 +86,8 @@ export class HexChunkManager {
       rootGroup: this.rangeGroup,
       cloudTex,
       particleTex,
+      sharedUniforms: getSharedUniforms?.() || null,
+      qualityTier,
       isMobile
     });
 
@@ -673,7 +676,8 @@ export class HexChunkManager {
       this.cloudVeil.syncPalette({
         mistLight: shared.uMistColA?.value,
         mistShadow: shared.uMistColB?.value,
-        horizonCol: shared.uSkyHorizon?.value
+        horizonCol: shared.uSkyHorizon?.value,
+        sunDir: shared.uSunDir?.value
       });
     }
   }

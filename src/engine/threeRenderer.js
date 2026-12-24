@@ -263,6 +263,7 @@ export class ThreeWebGLRenderer {
         rootGroup: this.rootGroup,
         renderer: this.renderer,
         isMobile: this.isMobile,
+        qualityTier: this.qualityManager.tier,
         seed: targetSeed,
         traits
       });
@@ -324,6 +325,7 @@ export class ThreeWebGLRenderer {
       rootGroup: this.rootGroup,
       renderer: this.renderer,
       isMobile: this.isMobile,
+      qualityTier: this.qualityManager.tier,
       seed: this.state.currentSeed,
       traits: this._getActiveTraits()
     });
@@ -491,7 +493,25 @@ export class ThreeWebGLRenderer {
         this._initHexRangeAsync(this._hexRangeInitParams);
       }
     }
+    // 主山 3A 私有资产复用（Tripo 飞檐古亭 + 陡崖奇岩）与陪伴物 3A 热替换插槽异步拉取（离线自动优雅回退）
+    const resolvedPid = planetId || `FS-26-${seed ?? this.state.currentSeed ?? 0}`;
+    this._prefetchOrigin3AAssets(resolvedPid);
+    this.microWorld?.setAssetVault?.(this.assetVault, resolvedPid);
     return snap;
+  }
+
+  _prefetchOrigin3AAssets(planetId) {
+    if (!this.assetVault || this.disposed) return;
+    this._originVaultPlanetId = planetId;
+    const refs = ['range.poi.tripo_pavilion_v1', 'range.kit.tripo_hero_rock_v1'];
+    this.assetVault.prefetch(refs, { planetId, parse: true }).then((res) => {
+      if (this.disposed) return;
+      const pavilionGltf = res?.['range.poi.tripo_pavilion_v1'] || this.assetVault.getCached('range.poi.tripo_pavilion_v1');
+      const rockGltf = res?.['range.kit.tripo_hero_rock_v1'] || this.assetVault.getCached('range.kit.tripo_hero_rock_v1');
+      if (pavilionGltf || rockGltf) {
+        this.activeBiome?.applyOrigin3AAssets?.({ pavilionGltf, rockGltf });
+      }
+    }).catch(() => {});
   }
 
   _isRangeContextActive() {
@@ -539,6 +559,7 @@ export class ThreeWebGLRenderer {
         particleTex: this.particleTex,
         getSharedUniforms: () => this.activeBiome?.shaderUniforms || null,
         getOriginBiome: () => this.activeBiome || null,
+        qualityTier: this.qualityManager.tier,
         isMobile: this.isMobile,
         onStateChange: (stats) => this.callbacks.onRangeStateChange?.(stats),
         onChunkUnlocked: (info) => {
@@ -598,6 +619,9 @@ export class ThreeWebGLRenderer {
         });
       }
       this._syncBiomeGeometryRefs();
+      if (this._originVaultPlanetId) {
+        this.microWorld?.setAssetVault?.(this.assetVault, this._originVaultPlanetId);
+      }
     }).catch(() => {
       this._microLoading = false;
     });
@@ -871,23 +895,9 @@ export class ThreeWebGLRenderer {
   }
 
   _buildAgeMarks() {
-    const mossCnt = 36;
-    const mPos = new Float32Array(mossCnt * 3);
-    for (let i = 0; i < mossCnt; i++) {
-      const a = i * 1.37;
-      const r = 0.65 + (i % 5) * 0.18;
-      mPos[i * 3] = Math.cos(a) * r;
-      mPos[i * 3 + 1] = 0.45 + (i % 4) * 0.24;
-      mPos[i * 3 + 2] = Math.sin(a) * r;
-    }
-    const mGeo = new THREE.BufferGeometry();
-    mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
-    this.ageMossMat = new THREE.PointsMaterial({
-      color: 0x6ee7b7, size: 0.13, map: this.particleTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
-    });
-    this.ageMossPoints = new THREE.Points(mGeo, this.ageMossMat);
-    this.ageMossPoints.visible = false;
-    this.rootGroup.add(this.ageMossPoints);
+    // 旧版 36 颗悬浮粒子 ageMossPoints 已由 MountainBiome 内的 3D 立体苔藓生态（MossEcologySystem）全面取代
+    this.ageMossPoints = null;
+    this.ageMossMat = null;
 
     this.ageSunHaloMat = new THREE.MeshBasicMaterial({
       color: 0xfde68a, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
@@ -993,7 +1003,10 @@ export class ThreeWebGLRenderer {
     this._pendingCompanionId = id || 'traveler';
     this.microWorld?.setCompanion(this._pendingCompanionId);
   }
-  setAgeLevel(level = 0) { this.ageLevel = Math.max(0, Math.min(3, Number(level || 0))); }
+  setAgeLevel(level = 0) {
+    this.ageLevel = Math.max(0, Math.min(3, Number(level || 0)));
+    this.state.ageLevel = this.ageLevel;
+  }
 
   rebuildForSeed(seed, relics = [], opts = {}) {
     if (!this.activeBiome) {

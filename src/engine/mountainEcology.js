@@ -1648,13 +1648,15 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     pavilionLight.intensity = (stylePreset.id === 'inkWash' ? 0.85 : (stylePreset.id === 'animeScenic' ? 1.15 : 1.75)) * mountainVis;
     const snowOff = sharedUniforms?.uSnowLineOffset?.value ?? 0.1;
     trailVisual.updateTheme(stylePreset.id || 'ethereal', snowOff);
-    // 古亭柱色与屋瓦同步融入画风与冬雪氛围
+    // 古亭青石台基（及兼容材质）同步融入画风与冬雪氛围
     const pMats = pavilionGroup.userData?.materials;
     if (pMats) {
       const isWinter = snowOff < -0.4;
       const colHex = stylePreset.id === 'inkWash' ? 0x5c3832 : (stylePreset.id === 'animeScenic' ? 0x8a3d34 : 0x5c3c3d);
-      pMats.cinnabarWood.color.setHex(colHex);
-      pMats.roofTile.color.setHex(isWinter ? 0x9fb5cc : (stylePreset.id === 'inkWash' ? 0x26323b : 0x1e2e40));
+      pMats.cinnabarWood?.color?.setHex(colHex);
+      pMats.roofTile?.color?.setHex(isWinter ? 0x9fb5cc : (stylePreset.id === 'inkWash' ? 0x26323b : 0x1e2e40));
+      pMats.stoneBase?.color?.setHex(isWinter ? 0x9aaec2 : (stylePreset.id === 'inkWash' ? 0x4b545c : 0x4b5869));
+      pMats.paleStone?.color?.setHex(isWinter ? 0xb7c9da : (stylePreset.id === 'inkWash' ? 0x626c70 : 0x626e78));
     }
     const lPivot = pavilionGroup.userData?.lanternPivot;
     if (lPivot) {

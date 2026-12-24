@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { resolvePrivateAsset } from '../api/_lib/assetVault.js';
 import { DEFAULT_STARTER_ASSETS } from '../api/_lib/worldBlueprint.js';
 import { buildFloatingMountainGeometry } from '../src/engine/mountainGeometry.js';
+import { createMountainEcosystem, createSharedEcologyUniforms, ART_STYLE_PRESETS } from '../src/engine/mountainEcology.js';
 import { COMPANION_3A_ASSET_REFS } from '../src/engine/microWorld.js';
 import {
   createMossEcologySystem,
@@ -146,5 +147,22 @@ for (const key of ['traveler', 'cat', 'dog', 'panda', 'deer']) {
   }
 }
 console.log(`[PASS] 4. 全部 5 只陪伴物 R2 3A 骨骼手办插槽与动画轨道校验通过（本地 KTX2+Draco+Skins+Anim ${checkedLocalCompanions}/5）`);
+
+// 5. 主山生态完整装配 + 多画风 update() 运行时烟雾校验（覆盖古藤蔓桥、青石台基、真 3D 体积云）
+const ecoUniforms = createSharedEcologyUniforms();
+const ecoSys = createMountainEcosystem({
+  seed: 482910,
+  field,
+  traits: { forest: 0.6 },
+  sharedUniforms: ecoUniforms,
+  mobile: false,
+  pbrMaps: null,
+  qualityTier: 'high'
+});
+for (const preset of Object.values(ART_STYLE_PRESETS)) {
+  ecoSys.update({ time: 1.2, dir: 1, mountainVis: 1.0, stylePreset: preset, flowerHex: preset.flower });
+}
+ecoSys.dispose();
+console.log('[PASS] 5. createMountainEcosystem 装配 + 全画风 update() 烟雾校验通过（0 运行时异常）');
 
 console.log('=== ALL P0 3A ENVIRONMENT & MAIN MOUNTAIN CHECKS PASSED ===');

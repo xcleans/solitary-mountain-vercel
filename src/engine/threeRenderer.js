@@ -503,13 +503,27 @@ export class ThreeWebGLRenderer {
   _prefetchOrigin3AAssets(planetId) {
     if (!this.assetVault || this.disposed) return;
     this._originVaultPlanetId = planetId;
-    const refs = ['range.poi.tripo_pavilion_v1', 'range.kit.tripo_hero_rock_v1'];
+    const compId = this._pendingCompanionId || 'traveler';
+    const compRefMap = {
+      traveler: 'companion.traveler_3a_v1',
+      cat: 'companion.cat_3a_v1',
+      dog: 'companion.dog_3a_v1',
+      deer: 'companion.deer_3a_v1'
+    };
+    const activeCompRef = compRefMap[compId] || null;
+    const refs = ['range.poi.tripo_pavilion_v1', 'range.kit.tripo_hero_rock_v1', ...(activeCompRef ? [activeCompRef] : [])];
     this.assetVault.prefetch(refs, { planetId, parse: true }).then((res) => {
       if (this.disposed) return;
       const pavilionGltf = res?.['range.poi.tripo_pavilion_v1'] || this.assetVault.getCached('range.poi.tripo_pavilion_v1');
       const rockGltf = res?.['range.kit.tripo_hero_rock_v1'] || this.assetVault.getCached('range.kit.tripo_hero_rock_v1');
       if (pavilionGltf || rockGltf) {
         this.activeBiome?.applyOrigin3AAssets?.({ pavilionGltf, rockGltf });
+      }
+      if (activeCompRef) {
+        const compGltf = res?.[activeCompRef] || this.assetVault.getCached(activeCompRef);
+        if (compGltf?.scene && this.microWorld?.mountCompanion3AModel) {
+          this.microWorld.mountCompanion3AModel(compId, compGltf.scene);
+        }
       }
     }).catch(() => {});
   }

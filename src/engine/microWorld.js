@@ -514,7 +514,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
   const companion3ASlots = {};
   let boundAssetVault = null;
   let boundPlanetId = '';
-  const attempted3ALoads = new Set();
+  const inFlight3ALoads = new Set();
 
   function _syncCompanionVisibility() {
     for (const [key, model] of Object.entries(companionModels)) {
@@ -575,11 +575,18 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
 
   function _tryLoadActive3ACompanion(id) {
     const ref = COMPANION_3A_ASSET_REFS[id];
-    if (!ref || !boundAssetVault || companion3ASlots[id] || attempted3ALoads.has(ref)) return;
-    attempted3ALoads.add(ref);
+    if (!ref || !boundAssetVault || companion3ASlots[id] || inFlight3ALoads.has(ref)) return;
+    const cached = boundAssetVault.getCached?.(ref);
+    if (cached?.scene) {
+      mountCompanion3AModel(id, cached.scene);
+      return;
+    }
+    inFlight3ALoads.add(ref);
     boundAssetVault.load(ref, { planetId: boundPlanetId, parse: true }).then((gltf) => {
       if (gltf?.scene) mountCompanion3AModel(id, gltf.scene);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      inFlight3ALoads.delete(ref);
+    });
   }
 
   function setAssetVault(assetVault, planetId = '') {

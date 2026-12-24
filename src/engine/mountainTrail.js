@@ -902,13 +902,13 @@ function createFlagstonePBRMaterial(pbrMaps, sharedUniforms) {
            } else if (uMountainForm > 4.5) {
              stoneCol = mix(stoneCol, vec3(0.70, 0.78, 0.88), 0.45);
            }
-           vec3 mossEdgeCol = uMidColorA * vec3(0.30, 0.56, 0.30);
-           // 路缘石缝环境光遮蔽（Crevice AO）+ 丝绒边苔，消除石板“贴片感”
-           float creviceAo = mix(1.0, 0.56, smoothstep(0.42, 0.98, vSlabMoss));
+           vec3 mossEdgeCol = uMidColorA * vec3(0.22, 0.40, 0.22);
+           // 路缘石缝环境光遮蔽（Crevice AO）+ 克制暗翠边苔，保留冷峻花岗青石质感
+           float creviceAo = mix(1.0, 0.54, smoothstep(0.42, 0.98, vSlabMoss));
            stoneCol *= creviceAo;
-           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.68);
-           float velvetRim = pow(1.0 - max(dot(sV, sN), 0.0), 2.3) * slabMossEdge;
-           stoneCol += mossEdgeCol * velvetRim * 0.32;
+           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.34);
+           float velvetRim = pow(1.0 - max(dot(sV, sN), 0.0), 2.5) * slabMossEdge;
+           stoneCol += mossEdgeCol * velvetRim * 0.16;
            stoneCol *= mix(1.0, 0.58, slabWet * 0.85);
            stoneCol = mix(stoneCol, uTopColorA * 0.95, slabSnow * 0.60);
            diffuseColor.rgb = stoneCol;

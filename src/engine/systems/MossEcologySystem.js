@@ -184,8 +184,8 @@ export function createMossEcologySystem({
     const y = sampleY(x, z);
     if (!Number.isFinite(y) || y < 0.06 || y > 1.48) return;
     const n = sampleNormal(x, z);
-    if (n.y < 0.42) return;
-    const sc = (0.72 + rand() * 0.72) * scaleMul;
+    if (n.y < 0.52) return;
+    const sc = (0.68 + rand() * 0.66) * scaleMul;
     cushionPlacements.push({ x, y: y - 0.008 * sc, z, n, yaw: rand() * Math.PI * 2, sc, shade: 0.78 + rand() * 0.34 });
     if (addFern && n.y > 0.56) {
       fernPlacements.push({

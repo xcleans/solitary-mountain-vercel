@@ -82,17 +82,19 @@ export function sampleFourPointConformPose({
   const localSlope = Math.abs(dyForward / spanForward);
   const crossSlope = dySide / spanSide;
 
-  // 陡坡时略收缓踏面俯仰角（保留天然台阶感），横滚角紧贴左右坡差防止一侧悬空
+  // 陡坡时兼顾踏面台阶感与崖壁贴合，防止极陡崖壁石板向外探出
   const rawPitch = -Math.atan2(dyForward, spanForward);
-  const pitch = rawPitch * (localSlope > 0.24 ? 0.58 : 0.88);
-  const roll = Math.max(-0.46, Math.min(0.46, Math.atan2(dySide, spanSide) * 0.86));
+  const pitchFactor = localSlope > 0.52 ? 0.78 : (localSlope > 0.24 ? 0.64 : 0.88);
+  const pitch = rawPitch * pitchFactor;
+  const roll = Math.max(-0.48, Math.min(0.48, Math.atan2(dySide, spanSide) * 0.88));
   const yaw = Math.atan2(fx, fz);
 
-  // 关键防悬空保障：以 4 点最低地表角高与中心高加权下沉，使石板底裙 30%~45% 牢牢埋入山岩内
+  // 关键防悬空保障：以 4 点最低地表角高与中心高加权下沉，陡坡额外深埋使石板紧咬崖面
   const minEdgeY = Math.min(yFront, yBack, yLeft, yRight);
   const avg4Y = (yFront + yBack + yLeft + yRight) * 0.25;
   const exposedTop = slabThickness * (1.0 - safeEmbed);
-  const anchoredTopY = Math.min(yCenter, avg4Y * 0.72 + minEdgeY * 0.28) + exposedTop * 0.24;
+  const steepSink = Math.min(0.022, Math.max(0, localSlope - 0.36) * 0.030);
+  const anchoredTopY = Math.min(yCenter, avg4Y * 0.70 + minEdgeY * 0.30) + exposedTop * 0.22 - steepSink;
 
   // 石板在局部几何中顶面位于 y ≈ +0.008，底裙深达 -0.048（总厚 ~0.056）
   const embedY = anchoredTopY - 0.008 - Math.max(0, Math.abs(crossSlope) * halfWidth * 0.28);
@@ -155,12 +157,12 @@ export function createDeepBuriedFlagstoneGeometry() {
     moss.push(0.68);
   }
 
-  // Ring 3: 深埋护坡岩座（向下深入 -0.048，占整块厚度 ~42%，任何陡坡视角绝不悬空露底）
+  // Ring 3: 内收深埋护坡岩座（向下深入 -0.048 且略微内收 0.94，极陡悬崖不向外翻边、绝不悬空露底）
   for (let i = 0; i < n; i++) {
     const [cx, cz] = contour[i];
-    pos.push(cx * 1.12, -0.048, cz * 1.12);
-    uvs.push(0.5 + cx * 0.50, 0.5 + cz * 0.50);
-    moss.push(1.0);
+    pos.push(cx * 0.94, -0.048, cz * 0.94);
+    uvs.push(0.5 + cx * 0.44, 0.5 + cz * 0.44);
+    moss.push(0.85);
   }
 
   for (let i = 0; i < n; i++) {

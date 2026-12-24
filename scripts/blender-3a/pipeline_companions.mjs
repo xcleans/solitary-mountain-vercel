@@ -19,7 +19,8 @@ const ASSETS = [
   { src: 'tripo_companion_traveler_v1.glb', out: 'traveler_3a_v1.glb', qa: 'companion_traveler_3a_v1.png', texSize: 512 },
   { src: 'tripo_companion_cat_v1.glb', out: 'cat_3a_v1.glb', qa: 'companion_cat_3a_v1.png', texSize: 512 },
   { src: 'tripo_companion_dog_v1.glb', out: 'dog_3a_v1.glb', qa: 'companion_dog_3a_v1.png', texSize: 512 },
-  { src: 'tripo_companion_deer_v1.glb', out: 'deer_3a_v1.glb', qa: 'companion_deer_3a_v1.png', texSize: 512 }
+  { src: 'tripo_companion_deer_v1.glb', out: 'deer_3a_v1.glb', qa: 'companion_deer_3a_v1.png', texSize: 512 },
+  { src: null, out: 'panda_3a_v1.glb', qa: 'companion_panda_3a_v1.png', texSize: 512 }
 ];
 
 function run(bin, args, label) {
@@ -149,6 +150,7 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 
 if (!process.argv.includes('--compress-only')) {
   for (const a of ASSETS) {
+    if (!a.src) continue;
     const srcPath = path.join(TRIPO_COMP_DIR, a.src);
     const decPath = path.join(DECODED_DIR, a.src);
     if (!fs.existsSync(srcPath)) throw new Error(`Missing Tripo Companion GLB: ${srcPath}`);
@@ -172,7 +174,7 @@ if (!process.argv.includes('--skip-blender') && !process.argv.includes('--compre
 const summary = [];
 const tmpKtxDir = path.join(RAW_DIR, '_comp_ktx_tmp');
 for (const a of ASSETS) {
-  const origBytes = fs.statSync(path.join(TRIPO_COMP_DIR, a.src)).size;
+  const origBytes = a.src ? fs.statSync(path.join(TRIPO_COMP_DIR, a.src)).size : fs.statSync(path.join(RAW_DIR, a.out)).size;
   const rawPath = path.join(RAW_DIR, a.out);
   const tmpKtx = path.join(RAW_DIR, `_ktx_${a.out}`);
   const outPath = path.join(OUT_DIR, a.out);

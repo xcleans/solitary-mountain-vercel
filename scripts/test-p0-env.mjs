@@ -97,6 +97,8 @@ const cloudOrigin = new VolumetricCloudSystem({
   isMobile: false
 });
 assert.equal(cloudOrigin.sliceCount, 6);
+assert.equal(cloudOrigin.isVolumetricRaymarched, true, 'Must use Single-Pass 3D Volumetric Raymarching');
+assert.ok(cloudOrigin.stepCount >= 20, `Expected ultra raymarch steps >= 20, got ${cloudOrigin.stepCount}`);
 cloudOrigin.update(1.5, 1, 1.0);
 cloudOrigin.dispose();
 
@@ -108,15 +110,16 @@ const cloudRange = new VolumetricCloudSystem({
   isMobile: false
 });
 assert.equal(cloudRange.sliceCount, 5);
+assert.equal(cloudRange.isVolumetricRaymarched, true);
 cloudRange.update(2.2, 1, 1.0);
 cloudRange.dispose();
-console.log('[PASS] 3. VolumetricCloudSystem（4~6 层视差体积云 + 绕山流体偏移 + HG 银边 + 画质分级）通过');
+console.log('[PASS] 3. VolumetricCloudSystem（单通道真 3D 体积云 Raymarching + 地形深度遮挡 + HG 银边 + 画质分级）通过');
 
-// 4. 陪伴物 4 个 R2 3A 热替换插槽注册与本地压缩资产包校验（若存在 .assets-build/companions）
+// 4. 全部 5 只陪伴物 R2 3A 骨骼手办热替换插槽注册与本地骨骼+动画+KTX2+Draco 资产校验
 const COMP_BUILD_DIR = path.join(process.cwd(), '.assets-build', 'companions');
 const COMP_QA_DIR = path.join(process.cwd(), '.assets-build', 'qa');
 let checkedLocalCompanions = 0;
-for (const key of ['traveler', 'cat', 'dog', 'deer']) {
+for (const key of ['traveler', 'cat', 'dog', 'panda', 'deer']) {
   const ref = COMPANION_3A_ASSET_REFS[key];
   assert.ok(ref && ref.startsWith('companion.'), `Missing 3A companion ref for ${key}`);
   assert.ok(resolvePrivateAsset(ref)?.r2Key?.startsWith('companions/'), `Unregistered R2 vault ref: ${ref}`);
@@ -132,11 +135,16 @@ for (const key of ['traveler', 'cat', 'dog', 'deer']) {
     assert.ok(exts.includes('KHR_texture_basisu'), `${key}_3a_v1.glb missing KHR_texture_basisu`);
     assert.ok(exts.includes('KHR_draco_mesh_compression'), `${key}_3a_v1.glb missing KHR_draco_mesh_compression`);
     assert.ok(!exts.includes('EXT_meshopt_compression'), `${key}_3a_v1.glb must not retain EXT_meshopt_compression`);
+    assert.ok((gltf.skins?.length || 0) >= 1, `${key}_3a_v1.glb missing rigged skins`);
+    const prim = gltf.meshes?.[0]?.primitives?.[0];
+    assert.ok(prim?.attributes?.JOINTS_0 !== undefined && prim?.attributes?.WEIGHTS_0 !== undefined, `${key}_3a_v1.glb missing JOINTS_0/WEIGHTS_0`);
+    const animNames = (gltf.animations || []).map((a) => a.name);
+    assert.ok(animNames.includes('idle') && animNames.includes('walk'), `${key}_3a_v1.glb missing idle/walk clips: ${animNames}`);
     assert.ok(buf.byteLength <= 650 * 1024, `${key}_3a_v1.glb exceeds 650KB budget: ${buf.byteLength}`);
     assert.ok(fs.existsSync(path.join(COMP_QA_DIR, `companion_${key}_3a_v1.png`)), `Missing QA render for ${key}`);
     checkedLocalCompanions++;
   }
 }
-console.log(`[PASS] 4. 4 只核心陪伴物 R2 3A 热替换插槽注册完备（本地 KTX2+Draco 资产校验 ${checkedLocalCompanions}/4）`);
+console.log(`[PASS] 4. 全部 5 只陪伴物 R2 3A 骨骼手办插槽与动画轨道校验通过（本地 KTX2+Draco+Skins+Anim ${checkedLocalCompanions}/5）`);
 
 console.log('=== ALL P0 3A ENVIRONMENT & MAIN MOUNTAIN CHECKS PASSED ===');

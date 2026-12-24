@@ -80,6 +80,12 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     contentType: 'model/gltf-binary',
     tier: 'starter'
   },
+  'companion.panda_3a_v1': {
+    r2Key: 'companions/panda_3a_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'starter'
+  },
   'relic.lantern_jade_v1': {
     r2Key: 'relics/lantern_jade_v1.glb',
     format: 'glb-draco',

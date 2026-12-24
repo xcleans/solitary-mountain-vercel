@@ -183,7 +183,7 @@ export function bakeTrailDistanceTexture(trail, mobile = false) {
         const dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
         if (len < 1e-4) continue;
-        const halfW = e.isBranch ? 0.112 : 0.148;
+        const halfW = e.isBranch ? 0.086 : 0.114;
         const pad = halfW * 2.8;
         segs.push({
           ax: a.x, az: a.z,
@@ -526,27 +526,28 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          vec3 pathNW = normalize(mix(flagNW, cobNW, cobMix));
          float stoneH = pathArh.b;
 
-         // 高度感知的石缘过渡：让单块青石自然咬合进路边苔草，消除平滑涂抹感
-         float edgeHeight = (stoneH - 0.45) * 0.32 + (aaaFineN - 0.5) * 0.12 + (aaaMacroN - 0.5) * 0.05;
-         float bedMask = smoothstep(0.22, 0.54, tMap.r + edgeHeight) * (1.0 - streamWet * 0.86);
+         // 高度感知的石缘过渡（收窄约 22%，让原生山岩与暗翠青苔自然穿过阶缝，远看隐入山势）
+         float edgeHeight = (stoneH - 0.46) * 0.28 + (aaaFineN - 0.5) * 0.10 + (aaaMacroN - 0.5) * 0.04;
+         float bedMask = smoothstep(0.32, 0.66, tMap.r + edgeHeight) * (1.0 - streamWet * 0.86);
          float cutRimShadow = tMap.g * (1.0 - bedMask * 0.74) * (1.0 - streamWet * 0.80);
 
-         // 山间青石自然色温与风化明暗变化（深沉青灰石色，与明亮山苔形成 3A 写实明暗对比）
-         float stoneVar = 0.82 + 0.30 * aaaMacroN;
-         vec3 bluestoneTint = mix(vec3(0.86, 0.91, 0.97), uLithoTint, 0.28);
-         vec3 roadFinalAlb = pathC * bluestoneTint * stoneVar * 0.94;
+         // 彻底同源岩石配色：直接从脚下悬崖山岩 cliffAlb 派生石道色，明度差严格收敛在 ±6%~10%
+         float pathLuma = max(0.08, dot(pathC, vec3(0.299, 0.587, 0.114)));
+         vec3 pathGrain = mix(vec3(1.0), pathC / pathLuma, 0.22);
+         float stepLumaShift = mix(0.93, 1.08, stoneH * 0.62 + aaaMacroN * 0.38);
+         vec3 roadFinalAlb = cliffAlb * pathGrain * stepLumaShift;
 
          // 3A 缝隙生苔：依据真实石缝高度图，在石块间隙与路肩边缘自然蔓生深翠细苔
-         float creviceMask = smoothstep(0.56, 0.20, stoneH);
-         float edgeMossDrive = (1.0 - centerWear) * 0.82 + (aaaMacroN - 0.35) * 0.36;
-         float roadMoss = clamp(creviceMask * (0.44 + edgeMossDrive) * aboveRim, 0.0, 0.92);
-         vec3 creviceMossAlb = mossAlb * vec3(0.46, 0.84, 0.48);
+         float creviceMask = smoothstep(0.58, 0.22, stoneH);
+         float edgeMossDrive = (1.0 - centerWear) * 0.85 + (aaaMacroN - 0.35) * 0.36;
+         float roadMoss = clamp(creviceMask * (0.48 + edgeMossDrive) * aboveRim, 0.0, 0.92);
+         vec3 creviceMossAlb = mossAlb * vec3(0.46, 0.78, 0.46);
          roadFinalAlb = mix(roadFinalAlb, creviceMossAlb, roadMoss);
          vec3 roadFinalNW = normalize(mix(pathNW, mossNW, roadMoss * 0.75));
 
-         // 石缝深腔 AO + 微湿石面光泽（雨天/晨露时石顶产生细腻 3A 镜面微反光，石缝变深）
-         float cavityAo = mix(0.34, 1.0, smoothstep(0.10, 0.58, stoneH));
-         float roadAo = clamp(pathArh.r * cavityAo, 0.22, 1.0);
+         // 石缝深腔 AO + 微湿石面光泽
+         float cavityAo = mix(0.42, 1.0, smoothstep(0.10, 0.58, stoneH));
+         float roadAo = clamp(pathArh.r * cavityAo, 0.28, 1.0);
          float stoneCap = smoothstep(0.42, 0.72, stoneH);
          float stoneWet = clamp(
            uRainWetness * (0.62 + 0.38 * aaaFineN) + streamWet * 0.72 + (1.0 - stoneCap) * 0.18 * uRainWetness,
@@ -554,24 +555,23 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
            1.0
          ) * (1.0 - roadMoss * 0.82) * (1.0 - snowMask * 0.85);
 
-         roadFinalAlb *= mix(1.0, 0.62, stoneWet * 0.82);
-         // 踏面微抛光（路中略光滑、边缘略粗糙）+ 微湿低粗糙度镜面高光
+         roadFinalAlb *= mix(1.0, 0.66, stoneWet * 0.80);
          float baseRoadRough = mix(pathArh.g, mossArm.g, roadMoss);
-         float wornRough = clamp(baseRoadRough - centerWear * 0.14 * stoneCap, 0.34, 0.94);
-         float roadRough = mix(wornRough, mix(0.24, 0.13, stoneCap), stoneWet * 0.86);
+         float wornRough = clamp(baseRoadRough - centerWear * 0.14 * stoneCap, 0.36, 0.94);
+         float roadRough = mix(wornRough, mix(0.24, 0.14, stoneCap), stoneWet * 0.84);
 
          // 冬季石缝先积雪、石顶留霜
-         float roadSnow = snowMask * mix(0.76, 0.32, stoneCap);
+         float roadSnow = snowMask * mix(0.76, 0.36, stoneCap);
          roadFinalAlb = mix(roadFinalAlb, uSnowColor * 0.95, roadSnow);
          roadRough = mix(roadRough, 0.74, roadSnow * 0.8);
          roadFinalNW = normalize(mix(roadFinalNW, aaaWN, roadSnow * 0.55));
 
-         // 路肩浓绿青苔与切坡阴影
-         aaaAlb = mix(aaaAlb, mossAlb * vec3(0.56, 0.96, 0.60), mossVerge * (1.0 - bedMask) * 0.78);
-         aaaArm.r *= (1.0 - cutRimShadow * 0.62 * uTrailClarity);
-         aaaAlb *= (1.0 - cutRimShadow * 0.42 * uTrailClarity);
+         // 路肩浓绿青苔与柔和切坡阴影
+         aaaAlb = mix(aaaAlb, mossAlb * vec3(0.56, 0.90, 0.58), mossVerge * (1.0 - bedMask) * 0.68);
+         aaaArm.r *= (1.0 - cutRimShadow * 0.42 * uTrailClarity);
+         aaaAlb *= (1.0 - cutRimShadow * 0.24 * uTrailClarity);
 
-         float roadMix = clamp(bedMask * (0.94 + 0.06 * clamp(uTrailClarity, 0.5, 1.35)), 0.0, 0.98);
+         float roadMix = clamp(bedMask * 0.74, 0.0, 0.76);
          aaaAlb = mix(aaaAlb, roadFinalAlb, roadMix);
          aaaArm = mix(aaaArm, vec3(roadAo, roadRough, 0.0), roadMix);
          aaaWorldN = normalize(mix(aaaWorldN, roadFinalNW, roadMix));

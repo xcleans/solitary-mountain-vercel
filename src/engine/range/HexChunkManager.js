@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { disposeObject } from '../dispose.js';
-import { applyMountainHarmonizedShader } from '../mountainTrail.js';
+import { applyMountainHarmonizedShader, buildNaturalVineBridge } from '../mountainTrail.js';
 import { CloudVeilSystem } from './CloudVeilSystem.js';
 import { FloatingOrigin } from './FloatingOrigin.js';
 import {
@@ -577,18 +577,17 @@ export class HexChunkManager {
     }
   }
 
-  // 克制架桥：仅在 worldField.chasmEdges（约 25% 险峻深渊裂谷）架设 3A 悬空云桥，桥头严密锚定两侧真实悬崖高度
+  // 克制架桥：仅在 worldField.chasmEdges（约 25% 险峻深渊裂谷）自然生长宏伟古藤蔓桥，老藤深深扎根两侧悬崖岩石
   _syncChasmBridges(sharedUniforms) {
     this._clearGroup(this.bridgesGroup);
     this.mountedBridges.clear();
     if (!this.worldField || !this.worldField.chasmEdges.length) return;
 
-    const bridgeGltf = this._resolveCachedSlot('cloudBridge');
     const originField = this.worldField.originField;
 
     for (const edge of this.worldField.chasmEdges) {
-      // 桥头落在深渊两侧的真实崖肩位置（距离裂谷中心 ±1.12）
-      const halfSpan = 1.12;
+      // 桥头落在深渊两侧的真实崖肩位置（距离裂谷中心 ±1.18，老藤根须自动向下深嵌岩壁）
+      const halfSpan = 1.18;
       const ax = edge.mx - edge.dirX * halfSpan;
       const az = edge.mz - edge.dirZ * halfSpan;
       const bx = edge.mx + edge.dirX * halfSpan;
@@ -603,36 +602,30 @@ export class HexChunkManager {
 
       const yA = sampleAnchorY(ax, az, edge.a.q === 0 && edge.a.r === 0);
       const yB = sampleAnchorY(bx, bz, edge.b.q === 0 && edge.b.r === 0);
-      const midX = (ax + bx) * 0.5 - this.floatingOrigin.offset.x;
-      const midZ = (az + bz) * 0.5 - this.floatingOrigin.offset.z;
-      const midY = (yA + yB) * 0.5 + 0.04;
-      const spanDist = Math.hypot(bx - ax, bz - az);
-      const yaw = Math.atan2(-(bz - az), bx - ax);
-      const pitch = Math.atan2(yB - yA, spanDist);
-
-      const bg = new THREE.Group();
-      bg.position.set(midX, midY, midZ);
-      bg.rotation.order = 'YXZ';
-      bg.rotation.y = yaw;
-      bg.rotation.z = pitch;
-
-      if (bridgeGltf?.scene) {
-        const clone = bridgeGltf.scene.clone(true);
-        // 桥母版净跨 2.6，略放大 1.08 让桥头石柱牢牢扎进两侧悬崖岩石
-        const sx = (spanDist * 1.08) / 2.6;
-        clone.scale.set(sx, 0.92, 0.92);
-        this._harmonizeProp(clone, sharedUniforms, { rockMix: 0.28, snowMix: 0.65, rimBoost: 0.22 });
-        bg.add(clone);
-      } else {
-        const deck = new THREE.Mesh(
-          new THREE.BoxGeometry(spanDist * 1.04, 0.045, 0.24),
-          new THREE.MeshStandardMaterial({ color: 0x7a5134, roughness: 0.82 })
-        );
-        bg.add(deck);
-      }
+      const swayTendrils = [];
+      const bg = buildNaturalVineBridge({
+        a: {
+          x: ax - this.floatingOrigin.offset.x,
+          y: yA + 0.02,
+          z: az - this.floatingOrigin.offset.z
+        },
+        b: {
+          x: bx - this.floatingOrigin.offset.x,
+          y: yB + 0.02,
+          z: bz - this.floatingOrigin.offset.z
+        },
+        archRise: 0,
+        sag: 0.22,
+        width: 0.24,
+        seed: Math.abs(Math.round((edge.mx * 73 + edge.mz * 139) * 100)) + 99,
+        mobile: this.isMobile,
+        sharedUniforms,
+        swayTendrils,
+        addGlowBuds: true
+      });
 
       this.bridgesGroup.add(bg);
-      this.mountedBridges.set(edge.key, { group: bg, phase: midX * 0.7 + midZ * 0.5, basePitch: pitch });
+      this.mountedBridges.set(edge.key, { group: bg, swayTendrils, phase: edge.mx * 0.7 + edge.mz * 0.5 });
     }
   }
 
@@ -717,7 +710,13 @@ export class HexChunkManager {
     }
 
     for (const b of this.mountedBridges.values()) {
-      b.group.rotation.x = Math.sin(time * 1.45 + b.phase) * 0.016;
+      if (b.swayTendrils?.length) {
+        for (let i = 0; i < b.swayTendrils.length; i++) {
+          const td = b.swayTendrils[i];
+          td.pivot.rotation.z = Math.sin(time * td.speed + td.phase) * td.amp;
+          td.pivot.rotation.x = Math.cos(time * td.speed * 0.8 + td.phase) * td.amp * 0.65;
+        }
+      }
     }
 
     this.cloudVeil.update(time, dt, mountainVis);

@@ -32,6 +32,7 @@ export const DEFAULT_STARTER_ASSETS = [
   'companion.cat_3a_v1',
   'companion.dog_3a_v1',
   'companion.deer_3a_v1',
+  'companion.panda_3a_v1',
   'range.hex.ridge_spire_v1',
   'range.hex.canyon_falls_v1',
   'range.hex.saddle_cloud_v1',

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mulberry32 } from './seasons.js';
 
 export const COMPANION_LIST = [
@@ -9,11 +10,12 @@ export const COMPANION_LIST = [
   { id: 'deer', unlockMins: 999, collectorOnly: true }
 ];
 
-// 陪伴物 R2 3A 雕塑手办级热替换插槽映射（待 Tripo 4 只陪伴物入库 R2 后自动无缝热替换旧拼装模型，并保留接地阴影与全部动画）
+// 陪伴物 R2 3A 骨骼手办级热替换插槽映射（全部 5 只均含真实骨骼 + idle/walk 双循环动画）
 export const COMPANION_3A_ASSET_REFS = Object.freeze({
   traveler: 'companion.traveler_3a_v1',
   cat: 'companion.cat_3a_v1',
   dog: 'companion.dog_3a_v1',
+  panda: 'companion.panda_3a_v1',
   deer: 'companion.deer_3a_v1'
 });
 
@@ -362,37 +364,32 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
   addExpressiveEyes(pHeadGrp, 0.052, 0.007, 0.024, 0.0062, eyeGlossMat);
   pHeadGrp.add(pHead, pNose);
 
-  // 熊猫四肢（粗短呆萌黑腿 + 抱竹前臂）
+  // 熊猫四足（严格 4 条粗短呆萌黑腿随步伐交替摆动，无多余双臂；青竹优雅衔于嘴侧）
   const pLegs = [
-    makeLegPivot(0.028, 0.046, 0.036, 0.019, 0.017, 0.046, darkMat, darkMat),
-    makeLegPivot(0.028, 0.046, -0.036, 0.019, 0.017, 0.046, darkMat, darkMat),
-    makeLegPivot(-0.028, 0.046, 0.036, 0.020, 0.017, 0.046, darkMat, darkMat),
-    makeLegPivot(-0.028, 0.046, -0.036, 0.020, 0.017, 0.046, darkMat, darkMat)
+    makeLegPivot(0.032, 0.048, 0.036, 0.019, 0.017, 0.048, darkMat, darkMat),
+    makeLegPivot(0.032, 0.048, -0.036, 0.019, 0.017, 0.048, darkMat, darkMat),
+    makeLegPivot(-0.032, 0.048, 0.036, 0.020, 0.017, 0.048, darkMat, darkMat),
+    makeLegPivot(-0.032, 0.048, -0.036, 0.020, 0.017, 0.048, darkMat, darkMat)
   ];
-  const pArmL = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.034, 6, 8), darkMat);
-  pArmL.position.set(0.048, 0.112, 0.042);
-  pArmL.rotation.set(0.4, 0.2, 0.85);
-  const pArmR = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.034, 6, 8), darkMat);
-  pArmR.position.set(0.048, 0.112, -0.042);
-  pArmR.rotation.set(-0.4, -0.2, 0.85);
-  const pTail = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), ceramicMat);
-  pTail.position.set(-0.070, 0.068, 0);
+  const pTail = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), darkMat);
+  pTail.position.set(-0.072, 0.074, 0);
 
-  // 怀抱带叶嫩绿青竹枝
+  // 嘴角衔着一根嫩绿带叶青竹枝（挂在头部组，随头部轻晃）
   const bambooGrp = new THREE.Group();
-  bambooGrp.position.set(0.066, 0.105, 0.024);
-  bambooGrp.rotation.z = -0.32;
-  const bStem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.007, 0.15, 6), bambooMat);
+  bambooGrp.position.set(0.056, -0.012, 0.018);
+  bambooGrp.rotation.set(0.18, 0.25, -1.24);
+  const bStem = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, 0.11, 6), bambooMat);
   bambooGrp.add(bStem);
-  for (let i = 0; i < 3; i++) {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.010, 0.038, 4), bambooMat);
+  for (let i = 0; i < 2; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.030, 4), bambooMat);
     leaf.scale.set(0.35, 1, 1);
-    leaf.position.set(0.012 * (i % 2 ? 1 : -1), 0.035 + i * 0.022, 0.008);
-    leaf.rotation.z = i % 2 ? -0.9 : 0.9;
+    leaf.position.set(0.010 * (i % 2 ? 1 : -1), 0.028 + i * 0.020, 0.006);
+    leaf.rotation.z = i % 2 ? -0.85 : 0.85;
     bambooGrp.add(leaf);
   }
+  pHeadGrp.add(bambooGrp);
 
-  mPanda.add(pBody, pBand, pHeadGrp, ...pLegs, pArmL, pArmR, pTail, bambooGrp);
+  mPanda.add(pBody, pBand, pHeadGrp, ...pLegs, pTail);
   companionModels.panda = mPanda;
   companionRigs.panda = { legs: pLegs, head: pHeadGrp, bamboo: bambooGrp };
 
@@ -522,40 +519,75 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
       model.visible = key === activeCompanion && !has3A;
     }
     for (const [key, slot] of Object.entries(companion3ASlots)) {
-      slot.visible = key === activeCompanion;
+      if (slot?.holder) slot.holder.visible = key === activeCompanion;
     }
   }
 
-  function mountCompanion3AModel(id, gltfScene) {
-    if (!id || !gltfScene || !companionModels[id]) return false;
+  function mountCompanion3AModel(id, gltfOrScene) {
+    const srcScene = gltfOrScene?.scene || gltfOrScene;
+    const animations = Array.isArray(gltfOrScene?.animations) ? gltfOrScene.animations : [];
+    if (!id || !srcScene || !companionModels[id]) return false;
     if (companion3ASlots[id]) {
-      companionGroup.remove(companion3ASlots[id]);
+      companion3ASlots[id].mixer?.stopAllAction?.();
+      if (companion3ASlots[id].holder) companionGroup.remove(companion3ASlots[id].holder);
     }
     const holder = new THREE.Group();
     holder.name = `Companion3A_${id}`;
-    const clone = gltfScene.clone(true);
-    // 自动归一化高度至 ~0.24 并严格底部居中贴齐 contactShadow (y=0)
+    // 必须使用 SkeletonUtils.clone 才能正确重绑 SkinnedMesh 骨骼层级
+    const clone = cloneSkinned(srcScene);
+    clone.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(clone);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
     box.getCenter(center);
-    const targetH = id === 'deer' ? 0.27 : (id === 'traveler' ? 0.26 : 0.21);
+    const targetH = id === 'deer' ? 0.27 : (id === 'traveler' ? 0.26 : (id === 'panda' ? 0.23 : 0.21));
     const sc = targetH / Math.max(0.01, size.y);
     clone.scale.multiplyScalar(sc);
     clone.position.set(-center.x * sc, -box.min.y * sc, -center.z * sc);
+
+    let hasSkeleton = false;
     clone.traverse((o) => {
-      if (o.isMesh) {
+      if (o.isMesh || o.isSkinnedMesh) {
         o.castShadow = true;
         o.receiveShadow = true;
+        if (o.isSkinnedMesh) {
+          o.frustumCulled = false;
+          hasSkeleton = true;
+        }
       }
     });
     holder.add(clone);
+
+    // 绑定 THREE.AnimationMixer 驱动真实骨骼 idle / walk 循环动画
+    let mixer = null;
+    const actions = {};
+    let activeClip = null;
+    if (animations.length > 0) {
+      mixer = new THREE.AnimationMixer(clone);
+      const walkClip = animations.find((c) => /walk/i.test(c.name)) || animations[0];
+      const idleClip = animations.find((c) => /idle/i.test(c.name)) || animations[0];
+      if (idleClip) {
+        actions.idle = mixer.clipAction(idleClip);
+        actions.idle.setLoop(THREE.LoopRepeat, Infinity);
+      }
+      if (walkClip) {
+        actions.walk = mixer.clipAction(walkClip);
+        actions.walk.setLoop(THREE.LoopRepeat, Infinity);
+      }
+      const startKey = actions.walk ? 'walk' : 'idle';
+      if (actions[startKey]) {
+        actions[startKey].reset().play();
+        activeClip = startKey;
+      }
+    }
+
     // 旅人 3A 模型附加随身提灯暖光点光源 + 柔和光晕，保留夜间山径诗意照明
+    let lanternAura3A = null;
     if (id === 'traveler') {
       const warmLight = new THREE.PointLight(0xffd27a, 0.55, 1.35, 2.0);
       warmLight.position.set(0.08, 0.14, 0.05);
-      const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+      lanternAura3A = new THREE.Sprite(new THREE.SpriteMaterial({
         map: particleTex,
         color: 0xffd27a,
         transparent: true,
@@ -563,12 +595,21 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
         depthWrite: false,
         blending: THREE.AdditiveBlending
       }));
-      aura.scale.setScalar(0.18);
-      aura.position.set(0.08, 0.14, 0.05);
-      holder.add(warmLight, aura);
+      lanternAura3A.scale.setScalar(0.18);
+      lanternAura3A.position.set(0.08, 0.14, 0.05);
+      holder.add(warmLight, lanternAura3A);
     }
     companionGroup.add(holder);
-    companion3ASlots[id] = holder;
+    companion3ASlots[id] = {
+      holder,
+      clone,
+      mixer,
+      actions,
+      activeClip,
+      hasSkeleton,
+      lanternAura3A,
+      clipNames: animations.map((c) => c.name)
+    };
     _syncCompanionVisibility();
     return true;
   }
@@ -578,12 +619,12 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     if (!ref || !boundAssetVault || companion3ASlots[id] || inFlight3ALoads.has(ref)) return;
     const cached = boundAssetVault.getCached?.(ref);
     if (cached?.scene) {
-      mountCompanion3AModel(id, cached.scene);
+      mountCompanion3AModel(id, cached);
       return;
     }
     inFlight3ALoads.add(ref);
     boundAssetVault.load(ref, { planetId: boundPlanetId, parse: true }).then((gltf) => {
-      if (gltf?.scene) mountCompanion3AModel(id, gltf.scene);
+      if (gltf?.scene) mountCompanion3AModel(id, gltf);
     }).catch(() => {}).finally(() => {
       inFlight3ALoads.delete(ref);
     });
@@ -853,10 +894,14 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     return pool[pool.length - 1];
   }
 
+  let lastUpdateTime = null;
   function update({ time, dir, mountainVis, effectiveWeather, soundscapePreset, seasonHex, focusActive, breathMain, isHome, externalPose = null }) {
     const vis = isHome ? mountainVis : 0;
     group.visible = vis > 0.04;
     if (!group.visible) return;
+
+    const dt = lastUpdateTime === null ? 0.016 : Math.min(0.05, Math.max(0.001, time - lastUpdateTime));
+    lastUpdateTime = time;
 
     const isRain = effectiveWeather === 'rain' || soundscapePreset === 'temple_rain';
     const isHearth = soundscapePreset === 'hearth';
@@ -999,7 +1044,7 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     } else if (activeCompanion === 'panda') {
       mPanda.rotation.x = !isMoving ? 0 : Math.sin(time * 4.2) * 0.08;
       if (rig?.bamboo) {
-        rig.bamboo.rotation.z = -0.32 + Math.sin(time * 3.6) * 0.12;
+        rig.bamboo.rotation.z = -1.24 + Math.sin(time * 3.6) * 0.08;
       }
     } else if (activeCompanion === 'deer' && seasonHex) {
       antlerMat.color.setHex(seasonHex);
@@ -1013,16 +1058,38 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
       breathRingMat.opacity = 0;
     }
 
-    // 若当前伴侣已热替换为 R2 3A 雕塑级模型，同步保留呼吸、步态摇摆、崖边观星倾角与滑翔压坡动画
+    // 驱动 R2 3A 骨骼手办模型的真实 AnimationMixer（walk / idle 平滑交叉淡入淡出 + 速度联动脉动）
     const active3A = companion3ASlots[activeCompanion];
-    if (active3A) {
-      const isMoving = !companionState.pauseTimer;
-      const walkSwing = isMoving ? Math.sin(time * 9.2) : 0;
-      const breathS = 1.0 + (breathMain - 0.5) * 0.045;
-      active3A.scale.set(breathS, 1.0 + (breathMain - 0.5) * 0.06, breathS);
-      active3A.position.y = Math.abs(walkSwing) * 0.014;
-      active3A.rotation.z = gliderGroup.visible ? Math.sin(time * 2.2) * 0.14 : walkSwing * 0.06;
-      active3A.rotation.x = companionState.pauseKind === 'stargaze' ? -0.14 : (gliderGroup.visible ? 0.18 : 0);
+    if (active3A?.holder) {
+      const movingNow = !isGliding && isMoving;
+      if (active3A.mixer) {
+        const desiredClip = movingNow ? 'walk' : 'idle';
+        const nextAct = active3A.actions[desiredClip] || active3A.actions.idle || active3A.actions.walk;
+        if (nextAct && active3A.activeClip !== desiredClip) {
+          const prevAct = active3A.actions[active3A.activeClip];
+          nextAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+          if (prevAct && prevAct !== nextAct) {
+            prevAct.crossFadeTo(nextAct, 0.35, false);
+          }
+          active3A.activeClip = desiredClip;
+        }
+        // 行走动画倍速随物种步频与互动律动动态调节
+        if (active3A.actions.walk) {
+          const baseCadence = activeCompanion === 'dog' ? 1.55 : (activeCompanion === 'cat' ? 1.32 : (activeCompanion === 'deer' ? 1.08 : 1.20));
+          const hopBoost = companionState.waveTimer > 0 ? 1.35 : 1.0;
+          active3A.actions.walk.timeScale = baseCadence * hopBoost;
+        }
+        active3A.mixer.update(dt);
+      }
+
+      // 叠加滑翔压坡 / 观星抬头 / 点击轻跃等情境姿态，不干扰骨骼自身步伐
+      active3A.holder.position.y = greetHop;
+      active3A.holder.rotation.z = gliderGroup.visible ? Math.sin(time * 2.2) * 0.14 : 0;
+      active3A.holder.rotation.x = companionState.pauseKind === 'stargaze' ? -0.14 : (gliderGroup.visible ? 0.18 : 0);
+      if (active3A.lanternAura3A) {
+        active3A.lanternAura3A.scale.setScalar((0.18 + companionState.glowBoost * 0.14 + breathMain * 0.04) * vis);
+        active3A.lanternAura3A.material.opacity = (0.58 + companionState.glowBoost * 0.25) * vis;
+      }
     }
 
     if (antScatterTtl > 0) antScatterTtl = Math.max(0, antScatterTtl - 0.016);
@@ -1174,6 +1241,16 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
     setTrail,
     getCompanion: () => activeCompanion,
     getCompanionPosition: () => companionGroup.position.clone(),
+    getCompanionAnimState: () => {
+      const s = companion3ASlots[activeCompanion];
+      return {
+        activeCompanion,
+        has3A: Boolean(s),
+        hasSkeleton: Boolean(s?.hasSkeleton),
+        activeClip: s?.activeClip || null,
+        clipNames: s?.clipNames || []
+      };
+    },
     triggerCompanionGreet,
     scatterAntsAt,
     update

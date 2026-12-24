@@ -889,32 +889,32 @@ function createFlagstonePBRMaterial(pbrMaps, sharedUniforms) {
          float slabWet = clamp(uRainWetness * (0.68 + 0.32 * sWave), 0.0, 1.0) * (1.0 - slabMossEdge * 0.80) * (1.0 - slabSnow * 0.85);
 
          if (uStyleMode > 2.5) {
-           // 自然 3A 写实：深沉风化青石板基调 + 倒角与裙边深翠幽苔 + 雨露微湿反光 + 特殊山体形态联动
-           vec3 stoneCol = diffuseColor.rgb * mix(vec3(0.66, 0.71, 0.77), vec3(0.82, 0.81, 0.78), sPatch * 0.45);
+           // 彻底同源山岩配色：3D 青石板直接向山体 uRockColorA 收敛（明度差 ±8%，低饱和度）
+           vec3 rockDerived = uRockColorA * mix(0.93, 1.08, sPatch * 0.55 + sWave * 0.25);
+           vec3 stoneCol = mix(diffuseColor.rgb * 0.72, rockDerived, 0.72);
            if (uMountainForm > 0.5 && uMountainForm < 1.5) {
-             stoneCol = mix(stoneCol, vec3(0.56, 0.84, 0.98), 0.44);
+             stoneCol = mix(stoneCol, vec3(0.46, 0.72, 0.88), 0.44);
            } else if (uMountainForm > 1.5 && uMountainForm < 2.5) {
-             stoneCol = mix(stoneCol, vec3(0.80, 0.60, 0.40), 0.48);
+             stoneCol = mix(stoneCol, vec3(0.64, 0.44, 0.28), 0.48);
            } else if (uMountainForm > 2.5 && uMountainForm < 3.5) {
-             stoneCol = mix(stoneCol, vec3(0.56, 0.46, 0.30), 0.44);
+             stoneCol = mix(stoneCol, vec3(0.48, 0.39, 0.25), 0.44);
            } else if (uMountainForm > 3.5 && uMountainForm < 4.5) {
-             stoneCol = mix(stoneCol, vec3(0.82, 0.68, 0.34), 0.46);
+             stoneCol = mix(stoneCol, vec3(0.68, 0.54, 0.26), 0.46);
            } else if (uMountainForm > 4.5) {
-             stoneCol = mix(stoneCol, vec3(0.70, 0.78, 0.88), 0.45);
+             stoneCol = mix(stoneCol, vec3(0.60, 0.68, 0.78), 0.45);
            }
-           vec3 mossEdgeCol = uMidColorA * vec3(0.22, 0.40, 0.22);
-           // 路缘石缝环境光遮蔽（Crevice AO）+ 克制暗翠边苔，保留冷峻花岗青石质感
-           float creviceAo = mix(1.0, 0.54, smoothstep(0.42, 0.98, vSlabMoss));
+           vec3 mossEdgeCol = uMidColorA * vec3(0.22, 0.38, 0.22);
+           float creviceAo = mix(1.0, 0.62, smoothstep(0.42, 0.98, vSlabMoss));
            stoneCol *= creviceAo;
-           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.34);
+           stoneCol = mix(stoneCol, mossEdgeCol, slabMossEdge * 0.30);
            float velvetRim = pow(1.0 - max(dot(sV, sN), 0.0), 2.5) * slabMossEdge;
-           stoneCol += mossEdgeCol * velvetRim * 0.16;
-           stoneCol *= mix(1.0, 0.58, slabWet * 0.85);
+           stoneCol += mossEdgeCol * velvetRim * 0.14;
+           stoneCol *= mix(1.0, 0.64, slabWet * 0.80);
            stoneCol = mix(stoneCol, uTopColorA * 0.95, slabSnow * 0.60);
            diffuseColor.rgb = stoneCol;
          } else {
-           vec3 envRock = mix(uRockColorA * 1.18, uMidColorA * 0.92, sUp * 0.42);
-           vec3 baseCol = mix(diffuseColor.rgb, envRock, 0.62);
+           vec3 envRock = mix(uRockColorA * 0.96, uRockColorA * 1.07, sUp * 0.45);
+           vec3 baseCol = mix(diffuseColor.rgb, envRock, 0.78);
            baseCol = mix(baseCol, uTopColorA, slabSnow * 0.76);
            float fres = pow(1.0 - max(0.0, dot(sV, sN)), 3.0);
            if (uStyleMode > 0.5 && uStyleMode < 1.5) {
@@ -949,11 +949,252 @@ function createFlagstonePBRMaterial(pbrMaps, sharedUniforms) {
   return mat;
 }
 
-// 实体化整座浮山的立体路网：3A 立体手凿青石板与路缘苔石 + 古石路灯柱 + 跨溪木拱桥 + 双峰凌空悬索浮桥 + 观景木栈台
+// 自然形成的古藤蔓桥构建器（供主山跨溪桥、双峰悬谷桥与《千里浮山》群峰裂谷桥共用）
+// 粗壮扭结深褐老藤主干扎根两崖 + 螺旋细藤扶手 + 天然扁青石/旧木踏面 + 暗翠青苔嫩叶 + 随风轻晃下垂藤须
+export function buildNaturalVineBridge({
+  a,
+  b,
+  archRise = 0,
+  sag = 0.08,
+  width = 0.13,
+  seed = 2026,
+  mobile = false,
+  sharedUniforms = null,
+  materials = null,
+  disposableGeos = [],
+  disposableMats = [],
+  swayTendrils = [],
+  addGlowBuds = false
+}) {
+  const bridgeGroup = new THREE.Group();
+  bridgeGroup.name = 'NaturalIntertwinedVineBridge';
+  const rand = mulberry32((Math.abs(Number(seed) || 1) * 353 + 17) >>> 0);
+
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const spanLen = Math.max(0.18, Math.hypot(dx, dz));
+  const dirX = dx / spanLen;
+  const dirZ = dz / spanLen;
+  const perpX = -dirZ;
+  const perpZ = dirX;
+  const yaw = Math.atan2(dirX, dirZ);
+  const scaleFactor = Math.max(0.85, Math.min(2.6, spanLen / 0.95));
+
+  // 若未传入共享材质，按山体同源着色器构建老藤/细藤/青苔石踏面/嫩叶材质
+  const ownMats = !materials;
+  const gnarledVineMat = materials?.gnarledVineMat || applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x3f3328, roughness: 0.92, metalness: 0.02 }),
+    sharedUniforms,
+    { rockMix: 0.36, snowMix: 0.64, rimBoost: 0.14 }
+  );
+  const tendrilMat = materials?.tendrilMat || applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x333b2a, roughness: 0.88, metalness: 0.02 }),
+    sharedUniforms,
+    { rockMix: 0.30, snowMix: 0.56, rimBoost: 0.14 }
+  );
+  const treadMat = materials?.treadMat || applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x5c646a, roughness: 0.90, metalness: 0.02 }),
+    sharedUniforms,
+    { rockMix: 0.72, snowMix: 0.72, rimBoost: 0.12 }
+  );
+  const vineLeafMat = materials?.vineLeafMat || applyMountainHarmonizedShader(
+    new THREE.MeshStandardMaterial({ color: 0x3e6b3a, roughness: 0.78, metalness: 0.02, side: THREE.DoubleSide }),
+    sharedUniforms,
+    { rockMix: 0.18, snowMix: 0.66, rimBoost: 0.18 }
+  );
+  const glowBudMat = materials?.glowBudMat || new THREE.MeshBasicMaterial({ color: 0xdff5b8 });
+  if (ownMats) {
+    disposableMats.push(gnarledVineMat, tendrilMat, treadMat, vineLeafMat, glowBudMat);
+  }
+
+  const curvePoint = (t, sideOff = 0, yOff = 0) => {
+    const tc = Math.max(-0.14, Math.min(1.14, t));
+    const midBell = Math.sin(Math.max(0, Math.min(1, tc)) * Math.PI);
+    const yArch = archRise > 0 ? midBell * archRise : -midBell * sag;
+    // 两端超出 [0,1] 向下深扎山崖岩石内部，形成“从崖石里自然长出”的抓地藤根
+    const rootDive = tc < 0 ? tc * 0.42 * scaleFactor : (tc > 1 ? -(tc - 1) * 0.42 * scaleFactor : 0);
+    return new THREE.Vector3(
+      a.x * (1 - tc) + b.x * tc + perpX * sideOff,
+      a.y * (1 - tc) + b.y * tc + yArch + yOff + rootDive,
+      a.z * (1 - tc) + b.z * tc + perpZ * sideOff
+    );
+  };
+
+  // 1) 两侧粗壮扭结深褐老藤主干（双股麻花状缠绕 + 两端抓岩根须）
+  const mainRadius = Math.max(0.011, width * 0.115);
+  const twistRadius = mainRadius * 0.56;
+  const tubeSegs = mobile ? 16 : 24;
+
+  for (const sgn of [-1, 1]) {
+    const baseSide = sgn * (width * 0.46);
+    const primaryPts = [];
+    const braidedPts = [];
+    const handrailPts = [];
+
+    for (let k = 0; k <= 12; k++) {
+      const t = -0.10 + (k / 12) * 1.20;
+      const organicWiggle = Math.sin(t * Math.PI * 3.0 + sgn * 1.2) * (width * 0.075);
+      const yWiggle = Math.cos(t * Math.PI * 2.5 + sgn) * (mainRadius * 0.55);
+      primaryPts.push(curvePoint(t, baseSide + organicWiggle, -mainRadius * 0.35 + yWiggle));
+
+      // 第二股缠绕老藤绕主干螺旋攀附
+      const helixA = t * Math.PI * 7.5 + sgn * 0.8;
+      braidedPts.push(curvePoint(
+        t,
+        baseSide + organicWiggle + Math.cos(helixA) * mainRadius * 1.35,
+        -mainRadius * 0.35 + yWiggle + Math.sin(helixA) * mainRadius * 1.35
+      ));
+
+      // 自然弯曲的藤蔓扶手（在跨中随重力自然下垂，两端回扎入岩壁老根）
+      if (k >= 1 && k <= 11) {
+        const ht = Math.max(-0.06, Math.min(1.06, t));
+        const railLift = Math.sin(Math.max(0, Math.min(1, ht)) * Math.PI) * (width * 0.58)
+          + (1 - Math.sin(Math.max(0, Math.min(1, ht)) * Math.PI)) * (width * 0.34);
+        const railSway = Math.sin(ht * Math.PI * 4.0 + sgn * 2.1) * (width * 0.08);
+        handrailPts.push(curvePoint(ht, baseSide * 1.08 + railSway, railLift));
+      }
+    }
+
+    const pGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(primaryPts), tubeSegs, mainRadius, 6, false);
+    const bGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(braidedPts), tubeSegs, twistRadius, 5, false);
+    const hGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(handrailPts), Math.max(12, tubeSegs - 4), mainRadius * 0.54, 5, false);
+    disposableGeos.push(pGeo, bGeo, hGeo);
+    bridgeGroup.add(
+      new THREE.Mesh(pGeo, gnarledVineMat),
+      new THREE.Mesh(bGeo, tendrilMat),
+      new THREE.Mesh(hGeo, tendrilMat)
+    );
+
+    // 侧向斜拉藤蔓筋（代替生硬木柱，将扶手藤与主干藤自然编织拉紧）
+    const tieCount = mobile ? 4 : 6;
+    for (let ti = 1; ti <= tieCount; ti++) {
+      const tt = ti / (tieCount + 1);
+      const pLow = curvePoint(tt, baseSide, -mainRadius * 0.2);
+      const railLift = Math.sin(tt * Math.PI) * (width * 0.58) + (1 - Math.sin(tt * Math.PI)) * (width * 0.34);
+      const pTop = curvePoint(tt + (ti % 2 === 0 ? 0.03 : -0.03), baseSide * 1.08, railLift);
+      const pMid = pLow.clone().lerp(pTop, 0.5);
+      pMid.x += perpX * sgn * (width * 0.05);
+      pMid.z += perpZ * sgn * (width * 0.05);
+      const tieGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pLow, pMid, pTop]), 5, mainRadius * 0.34, 4, false);
+      disposableGeos.push(tieGeo);
+      bridgeGroup.add(new THREE.Mesh(tieGeo, tendrilMat));
+    }
+
+    // 两端抓岩藤爪根（牢牢扣入崖石缝隙）
+    for (const endT of [0.02, 0.98]) {
+      const rootStart = curvePoint(endT, baseSide, 0.01);
+      const dirSign = endT < 0.5 ? -1 : 1;
+      const rootMid = rootStart.clone().add(new THREE.Vector3(
+        dirX * dirSign * 0.07 * scaleFactor + perpX * sgn * 0.05 * scaleFactor,
+        -0.02 * scaleFactor,
+        dirZ * dirSign * 0.07 * scaleFactor + perpZ * sgn * 0.05 * scaleFactor
+      ));
+      const rootTip = rootMid.clone().add(new THREE.Vector3(
+        dirX * dirSign * 0.06 * scaleFactor + perpX * sgn * 0.04 * scaleFactor,
+        -0.11 * scaleFactor,
+        dirZ * dirSign * 0.06 * scaleFactor + perpZ * sgn * 0.04 * scaleFactor
+      ));
+      const rootGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([rootStart, rootMid, rootTip]), 6, mainRadius * 0.72, 5, false);
+      disposableGeos.push(rootGeo);
+      bridgeGroup.add(new THREE.Mesh(rootGeo, gnarledVineMat));
+    }
+  }
+
+  // 2) 老藤托起的天然风化扁青石 / 旧木踏面（不规则自然排布 + 缝隙暗翠苔垫）
+  const stepCount = Math.max(7, Math.min(mobile ? 12 : 18, Math.round(spanLen / (width * 0.52))));
+  const treadGeo = new THREE.CylinderGeometry(width * 0.44, width * 0.48, Math.max(0.012, width * 0.11), 7);
+  treadGeo.scale(1.12, 1.0, 0.56);
+  const mossPadGeo = new THREE.IcosahedronGeometry(width * 0.16, 0);
+  mossPadGeo.scale(1.25, 0.45, 0.95);
+  disposableGeos.push(treadGeo, mossPadGeo);
+
+  for (let i = 0; i <= stepCount; i++) {
+    const t = i / stepCount;
+    const p = curvePoint(t, (rand() - 0.5) * width * 0.07, 0.004);
+    const pN = curvePoint(Math.min(1, t + 0.04), 0, 0.004);
+    const pP = curvePoint(Math.max(0, t - 0.04), 0, 0.004);
+    const slopePitch = -Math.atan2(pN.y - pP.y, Math.max(0.001, Math.hypot(pN.x - pP.x, pN.z - pP.z)));
+
+    const step = new THREE.Mesh(treadGeo, treadMat);
+    step.position.copy(p);
+    step.rotation.order = 'YXZ';
+    step.rotation.y = yaw + (rand() - 0.5) * 0.18;
+    step.rotation.x = slopePitch + (rand() - 0.5) * 0.04;
+    step.scale.set(0.88 + rand() * 0.24, 0.85 + rand() * 0.28, 0.86 + rand() * 0.28);
+    bridgeGroup.add(step);
+
+    // 踏面缝隙与边缘随机点缀暗翠苔垫
+    if (rand() < 0.58) {
+      const mSgn = rand() > 0.5 ? 1 : -1;
+      const moss = new THREE.Mesh(mossPadGeo, vineLeafMat);
+      moss.position.copy(curvePoint(t, mSgn * width * (0.34 + rand() * 0.12), 0.008));
+      moss.rotation.y = rand() * Math.PI * 2;
+      moss.scale.setScalar(0.65 + rand() * 0.65);
+      bridgeGroup.add(moss);
+    }
+  }
+
+  // 3) 自然下垂、随风轻晃的藤须 + 嫩绿小叶（高空桥额外点缀几颗柔和微光露芽）
+  const tendrilCount = mobile ? 6 : 12;
+  const leafGeo = new THREE.ConeGeometry(Math.max(0.009, width * 0.075), Math.max(0.026, width * 0.22), 4);
+  leafGeo.scale(0.35, 1.0, 1.0);
+  const budGeo = addGlowBuds ? new THREE.SphereGeometry(Math.max(0.006, width * 0.048), 6, 6) : null;
+  disposableGeos.push(leafGeo);
+  if (budGeo) disposableGeos.push(budGeo);
+
+  for (let i = 0; i < tendrilCount; i++) {
+    const t = 0.12 + (i / Math.max(1, tendrilCount - 1)) * 0.76 + (rand() - 0.5) * 0.05;
+    const sgn = i % 2 === 0 ? 1 : -1;
+    const hangLen = (0.12 + rand() * 0.22) * scaleFactor;
+    const anchor = curvePoint(t, sgn * width * 0.48, -mainRadius * 0.3);
+
+    const pivot = new THREE.Group();
+    pivot.position.copy(anchor);
+
+    const tPts = [
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3((rand() - 0.5) * 0.02 * scaleFactor, -hangLen * 0.48, (rand() - 0.5) * 0.02 * scaleFactor),
+      new THREE.Vector3((rand() - 0.5) * 0.04 * scaleFactor, -hangLen, (rand() - 0.5) * 0.04 * scaleFactor)
+    ];
+    const tGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tPts), 6, Math.max(0.0024, mainRadius * 0.24), 4, false);
+    disposableGeos.push(tGeo);
+    pivot.add(new THREE.Mesh(tGeo, tendrilMat));
+
+    // 每条垂藤点缀 2~3 片清雅小藤叶
+    const leavesPer = mobile ? 2 : 3;
+    for (let li = 0; li < leavesPer; li++) {
+      const lt = 0.28 + (li / leavesPer) * 0.62;
+      const lp = new THREE.Vector3().lerpVectors(tPts[0], tPts[2], lt);
+      const leaf = new THREE.Mesh(leafGeo, vineLeafMat);
+      leaf.position.copy(lp);
+      leaf.rotation.set((rand() - 0.5) * 0.8, rand() * Math.PI * 2, (li % 2 === 0 ? 1 : -1) * 0.65);
+      pivot.add(leaf);
+    }
+
+    if (budGeo && i % 3 === 0) {
+      const bud = new THREE.Mesh(budGeo, glowBudMat);
+      bud.position.copy(tPts[2]);
+      pivot.add(bud);
+    }
+
+    bridgeGroup.add(pivot);
+    swayTendrils.push({
+      pivot,
+      phase: rand() * Math.PI * 2,
+      speed: 1.25 + rand() * 0.75,
+      amp: 0.065 + rand() * 0.055
+    });
+  }
+
+  return bridgeGroup;
+}
+
+// 实体化整座浮山的立体路网：3A 同源青石板 + 路缘苔石 + 自然古藤蔓跨溪桥与双峰古藤桥 + 观景木栈台
 export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUniforms = null, pbrMaps = null }) {
   const group = new THREE.Group();
   const disposableGeos = [];
   const disposableMats = [];
+  const swayTendrils = [];
 
   const stoneMat = applyMountainHarmonizedShader(
     new THREE.MeshStandardMaterial({
@@ -1017,14 +1258,14 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     return false;
   };
 
-  const baseStepSpacing = mobile ? 0.105 : 0.082;
-  const curbSpacing = mobile ? 0.28 : 0.18;
+  const baseStepSpacing = mobile ? 0.118 : 0.096;
+  const curbSpacing = mobile ? 0.30 : 0.21;
   const gritSlots = [];
 
   for (const edge of trail.edges) {
     if (edge.kind !== 'stone_steps' || edge.totalLen < 0.08) continue;
     const isBranch = !!edge.isBranch;
-    const widthScale = isBranch ? 0.78 : 1.0;
+    const widthScale = isBranch ? 0.76 : 1.0;
     let dist = 0.04;
     let stepIdx = 0;
 
@@ -1041,17 +1282,17 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
           z: p.z,
           tx: p.tx,
           tz: p.tz,
-          halfWidth: 0.055 * widthScale,
-          halfLength: 0.038,
-          embedRatio: 0.38
+          halfWidth: 0.044 * widthScale,
+          halfLength: 0.032,
+          embedRatio: 0.40
         });
-        const doPair = !isBranch && !mobile && probePose.localSlope < 0.24 && rand() < 0.34;
+        const doPair = !isBranch && !mobile && probePose.localSlope < 0.24 && rand() < 0.32;
 
         if (doPair) {
           for (const sgn of [-1, 1]) {
-            const lat = sgn * (0.042 + rand() * 0.015);
-            const sx = p.x + perpX * lat + p.tx * (rand() - 0.5) * 0.022;
-            const sz = p.z + perpZ * lat + p.tz * (rand() - 0.5) * 0.022;
+            const lat = sgn * (0.032 + rand() * 0.012);
+            const sx = p.x + perpX * lat + p.tx * (rand() - 0.5) * 0.020;
+            const sz = p.z + perpZ * lat + p.tz * (rand() - 0.5) * 0.020;
             if (isBlockedSpot(sx, sz, -0.01)) continue;
             const pose = sampleFourPointConformPose({
               field,
@@ -1059,9 +1300,9 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
               z: sz,
               tx: p.tx,
               tz: p.tz,
-              halfWidth: 0.036 * widthScale,
-              halfLength: 0.030,
-              embedRatio: 0.40
+              halfWidth: 0.028 * widthScale,
+              halfLength: 0.026,
+              embedRatio: 0.42
             });
             slabSlots.push({
               x: sx,
@@ -1070,15 +1311,15 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
               yaw: pose.yaw + (rand() - 0.5) * 0.32,
               pitch: pose.pitch + (rand() - 0.5) * 0.035,
               roll: pose.roll + (rand() - 0.5) * 0.03,
-              sx: (0.058 + rand() * 0.022) * widthScale,
-              sy: 0.94 + rand() * 0.20,
-              sz: 0.044 + rand() * 0.018,
-              tone: 0.72 + rand() * 0.30,
+              sx: (0.044 + rand() * 0.016) * widthScale,
+              sy: 0.90 + rand() * 0.18,
+              sz: 0.036 + rand() * 0.014,
+              tone: 0.88 + rand() * 0.16,
               cool: rand()
             });
           }
         } else {
-          const lat = (stepIdx % 2 === 0 ? 1 : -1) * (0.012 + rand() * 0.016) * widthScale;
+          const lat = (stepIdx % 2 === 0 ? 1 : -1) * (0.010 + rand() * 0.012) * widthScale;
           const sx = p.x + perpX * lat;
           const sz = p.z + perpZ * lat;
           const pose = sampleFourPointConformPose({
@@ -1087,9 +1328,9 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
             z: sz,
             tx: p.tx,
             tz: p.tz,
-            halfWidth: 0.058 * widthScale,
-            halfLength: 0.034,
-            embedRatio: probePose.localSlope > 0.26 ? 0.43 : 0.38
+            halfWidth: 0.045 * widthScale,
+            halfLength: 0.030,
+            embedRatio: probePose.localSlope > 0.26 ? 0.44 : 0.40
           });
           slabSlots.push({
             x: sx,
@@ -1098,10 +1339,10 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
             yaw: pose.yaw + (rand() - 0.5) * 0.24,
             pitch: pose.pitch + (rand() - 0.5) * 0.03,
             roll: pose.roll + (rand() - 0.5) * 0.03,
-            sx: (0.092 + rand() * 0.032) * widthScale,
-            sy: 0.96 + rand() * 0.22,
-            sz: (0.044 + rand() * 0.018) * (pose.localSlope > 0.28 ? 0.92 : 1.04),
-            tone: 0.70 + rand() * 0.32,
+            sx: (0.070 + rand() * 0.024) * widthScale,
+            sy: 0.92 + rand() * 0.18,
+            sz: (0.036 + rand() * 0.014) * (pose.localSlope > 0.28 ? 0.92 : 1.04),
+            tone: 0.88 + rand() * 0.16,
             cool: rand()
           });
         }
@@ -1307,7 +1548,7 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     group.add(pillarInst, capInst, bulbInst);
   }
 
-  // 2) 跨溪弧形小木拱桥（纤巧比例，与山体同源着色）
+  // 2) 跨溪自然古藤蔓桥（粗壮扭结老藤扎根溪岸岩隙 + 细藤扶手 + 青苔扁石踏面 + 随风摇曳垂藤）
   const { a: bA, b: bB, peakY } = trail.bridge;
   const bDx = bB.x - bA.x;
   const bDz = bB.z - bA.z;
@@ -1316,159 +1557,57 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
   const bDirZ = bDz / bLen;
   const bPerpX = -bDirZ;
   const bPerpZ = bDirX;
-  const bYaw = Math.atan2(bDirX, bDirZ);
-  const bridgeWidth = 0.128;
   const archRise = Math.max(0.055, peakY - (bA.y + bB.y) * 0.5);
 
-  const bridgePoint = (t, sideOff = 0, yOff = 0) => new THREE.Vector3(
-    bA.x * (1 - t) + bB.x * t + bPerpX * sideOff,
-    bA.y * (1 - t) + bB.y * t + Math.sin(t * Math.PI) * archRise + yOff,
-    bA.z * (1 - t) + bB.z * t + bPerpZ * sideOff
-  );
+  const vineBridgeMats = {
+    gnarledVineMat: darkWoodMat,
+    tendrilMat: railWoodMat,
+    treadMat: stoneMat,
+    vineLeafMat: applyMountainHarmonizedShader(
+      new THREE.MeshStandardMaterial({ color: 0x3b6638, roughness: 0.80, metalness: 0.02, side: THREE.DoubleSide }),
+      sharedUniforms,
+      { rockMix: 0.22, snowMix: 0.68, rimBoost: 0.16 }
+    ),
+    glowBudMat: lampGlowMat
+  };
+  disposableMats.push(vineBridgeMats.vineLeafMat);
 
-  const plankGeo = new THREE.BoxGeometry(bridgeWidth, 0.015, (bLen / 11) * 0.86);
-  disposableGeos.push(plankGeo);
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
-    const p = bridgePoint(t, 0, 0.010);
-    const pNext = bridgePoint(Math.min(1, t + 0.04), 0, 0.010);
-    const pPrev = bridgePoint(Math.max(0, t - 0.04), 0, 0.010);
-    const slopePitch = -Math.atan2(pNext.y - pPrev.y, Math.max(0.001, Math.hypot(pNext.x - pPrev.x, pNext.z - pPrev.z)));
-    const plank = new THREE.Mesh(plankGeo, warmWoodMat);
-    plank.position.copy(p);
-    plank.rotation.order = 'YXZ';
-    plank.rotation.y = bYaw;
-    plank.rotation.x = slopePitch;
-    group.add(plank);
-  }
+  const streamVineBridge = buildNaturalVineBridge({
+    a: bA,
+    b: bB,
+    archRise,
+    sag: 0,
+    width: 0.122,
+    seed: 1031,
+    mobile,
+    sharedUniforms,
+    materials: vineBridgeMats,
+    disposableGeos,
+    disposableMats,
+    swayTendrils,
+    addGlowBuds: false
+  });
+  group.add(streamVineBridge);
 
-  const postGeo = new THREE.CylinderGeometry(0.007, 0.008, 0.072, 6);
-  const pileGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.14, 6);
-  disposableGeos.push(postGeo, pileGeo);
-
-  for (const sgn of [-1, 1]) {
-    const side = sgn * (bridgeWidth * 0.48);
-    const beamPts = [];
-    const railPts = [];
-    for (let k = 0; k <= 8; k++) {
-      const t = k / 8;
-      beamPts.push(bridgePoint(t, side, 0.002));
-      railPts.push(bridgePoint(t, side, 0.068));
-    }
-    const beamGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(beamPts), 14, 0.009, 6, false);
-    const railGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 14, 0.007, 6, false);
-    disposableGeos.push(beamGeo, railGeo);
-    group.add(new THREE.Mesh(beamGeo, darkWoodMat), new THREE.Mesh(railGeo, railWoodMat));
-
-    for (const ptT of [0.04, 0.34, 0.66, 0.96]) {
-      const post = new THREE.Mesh(postGeo, railWoodMat);
-      post.position.copy(bridgePoint(ptT, side, 0.036));
-      group.add(post);
-    }
-    for (const endT of [0.06, 0.94]) {
-      const pile = new THREE.Mesh(pileGeo, darkWoodMat);
-      pile.position.copy(bridgePoint(endT, side * 0.85, -0.065));
-      group.add(pile);
-    }
-  }
-
-  // 3) ✨ 双峰凌空悬索浮桥（悬链线微垂木板 + 双侧牌楼桥塔 + 古铜悬索 + 暖光吊灯珠）
+  // 3) ✨ 双峰凌空自然古藤蔓桥（粗壮老藤悬链跨谷 + 螺旋藤扶手 + 天然青石踏面 + 随风摆动垂藤嫩叶与微光露芽）
   if (trail.skyBridge) {
     const { a: sA, b: sB, sag } = trail.skyBridge;
-    const sDx = sB.x - sA.x;
-    const sDz = sB.z - sA.z;
-    const sLen = Math.max(0.25, Math.hypot(sDx, sDz));
-    const sDirX = sDx / sLen;
-    const sDirZ = sDz / sLen;
-    const sPerpX = -sDirZ;
-    const sPerpZ = sDirX;
-    const sYaw = Math.atan2(sDirX, sDirZ);
-    const skyWidth = 0.115;
-
-    const skyPt = (t, sideOff = 0, yOff = 0) => new THREE.Vector3(
-      sA.x * (1 - t) + sB.x * t + sPerpX * sideOff,
-      sA.y * (1 - t) + sB.y * t - Math.sin(t * Math.PI) * sag + yOff,
-      sA.z * (1 - t) + sB.z * t + sPerpZ * sideOff
-    );
-
-    // 14 块镂空缝隙悬索木桥板
-    const skyPlanks = mobile ? 10 : 14;
-    const skyPlankGeo = new THREE.BoxGeometry(skyWidth, 0.013, (sLen / skyPlanks) * 0.72);
-    disposableGeos.push(skyPlankGeo);
-    for (let i = 0; i <= skyPlanks; i++) {
-      const t = i / skyPlanks;
-      const p = skyPt(t, 0, 0.008);
-      const pN = skyPt(Math.min(1, t + 0.04), 0, 0.008);
-      const pP = skyPt(Math.max(0, t - 0.04), 0, 0.008);
-      const pitch = -Math.atan2(pN.y - pP.y, Math.max(0.001, Math.hypot(pN.x - pP.x, pN.z - pP.z)));
-      const plank = new THREE.Mesh(skyPlankGeo, warmWoodMat);
-      plank.position.copy(p);
-      plank.rotation.order = 'YXZ';
-      plank.rotation.y = sYaw;
-      plank.rotation.x = pitch;
-      group.add(plank);
-    }
-
-    // 两端桥头纤细古木牌楼塔 + 深嵌山石基座
-    const towerPostGeo = new THREE.CylinderGeometry(0.0075, 0.0105, 0.21, 6);
-    const towerLintGeo = new THREE.BoxGeometry(skyWidth * 1.28, 0.013, 0.018);
-    const towerFootGeo = new THREE.CylinderGeometry(0.082, 0.11, 0.12, 6);
-    disposableGeos.push(towerPostGeo, towerLintGeo, towerFootGeo);
-
-    for (const endPt of [sA, sB]) {
-      const foot = new THREE.Mesh(towerFootGeo, stoneMat);
-      foot.position.set(endPt.x, endPt.y - 0.055, endPt.z);
-      group.add(foot);
-      for (const sgn of [-1, 1]) {
-        const tp = new THREE.Mesh(towerPostGeo, darkWoodMat);
-        tp.position.set(endPt.x + sPerpX * sgn * (skyWidth * 0.54), endPt.y + 0.072, endPt.z + sPerpZ * sgn * (skyWidth * 0.54));
-        group.add(tp);
-      }
-      const beam = new THREE.Mesh(towerLintGeo, railWoodMat);
-      beam.position.set(endPt.x, endPt.y + 0.165, endPt.z);
-      beam.rotation.y = sYaw;
-      group.add(beam);
-    }
-
-    // 两侧主悬索 + 底部托索 + 竖向拉绳 + 微光吊灯珠
-    const hangerGeo = new THREE.CylinderGeometry(0.0018, 0.0018, 1.0, 4);
-    const beadGeo = new THREE.SphereGeometry(0.0085, 7, 7);
-    disposableGeos.push(hangerGeo, beadGeo);
-
-    for (const sgn of [-1, 1]) {
-      const side = sgn * (skyWidth * 0.52);
-      const topCablePts = [];
-      const botCablePts = [];
-      for (let k = 0; k <= 10; k++) {
-        const t = k / 10;
-        const cableDip = Math.sin(t * Math.PI) * (sag + 0.075);
-        topCablePts.push(new THREE.Vector3(
-          sA.x * (1 - t) + sB.x * t + sPerpX * side,
-          sA.y * (1 - t) + sB.y * t + 0.155 - cableDip,
-          sA.z * (1 - t) + sB.z * t + sPerpZ * side
-        ));
-        botCablePts.push(skyPt(t, side * 0.92, 0.005));
-      }
-      const topGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(topCablePts), 16, 0.0038, 5, false);
-      const botGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(botCablePts), 16, 0.0036, 5, false);
-      disposableGeos.push(topGeo, botGeo);
-      group.add(new THREE.Mesh(topGeo, ropeGoldMat), new THREE.Mesh(botGeo, darkWoodMat));
-
-      // 竖向吊索 + 桥索微光小灯珠
-      for (const ht of [0.22, 0.50, 0.78]) {
-        const pBot = skyPt(ht, side * 0.94, 0.010);
-        const topY = sA.y * (1 - ht) + sB.y * ht + 0.155 - Math.sin(ht * Math.PI) * (sag + 0.075);
-        const hLen = Math.max(0.03, topY - pBot.y);
-        const hanger = new THREE.Mesh(hangerGeo, ropeGoldMat);
-        hanger.scale.set(1, hLen, 1);
-        hanger.position.set(pBot.x, pBot.y + hLen * 0.5, pBot.z);
-        group.add(hanger);
-
-        const bead = new THREE.Mesh(beadGeo, lampGlowMat);
-        bead.position.set(pBot.x, topY - 0.005, pBot.z);
-        group.add(bead);
-      }
-    }
+    const skyVineBridge = buildNaturalVineBridge({
+      a: sA,
+      b: sB,
+      archRise: 0,
+      sag: Math.max(0.05, sag || 0.08),
+      width: 0.114,
+      seed: 2089,
+      mobile,
+      sharedUniforms,
+      materials: vineBridgeMats,
+      disposableGeos,
+      disposableMats,
+      swayTendrils,
+      addGlowBuds: true
+    });
+    group.add(skyVineBridge);
   }
 
   // 4) 临崖观景木栈台
@@ -1584,14 +1723,28 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     if (isWinter) {
       warmWoodMat.color.lerp(snowC, 0.44);
       railWoodMat.color.lerp(snowC, 0.34);
+      vineBridgeMats.vineLeafMat.color.setHex(0x6e857a);
       tmpC.copy(darkWoodMat.color).lerp(snowC, 0.18);
       darkWoodMat.color.copy(tmpC);
+    } else if (isAutumn) {
+      vineBridgeMats.vineLeafMat.color.setHex(0x6d6934);
+    } else {
+      vineBridgeMats.vineLeafMat.color.setHex(styleId === 'inkWash' ? 0x3b4e42 : 0x3b6638);
     }
   }
   updateTheme('ethereal', sharedUniforms?.uSnowLineOffset?.value ?? 0.1);
 
+  function update(time = 0) {
+    for (let i = 0; i < swayTendrils.length; i++) {
+      const td = swayTendrils[i];
+      td.pivot.rotation.z = Math.sin(time * td.speed + td.phase) * td.amp;
+      td.pivot.rotation.x = Math.cos(time * td.speed * 0.8 + td.phase) * td.amp * 0.65;
+    }
+  }
+
   return {
     group,
+    update,
     updateTheme,
     dispose() {
       for (const g of disposableGeos) g.dispose();

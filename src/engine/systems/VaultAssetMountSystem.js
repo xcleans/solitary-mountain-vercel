@@ -19,11 +19,12 @@ function createContactShadowTexture() {
 
 // 私有 R2 资产流式挂载子系统：仅在线获得服务端权威蓝图后按需解密并挂载；离线/无后端严格清空（防复制边界）
 export class VaultAssetMountSystem {
-  constructor({ rootGroup, worldStore, assetVault, isMobile = false }) {
+  constructor({ rootGroup, worldStore, assetVault, isMobile = false, skipGenesisPavilion = false }) {
     this.rootGroup = rootGroup;
     this.worldStore = worldStore;
     this.assetVault = assetVault;
     this.isMobile = Boolean(isMobile);
+    this.skipGenesisPavilion = Boolean(skipGenesisPavilion);
 
     this.vaultGroup = new THREE.Group();
     this.vaultGroup.name = 'VaultMountedAssets';
@@ -91,8 +92,18 @@ export class VaultAssetMountSystem {
     const structures = Array.isArray(bp.structures) ? bp.structures : [];
     const relicSlots = Array.isArray(bp.relicSlots) ? bp.relicSlots : [];
 
+    // 主场景由主山 3A Tripo 古亭接管默认观云亭，跳过旧创世峰顶卡通亭 st_genesis_pavilion，并把用户新建的古亭统一映射到 3A Tripo 古亭
+    const filteredStructures = this.skipGenesisPavilion
+      ? structures.filter((s) => s?.uid !== 'st_genesis_pavilion')
+      : structures;
+    const resolveEffectiveRef = (ref) => (
+      this.skipGenesisPavilion && ref === 'struct.pavilion.zen_v1'
+        ? 'range.poi.tripo_pavilion_v1'
+        : ref
+    );
+
     const refs = [
-      ...structures.map((s) => s?.assetRef),
+      ...filteredStructures.map((s) => resolveEffectiveRef(s?.assetRef)),
       ...relicSlots.map((r) => r?.assetRef)
     ].filter(Boolean);
 
@@ -118,9 +129,10 @@ export class VaultAssetMountSystem {
     }
     this._mounted = [];
 
-    for (const st of structures) {
+    for (const st of filteredStructures) {
       if (!st?.assetRef) continue;
-      const gltf = this.assetVault.getCached(st.assetRef);
+      const effectiveRef = resolveEffectiveRef(st.assetRef);
+      const gltf = this.assetVault.getCached(effectiveRef);
       if (!gltf?.scene) continue;
       const holder = new THREE.Group();
       const clone = gltf.scene.clone(true);

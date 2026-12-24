@@ -27,7 +27,7 @@ export class CloudVeilSystem {
     this.interactTargets = [];
     this._hoveredKey = null;
 
-    // 升级为 3A 多层视差体积云海 + 绕山立体蓬松积云团（彻底取代生硬单层平板云）
+    // 升级为 3A 单通道真 3D 体积云射线步进（无切片、无黑边，360° 立体云海缠绕群峰山腰）
     this.volumetricClouds = new VolumetricCloudSystem({
       parentGroup: this.group,
       mode: 'range',
@@ -35,10 +35,10 @@ export class CloudVeilSystem {
       sharedUniforms,
       qualityTier,
       isMobile,
-      innerRadius: 2.1,
+      innerRadius: 2.0,
       outerRadius: 21.0,
-      baseY: -0.22,
-      thickness: 0.92
+      baseY: 0.16,
+      thickness: 1.86
     });
 
     this._buildDistantInkMountains();

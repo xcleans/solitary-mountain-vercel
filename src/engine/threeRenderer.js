@@ -171,7 +171,8 @@ export class ThreeWebGLRenderer {
       rootGroup: this.rootGroup,
       worldStore: this.worldStore,
       assetVault: this.assetVault,
-      isMobile: this.isMobile
+      isMobile: this.isMobile,
+      skipGenesisPavilion: true
     });
     this.sculptSystem = new SculptSystem({
       rootGroup: this.rootGroup,
@@ -508,6 +509,7 @@ export class ThreeWebGLRenderer {
       traveler: 'companion.traveler_3a_v1',
       cat: 'companion.cat_3a_v1',
       dog: 'companion.dog_3a_v1',
+      panda: 'companion.panda_3a_v1',
       deer: 'companion.deer_3a_v1'
     };
     const activeCompRef = compRefMap[compId] || null;
@@ -522,7 +524,7 @@ export class ThreeWebGLRenderer {
       if (activeCompRef) {
         const compGltf = res?.[activeCompRef] || this.assetVault.getCached(activeCompRef);
         if (compGltf?.scene && this.microWorld?.mountCompanion3AModel) {
-          this.microWorld.mountCompanion3AModel(compId, compGltf.scene);
+          this.microWorld.mountCompanion3AModel(compId, compGltf);
         }
       }
     }).catch(() => {});

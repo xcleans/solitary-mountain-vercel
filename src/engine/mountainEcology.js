@@ -426,16 +426,16 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          float snowNoise = detailN * 0.35 - (1.0 - flatSlope) * 0.26;
          float snowLine = smoothstep(1.16 + uSnowLineOffset, 1.78 + uSnowLineOffset, h + snowNoise) * smoothstep(0.16, 0.66, upness);
 
-         // 山体原生开挖山道（与山岩一体凿成：内侧切坡阴影 + 踏石微阶肌理 + 路缘苔石过渡）
-         float trailEdgeNoise = (detailN - 0.5) * 0.24;
-         float trailBed = smoothstep(0.18, 0.72, vTrail + trailEdgeNoise) * (1.0 - smoothstep(0.35, 0.75, vStream));
-         float trailCutShadow = smoothstep(0.06, 0.34, vTrail) * (1.0 - smoothstep(0.36, 0.76, vTrail));
+         // 山体原生开挖山道（与山岩彻底同源低对比：明度差 ±8%，收窄路床让山岩与暗苔自然显露）
+         float trailEdgeNoise = (detailN - 0.5) * 0.22;
+         float trailBed = smoothstep(0.30, 0.78, vTrail + trailEdgeNoise) * (1.0 - smoothstep(0.35, 0.75, vStream));
+         float trailCutShadow = smoothstep(0.10, 0.36, vTrail) * (1.0 - smoothstep(0.38, 0.76, vTrail));
          float stepGrain = sin(h * 44.0 + detailN * 4.5) * 0.5 + 0.5;
-         vec3 carvedRoadCol = mix(rockCol * 1.24, mix(rockCol * 1.44, topCol * 0.88, 0.32), stepGrain * 0.62 + detailN * 0.32);
+         vec3 carvedRoadCol = mix(rockCol * 0.92, rockCol * 1.08, stepGrain * 0.58 + detailN * 0.34);
 
-         vec3 surf = mix(cliffBase, meadowRich, grassMask * (1.0 - trailBed * 0.94) * 0.94);
-         surf = mix(surf, surf * 0.68, trailCutShadow * 0.60);
-         surf = mix(surf, carvedRoadCol, trailBed * 0.94);
+         vec3 surf = mix(cliffBase, meadowRich, grassMask * (1.0 - trailBed * 0.78) * 0.94);
+         surf = mix(surf, surf * 0.80, trailCutShadow * 0.42);
+         surf = mix(surf, carvedRoadCol, trailBed * 0.68);
          // 溪流两岸深色湿润岩石过渡带（扩大湿岸暗化区 + 微湿冷调反射，消除水体贴片感）
          float wetShoreBand = smoothstep(0.06, 0.48, vStream);
          float wetStreamBed = smoothstep(0.30, 0.88, vStream);
@@ -470,28 +470,28 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            vec3 crysBase = mix(vec3(0.18, 0.52, 0.78), vec3(0.68, 0.92, 1.0), facet * 0.65 + fresnel * 0.35);
            vec3 crysViolet = vec3(0.54, 0.38, 0.88);
            finalAlbedo = mix(crysBase, crysViolet, smoothstep(0.45, 0.92, detailN) * 0.42);
-           finalAlbedo = mix(finalAlbedo, carvedRoadCol * vec3(0.88, 0.96, 1.04), trailBed * 0.78);
+           finalAlbedo = mix(finalAlbedo, finalAlbedo * mix(0.93, 1.08, stepGrain), trailBed * 0.64);
            finalEmissive = mix(vec3(0.32, 0.78, 1.0), vec3(0.75, 0.55, 1.0), facet) * (fresnel * 0.95 + 0.14) + veins * 1.15 + foldLight;
          } else if (uMountainForm > 1.5 && uMountainForm < 2.5) {
            vec3 clayBand = mix(vec3(0.56, 0.31, 0.18), vec3(0.82, 0.56, 0.34), strata * 0.7 + detailN * 0.3);
            finalAlbedo = mix(clayBand, meadowRich * vec3(0.92, 0.86, 0.62), grassMask * 0.36);
-           finalAlbedo = mix(finalAlbedo, vec3(0.74, 0.64, 0.48), trailBed * 0.85);
+           finalAlbedo = mix(finalAlbedo, clayBand * mix(0.93, 1.07, stepGrain), trailBed * 0.64);
            finalEmissive = rimGlow * 0.25 + foldLight;
          } else if (uMountainForm > 2.5 && uMountainForm < 3.5) {
            vec3 patina = vec3(0.24, 0.54, 0.48);
            vec3 bronze = mix(vec3(0.36, 0.27, 0.17), vec3(0.74, 0.55, 0.30), strata * 0.55 + cragDark * 0.45);
            finalAlbedo = mix(bronze, patina, smoothstep(0.45, 0.82, grassMask + (1.0 - cragDark) * 0.35) * 0.72);
-           finalAlbedo = mix(finalAlbedo, vec3(0.80, 0.68, 0.46), trailBed * 0.82);
+           finalAlbedo = mix(finalAlbedo, bronze * mix(0.93, 1.08, stepGrain), trailBed * 0.62);
            finalEmissive = vec3(0.88, 0.68, 0.36) * fresnel * 0.42 + veins * 0.5 + foldLight;
          } else if (uMountainForm > 3.5 && uMountainForm < 4.5) {
            vec3 goldMetal = mix(vec3(0.58, 0.40, 0.12), vec3(0.98, 0.80, 0.32), smoothstep(0.25, 0.82, strata * 0.5 + detailN * 0.5));
            finalAlbedo = mix(vec3(0.14, 0.13, 0.16), goldMetal, smoothstep(0.22, 0.72, cragDark * 0.65 + upness * 0.35));
-           finalAlbedo = mix(finalAlbedo, vec3(0.96, 0.84, 0.50), trailBed * 0.85);
+           finalAlbedo = mix(finalAlbedo, finalAlbedo * mix(0.94, 1.08, stepGrain), trailBed * 0.60);
            finalEmissive = vec3(1.0, 0.82, 0.34) * (fresnel * 0.62 + veinMask * 0.9) + foldLight;
          } else if (uMountainForm > 4.5) {
            vec3 silverMetal = mix(vec3(0.48, 0.55, 0.66), vec3(0.90, 0.95, 1.0), smoothstep(0.2, 0.85, detailN * 0.5 + strata * 0.5));
            finalAlbedo = silverMetal;
-           finalAlbedo = mix(finalAlbedo, vec3(0.74, 0.82, 0.92), trailBed * 0.76);
+           finalAlbedo = mix(finalAlbedo, silverMetal * mix(0.93, 1.07, stepGrain), trailBed * 0.60);
            finalEmissive = vec3(0.72, 0.88, 1.0) * fresnel * 0.68 + veins * 0.85 + foldLight;
          }
 
@@ -510,10 +510,10 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            vec3 slopeInk = mix(midCol * 0.75, mix(midCol, uGrassTipCol, 0.52), smoothstep(0.1, 0.85, grassMask + detailN * 0.25));
            vec3 shanShui = mix(rockInk, slopeInk, clamp(grassMask * (1.0 - trailBed * 0.9) * 0.92 + smoothstep(0.35, 1.15, h) * 0.32, 0.0, 1.0));
            if (uMountainForm > 0.5) shanShui = mix(shanShui, finalAlbedo, 0.58);
-           // 宋画「留白山径」：开挖山道露出淡赭宣纸石阶与细墨切坡阴影
-           vec3 inkTrailCol = mix(ochreWarm * 1.15, xuanPaper * 0.90, 0.45 + stepGrain * 0.25);
-           shanShui = mix(shanShui, sumiDark * 1.1, trailCutShadow * 0.42);
-           shanShui = mix(shanShui, inkTrailCol, trailBed * 0.84);
+           // 宋画同源淡墨山径：从山岩墨色 rockInk 柔和派生，明度差 ±9%，与宣纸山水浑然一体
+           vec3 inkTrailCol = mix(rockInk * 0.93, rockInk * 1.09, 0.45 + stepGrain * 0.35);
+           shanShui = mix(shanShui, sumiDark * 1.08, trailCutShadow * 0.28);
+           shanShui = mix(shanShui, inkTrailCol, trailBed * 0.62);
            shanShui = mix(shanShui, xuanPaper, snowLine * (1.0 - trailBed * 0.42) * 0.88);
            shanShui = mix(shanShui, sumiDark, smoothstep(0.3, 0.88, vStream) * 0.72);
 
@@ -544,12 +544,10 @@ export function createEtherealMountainMaterial(sharedUniforms) {
 
            vec3 celCol = mix(rockCel, grassCel, grassMask * (1.0 - trailBed * 0.92) * 0.96);
            if (uMountainForm > 0.5) celCol = mix(celCol, finalAlbedo * mix(0.58, 1.18, toonStep), 0.72);
-           // 日系吉卜力开山土石小径（带赛璐璐切坡阴影与暖色石阶肌理）
-           vec3 animeRoadLit = mix(vec3(0.66, 0.58, 0.46), vec3(0.78, 0.72, 0.60), stepGrain * 0.5 + detailN * 0.3);
-           vec3 animeRoadShadow = vec3(0.34, 0.38, 0.48);
-           vec3 animeRoad = mix(animeRoadShadow, animeRoadLit, toonStep);
-           celCol = mix(celCol, animeRoadShadow * 0.78, trailCutShadow * 0.45);
-           celCol = mix(celCol, animeRoad, trailBed * 0.88);
+           // 唯美日系同源石径：从山岩赛璐璐基色 rockCel 柔和派生（±8%），杜绝突兀土黄色
+           vec3 animeRoad = mix(rockCel * 0.92, rockCel * 1.09, 0.45 + stepGrain * 0.35);
+           celCol = mix(celCol, rockCel * 0.82, trailCutShadow * 0.30);
+           celCol = mix(celCol, animeRoad, trailBed * 0.66);
            celCol = mix(celCol, vec3(0.08, 0.38, 0.56), smoothstep(0.28, 0.88, vStream) * 0.82);
            celCol = mix(celCol, snowCel, snowLine * (1.0 - trailBed * 0.42) * 0.94);
 
@@ -798,276 +796,45 @@ function getBaseEcologyGeos() {
   return cachedGeos;
 }
 
+// 仅保留稳固嵌入山肩的风化青石台基与三级石阶（彻底移除旧光滑程序化古亭，统一由 R2 3A Tripo 古亭落座）
 export function buildEasternPavilion(sharedUniforms = null) {
   const grp = new THREE.Group();
-  const cinnabarWood = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x6f3e3b, roughness: 0.68, metalness: 0.06 }),
-    sharedUniforms,
-    { rockMix: 0.28, snowMix: 0.22, rimBoost: 0.16 }
-  );
-  const darkBeamWood = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x342929, roughness: 0.80, metalness: 0.05 }),
-    sharedUniforms,
-    { rockMix: 0.42, snowMix: 0.25, rimBoost: 0.14 }
-  );
-  const roofTile = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.62, metalness: 0.16, side: THREE.DoubleSide }),
-    sharedUniforms,
-    { rockMix: 0.48, snowMix: 0.82, rimBoost: 0.22 }
-  );
-  const ridgeTile = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x3b4f64, roughness: 0.54, metalness: 0.20 }),
-    sharedUniforms,
-    { rockMix: 0.46, snowMix: 0.72, rimBoost: 0.20 }
-  );
   const stoneBase = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x4b5869, roughness: 0.90, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: 0x4b5869, roughness: 0.92, metalness: 0.04 }),
     sharedUniforms,
-    { rockMix: 0.68, snowMix: 0.65, rimBoost: 0.20 }
+    { rockMix: 0.72, snowMix: 0.68, rimBoost: 0.16 }
   );
   const paleStone = applyMountainHarmonizedShader(
-    new THREE.MeshStandardMaterial({ color: 0x8695a4, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0x626e78, roughness: 0.88, metalness: 0.03 }),
     sharedUniforms,
-    { rockMix: 0.56, snowMix: 0.75, rimBoost: 0.18 }
+    { rockMix: 0.68, snowMix: 0.74, rimBoost: 0.14 }
   );
-  const goldTrim = new THREE.MeshStandardMaterial({ color: 0xe6be68, roughness: 0.34, metalness: 0.62, emissive: 0x4d3408, emissiveIntensity: 0.25 });
-  const warmWindowMat = new THREE.MeshStandardMaterial({
-    color: 0xffd78a,
-    emissive: 0xffa73b,
-    emissiveIntensity: 1.1,
-    roughness: 0.4
-  });
-  const lanternBodyMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4a0,
-    emissive: 0xff9830,
-    emissiveIntensity: 1.45,
-    roughness: 0.3
-  });
 
-  // 1) 深扎山崖的青石护坡裙座 + 两层须弥月台 + 三级石阶（消除陡坡悬空）
-  const cliffSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.235, 0.14, 6), stoneBase);
-  cliffSkirt.position.y = -0.065;
+  // 深扎山崖的青石护坡裙座 + 低调双层风化青石台基 + 三级石阶（离线无 R2 时仅保留低调石台基）
+  const cliffSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.242, 0.16, 7), stoneBase);
+  cliffSkirt.position.y = -0.075;
+  cliffSkirt.userData.isPlinth = true;
   grp.add(cliffSkirt);
 
-  const lowerPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.188, 0.205, 0.032, 6), stoneBase);
-  lowerPlinth.position.y = 0.016;
+  const lowerPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.184, 0.202, 0.030, 7), stoneBase);
+  lowerPlinth.position.y = 0.015;
+  lowerPlinth.userData.isPlinth = true;
   grp.add(lowerPlinth);
 
-  const upperDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.172, 0.024, 6), paleStone);
-  upperDeck.position.y = 0.042;
+  const upperDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.168, 0.022, 7), paleStone);
+  upperDeck.position.y = 0.038;
+  upperDeck.userData.isPlinth = true;
   grp.add(upperDeck);
 
-  // 正面三级小石阶（朝向 +Z 方向）
   for (let s = 0; s < 3; s++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(0.088 - s * 0.008, 0.014, 0.032), paleStone);
-    step.position.set(0, 0.008 + s * 0.013, 0.208 - s * 0.022);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.082 - s * 0.008, 0.013, 0.030), paleStone);
+    step.position.set(0, 0.007 + s * 0.012, 0.204 - s * 0.022);
+    step.userData.isPlinth = true;
     grp.add(step);
   }
 
-  // 2) 六根朱漆圆柱 + 白石柱础 + 五面雕花美人靠栏杆 + 额枋横梁
-  const colR = 0.132;
-  const colY0 = 0.054;
-  const colH = 0.168;
-  const colPts = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-    const cx = Math.cos(a) * colR;
-    const cz = Math.sin(a) * colR;
-    colPts.push({ x: cx, z: cz, a });
-
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.014, 8), paleStone);
-    plinth.position.set(cx, colY0 + 0.007, cz);
-    grp.add(plinth);
-
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.0082, 0.0096, colH, 8), cinnabarWood);
-    col.position.set(cx, colY0 + colH * 0.5, cz);
-    grp.add(col);
-
-    // 柱头斗拱垫块
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.012, 0.024), darkBeamWood);
-    bracket.position.set(cx, colY0 + colH - 0.004, cz);
-    bracket.rotation.y = -a;
-    grp.add(bracket);
-  }
-
-  for (let i = 0; i < 6; i++) {
-    const p1 = colPts[i];
-    const p2 = colPts[(i + 1) % 6];
-    const mx = (p1.x + p2.x) * 0.5;
-    const mz = (p1.z + p2.z) * 0.5;
-    const segLen = Math.hypot(p2.x - p1.x, p2.z - p1.z);
-    const yaw = Math.atan2(p2.x - p1.x, p2.z - p1.z);
-
-    // 顶部朱漆额枋 + 暗木挂落横梁
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, segLen), darkBeamWood);
-    lintel.position.set(mx, colY0 + colH - 0.012, mz);
-    lintel.rotation.y = yaw;
-    grp.add(lintel);
-
-    const goldStrip = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.005, segLen * 0.92), goldTrim);
-    goldStrip.position.set(mx, colY0 + colH - 0.023, mz);
-    goldStrip.rotation.y = yaw;
-    grp.add(goldStrip);
-
-    // 正面（面向石阶 +Z，即 i === 1）留空作入口，其余 5 面加美人靠栏杆
-    const isEntrance = mz > 0.095;
-    if (!isEntrance) {
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.009, segLen * 0.94), cinnabarWood);
-      topRail.position.set(mx, colY0 + 0.056, mz);
-      topRail.rotation.y = yaw;
-      grp.add(topRail);
-
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.008, segLen * 0.92), darkBeamWood);
-      seat.position.set(mx * 0.94, colY0 + 0.026, mz * 0.94);
-      seat.rotation.y = yaw;
-      grp.add(seat);
-
-      // 栏杆立柱小棂
-      for (const frac of [-0.28, 0, 0.28]) {
-        const bx = mx + (p2.x - p1.x) * frac;
-        const bz = mz + (p2.z - p1.z) * frac;
-        const baluster = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.032, 0.006), cinnabarWood);
-        baluster.position.set(bx, colY0 + 0.04, bz);
-        grp.add(baluster);
-      }
-    }
-  }
-
-  // 亭中青石小茶案
-  const teaBase = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.036, 6), stoneBase);
-  teaBase.position.y = colY0 + 0.018;
-  const teaTop = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.010, 8), paleStone);
-  teaTop.position.y = colY0 + 0.038;
-  grp.add(teaBase, teaTop);
-
-  // 3) 真正反宇上翘的六角重檐飞檐（含 6 条翘角屋脊 + 鎏金滴水角饰）
-  function addSweepingHexRoof(rBot, rTop, height, yPos, cornerFlare = 0.032, cornerLift = 0.026) {
-    const sides = 6;
-    const subEdge = 4;
-    const subH = 6;
-    const ringCount = sides * subEdge;
-    const pos = [];
-    const idx = [];
-
-    for (let j = 0; j <= subH; j++) {
-      const t = j / subH; // 0 = 檐口, 1 = 屋顶
-      const baseR = rBot * (1 - t) + rTop * t;
-      // 古建反宇凹弧曲线：越近檐口越平缓外展
-      const sagY = Math.pow(t, 1.72) * height;
-      const eaveLiftProfile = Math.pow(1 - t, 2.2);
-
-      for (let s = 0; s < sides; s++) {
-        const a0 = (s / sides) * Math.PI * 2 + Math.PI / 6;
-        const a1 = ((s + 1) / sides) * Math.PI * 2 + Math.PI / 6;
-        const p0x = Math.cos(a0), p0z = Math.sin(a0);
-        const p1x = Math.cos(a1), p1z = Math.sin(a1);
-
-        for (let k = 0; k < subEdge; k++) {
-          const u = k / subEdge;
-          // 沿六边形直边插值，并在靠近角点处向外、向上飞翘
-          const ex = p0x * (1 - u) + p1x * u;
-          const ez = p0z * (1 - u) + p1z * u;
-          const cornerWeight = Math.pow(Math.abs(u - 0.5) * 2, 2.2);
-          const radScale = baseR + cornerFlare * cornerWeight * eaveLiftProfile;
-          const liftY = cornerLift * cornerWeight * eaveLiftProfile;
-          pos.push(ex * radScale, yPos + sagY + liftY, ez * radScale);
-        }
-      }
-    }
-
-    for (let j = 0; j < subH; j++) {
-      for (let i = 0; i < ringCount; i++) {
-        const i2 = (i + 1) % ringCount;
-        const a = j * ringCount + i;
-        const b = j * ringCount + i2;
-        const c = (j + 1) * ringCount + i;
-        const d = (j + 1) * ringCount + i2;
-        idx.push(a, b, c, b, d, c);
-      }
-    }
-
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    grp.add(new THREE.Mesh(g, roofTile));
-
-    // 六条屋脊曲线 + 檐角鎏金翘角饰件
-    for (let s = 0; s < sides; s++) {
-      const a = (s / sides) * Math.PI * 2 + Math.PI / 6;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const ridgePts = [];
-      for (let j = 0; j <= 5; j++) {
-        const t = j / 5;
-        const eaveW = Math.pow(1 - t, 2.2);
-        const r = rBot * (1 - t) + rTop * t + cornerFlare * eaveW;
-        const y = yPos + Math.pow(t, 1.72) * height + cornerLift * eaveW + 0.005;
-        ridgePts.push(new THREE.Vector3(ca * r, y, sa * r));
-      }
-      const ridgeCurve = new THREE.CatmullRomCurve3(ridgePts);
-      const ridgeMesh = new THREE.Mesh(new THREE.TubeGeometry(ridgeCurve, 8, 0.0052, 5, false), ridgeTile);
-      grp.add(ridgeMesh);
-
-      const tipPt = ridgePts[0];
-      const ornament = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.018, 5), goldTrim);
-      ornament.position.set(tipPt.x, tipPt.y + 0.008, tipPt.z);
-      ornament.rotation.z = -ca * 0.32;
-      ornament.rotation.x = sa * 0.32;
-      grp.add(ornament);
-    }
-  }
-
-  // 下层重檐
-  addSweepingHexRoof(0.225, 0.105, 0.072, colY0 + colH - 0.004, 0.036, 0.028);
-
-  // 重檐之间的六角暖光花窗采光颈部
-  const clerestory = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.104, 0.042, 6), warmWindowMat);
-  clerestory.position.y = colY0 + colH + 0.074;
-  clerestory.rotation.y = Math.PI / 6;
-  grp.add(clerestory);
-
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.046, 5), darkBeamWood);
-    rib.position.set(Math.cos(a) * 0.101, colY0 + colH + 0.074, Math.sin(a) * 0.101);
-    grp.add(rib);
-  }
-
-  // 上层攒尖顶飞檐
-  addSweepingHexRoof(0.168, 0.008, 0.098, colY0 + colH + 0.088, 0.030, 0.025);
-
-  // 4) 车旋鎏金葫芦宝顶
-  const finialPts = [
-    new THREE.Vector2(0.024, 0.0),
-    new THREE.Vector2(0.018, 0.010),
-    new THREE.Vector2(0.020, 0.022),
-    new THREE.Vector2(0.009, 0.034),
-    new THREE.Vector2(0.014, 0.046),
-    new THREE.Vector2(0.006, 0.060),
-    new THREE.Vector2(0.0, 0.074)
-  ];
-  const finial = new THREE.Mesh(new THREE.LatheGeometry(finialPts, 10), goldTrim);
-  finial.position.y = colY0 + colH + 0.182;
-  grp.add(finial);
-
-  // 5) 梁下垂吊六角暖光宫灯（带流苏，随风轻轻晃动）
-  const lanternPivot = new THREE.Group();
-  lanternPivot.position.set(0, colY0 + colH - 0.004, 0);
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.038, 4), goldTrim);
-  cord.position.y = -0.019;
-  const lCapTop = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.020, 0.008, 6), cinnabarWood);
-  lCapTop.position.y = -0.041;
-  const lBody = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.016, 0.034, 6), lanternBodyMat);
-  lBody.position.y = -0.061;
-  const lCapBot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.011, 0.007, 6), cinnabarWood);
-  lCapBot.position.y = -0.081;
-  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.024, 5), cinnabarWood);
-  tassel.position.y = -0.095;
-  lanternPivot.add(cord, lCapTop, lBody, lCapBot, tassel);
-  grp.add(lanternPivot);
-  grp.userData.lanternPivot = lanternPivot;
-  grp.userData.materials = { cinnabarWood, roofTile, stoneBase, paleStone };
-
+  grp.userData.lanternPivot = null;
+  grp.userData.materials = { stoneBase, paleStone };
   grp.scale.setScalar(1.18);
   return grp;
 }
@@ -1711,9 +1478,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   });
   if (treeSlots.length > 0) group.add(hitGroup);
 
-  // 7) 3A 真实体积感云系统（VolumetricCloudSystem：4~6 层 Worley+Perlin 视差切片云海 + 绕山流体偏移 + 贴山软消融 + HG 银边立体积云团）
-  const cloudArch = Math.floor(rand() * 4);
-  const cloudBaseLift = cloudArch === 0 ? -0.18 : (cloudArch === 1 ? 0.04 : (cloudArch === 2 ? 0.18 : 0.28));
+  // 7) 3A 单通道真 3D 体积云射线步进系统（烘焙主山顶/底高度包络，实现云海 360° 环绕半遮山腰 + 零黑边零切片）
   const volumetricClouds = new VolumetricCloudSystem({
     parentGroup: group,
     mode: 'origin',
@@ -1721,10 +1486,19 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     sharedUniforms,
     qualityTier,
     isMobile: mobile,
-    innerRadius: 1.28,
-    outerRadius: 5.8 + rand() * 0.8,
-    baseY: -0.18 + cloudBaseLift * 0.5,
-    thickness: 0.72
+    innerRadius: 1.25,
+    outerRadius: 5.6 + rand() * 0.6,
+    baseY: 0.22,
+    thickness: 1.62,
+    sampleTerrainBounds: (wx, wz) => {
+      const r = Math.hypot(wx, wz);
+      if (r > 1.94) return { inside: 0 };
+      const topY = field.sampleSurfaceY(wx, wz, 3);
+      const t = Math.min(1, r / 1.94);
+      const botY = -3.28 * Math.pow(Math.max(0, 1 - t), 1.38) - 0.14;
+      const edgeSoft = r < 1.72 ? 1.0 : Math.max(0, (1.94 - r) / 0.22);
+      return { topY: topY + 0.04, botY, inside: edgeSoft };
+    }
   });
 
   // 8) 飞沫与山间微光灵尘
@@ -1932,6 +1706,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       speciesMeshes[spKey].canopyInst.instanceMatrix.needsUpdate = true;
     }
 
+    // 古藤蔓桥下垂藤须随山风轻晃
+    trailVisual.update?.(time);
+
     // 3A 体积感云海与绕山立体积云团同步更新（含天光色温与太阳方向联动）
     volumetricClouds.syncPalette({
       litCol: sharedUniforms.uMistColA?.value,
@@ -1961,16 +1738,17 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
   let pavilion3ASlot = null;
   function mount3APavilion(gltfScene) {
     if (!gltfScene || !pavilionGroup) return false;
+    // 保留风化青石台基（isPlinth），仅替换 3A Tripo 飞檐古亭插槽，稳固嵌座于山肩青石基台
     for (const child of pavilionGroup.children) {
-      if (child === pavilion3ASlot || child.isLight) continue;
+      if (child === pavilion3ASlot || child.isLight || child.userData?.isPlinth) continue;
       child.visible = false;
     }
     if (pavilion3ASlot) {
       pavilionGroup.remove(pavilion3ASlot);
     }
     const clone = gltfScene.clone(true);
-    clone.scale.setScalar(0.56);
-    clone.position.y = -0.02;
+    clone.scale.setScalar(0.58);
+    clone.position.y = 0.042;
     clone.traverse((o) => {
       if (!o.isMesh) return;
       if (!mobile) {
@@ -1979,9 +1757,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       }
       if (o.material) {
         o.material = o.material.clone();
-        if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.68);
-        if (typeof o.material.metalness === 'number') o.material.metalness = Math.min(o.material.metalness, 0.14);
-        applyMountainHarmonizedShader(o.material, sharedUniforms, { rockMix: 0.14, snowMix: 0.82, rimBoost: 0.22 });
+        if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.72);
+        if (typeof o.material.metalness === 'number') o.material.metalness = Math.min(o.material.metalness, 0.12);
+        applyMountainHarmonizedShader(o.material, sharedUniforms, { rockMix: 0.18, snowMix: 0.82, rimBoost: 0.20 });
       }
     });
     pavilion3ASlot = clone;

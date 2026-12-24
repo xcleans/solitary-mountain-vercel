@@ -23,8 +23,9 @@ export function applyCarvedTrailLedge({ x, z, y, trail }) {
   const hit = trail.sampleNearestGround(x, z);
   if (!hit) return { y, trailWeight: 0, cutShadow: 0 };
 
-  const halfBed = hit.isBranch ? 0.086 : 0.114;
-  const cutOuter = hit.isBranch ? 0.21 : 0.265;
+  // 收窄约 22% 路床宽度，做到远看隐入山势、近看方见古道石阶
+  const halfBed = hit.isBranch ? 0.066 : 0.088;
+  const cutOuter = hit.isBranch ? 0.165 : 0.205;
   if (hit.dist >= cutOuter) return { y, trailWeight: 0, cutShadow: 0 };
 
   // 1) 路床核心平整内切（略低于原坡面 0.030 形成真实开凿踏道台肩）

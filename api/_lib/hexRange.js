@@ -203,7 +203,10 @@ export function buildViewportChunksResponse({
 
       if (assetRef) assetRefs.add(assetRef);
       if (poiAssetRef) assetRefs.add(poiAssetRef);
-      if (saved.bridgeMask > 0) assetRefs.add('range.poi.cloud_bridge_v1');
+      if (saved.bridgeMask > 0) {
+        assetRefs.add('range.poi.living_vine_bridge_v1');
+        assetRefs.add('range.poi.cloud_bridge_v1');
+      }
 
       unlocked.push({
         q,
@@ -245,6 +248,7 @@ export function buildViewportChunksResponse({
   if (unlocked.length > 1) {
     assetRefs.add('range.kit.tripo_hero_rock_v1');
     assetRefs.add('range.poi.tripo_pavilion_v1');
+    assetRefs.add('range.poi.living_vine_bridge_v1');
     assetRefs.add('range.kit.cliff_rock_v1');
     assetRefs.add('range.poi.cloud_bridge_v1');
   }

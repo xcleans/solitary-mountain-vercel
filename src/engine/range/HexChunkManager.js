@@ -310,8 +310,12 @@ export class HexChunkManager {
     const frontierList = Array.isArray(payload.frontier) ? payload.frontier : [];
     this.frontier = frontierList;
 
-    // 1) 在线模式下预取本视野所需的 R2 私有 3A KTX2+Draco 资产（用于 KTX2 岩石微雕法线注入、嵌山峭壁岩块、崖亭与深渊云桥）
-    const refs = Array.isArray(payload.requiredAssetRefs) ? payload.requiredAssetRefs.filter(Boolean) : [];
+    // 1) 在线模式下预取本视野所需的 R2 私有 3A KTX2+Draco 资产（确保活体盘根古藤桥稳定优先命中，不再与云桥产生竞态）
+    const refSet = new Set(Array.isArray(payload.requiredAssetRefs) ? payload.requiredAssetRefs.filter(Boolean) : []);
+    if (unlockedList.length > 1) {
+      refSet.add('range.poi.living_vine_bridge_v1');
+    }
+    const refs = Array.from(refSet);
     if (!this._offlineMode && refs.length && this.assetVault) {
       try {
         await this.assetVault.prefetch(refs, { planetId: this.planetId, parse: true });

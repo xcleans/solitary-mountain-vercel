@@ -323,12 +323,13 @@ export class HexChunkManager {
     const originBiome = this.getOriginBiome?.() || null;
     const terrainMat = this._ensureTerrainMaterial();
 
-    // 2) 重建跨区块全局连续高度场（包含所有已解锁区块与稀疏深渊裂谷边）
+    // 2) 重建跨区块全局连续高度场（包含所有已解锁区块与稀疏深渊裂谷边），并同步烘焙至群峰 3D 体积云真实地形遮挡贴图
     this.worldField = createRangeWorldField({
       seed: this.seed,
       unlockedChunks: unlockedList,
       originField: originBiome?._activeField || null
     });
+    this.cloudVeil.syncTerrainEnvelope(this.worldField, this.floatingOrigin);
 
     // 3) 卸载视野外区块并释放显存
     const activeKeys = new Set(unlockedList.map((u) => u.key));

@@ -102,6 +102,29 @@ export class CloudVeilSystem {
     this.group.add(this.horizonGroup);
   }
 
+  syncTerrainEnvelope(worldField, floatingOrigin = null) {
+    if (!worldField || !this.volumetricClouds?.rebakeTerrainEnvelope) return;
+    const ox = floatingOrigin?.offset?.x || 0;
+    const oz = floatingOrigin?.offset?.z || 0;
+    const originField = worldField.originField || null;
+
+    this.volumetricClouds.rebakeTerrainEnvelope((lx, lz) => {
+      const wx = lx + ox;
+      const wz = lz + oz;
+      const sdf = worldField.sampleOrganicSdf(wx, wz);
+      if (sdf > 0.32) return { inside: 0 };
+
+      let topY = worldField.sampleHeight(wx, wz);
+      const rOrigin = Math.hypot(wx, wz);
+      if (originField?.sampleSurfaceY && rOrigin < 1.94) {
+        topY = Math.max(topY, originField.sampleSurfaceY(wx, wz, 3));
+      }
+      const edgeSoft = sdf < -0.18 ? 1.0 : Math.max(0, (0.32 - sdf) / 0.50);
+      const botY = -2.85 * Math.pow(edgeSoft, 0.72) - 0.16;
+      return { topY: topY + 0.04, botY, inside: edgeSoft };
+    }, 15.5);
+  }
+
   syncPalette({ mistLight, mistShadow, horizonCol, sunDir } = {}) {
     this.volumetricClouds?.syncPalette({
       litCol: mistLight,

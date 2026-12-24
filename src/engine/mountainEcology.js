@@ -1079,19 +1079,18 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     z: lipWorld.z + outDir.z * 0.28
   };
 
-  // 2b) 泉眼与瀑底 3D 周期扩散同心水波涟漪
+  // 2b) 泉眼水面 3D 轻柔水波涟漪（浮空瀑布坠入云海处由真实飞沫与雾气粒子承接，不再在半空云层中绘制硬边圆环）
   const waterRipples = [];
   {
     const springW = field.toWorld(field.streamCenterLX(field.springZ + 0.14), field.springZ + 0.14);
     const springY = field.sampleSurfaceY(springW.x, springW.z) + 0.056;
-    const rippleRingGeo = new THREE.RingGeometry(0.13, 0.175, 28);
+    const rippleRingGeo = new THREE.RingGeometry(0.08, 0.105, 28);
     disposableGeos.push(rippleRingGeo);
-    for (let i = 0; i < 4; i++) {
-      const isSpring = i < 2;
+    for (let i = 0; i < 2; i++) {
       const rMat = new THREE.MeshBasicMaterial({
         color: 0xc8f7ff,
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.24,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending
@@ -1099,13 +1098,9 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       disposableMats.push(rMat);
       const mesh = new THREE.Mesh(rippleRingGeo, rMat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(
-        isSpring ? springW.x : plungeCenter.x + outDir.x * 0.14,
-        isSpring ? springY : plungeCenter.y - 2.18,
-        isSpring ? springW.z : plungeCenter.z + outDir.z * 0.14
-      );
+      mesh.position.set(springW.x, springY, springW.z);
       group.add(mesh);
-      waterRipples.push({ mesh, mat: rMat, phase: (i % 2) * 0.5, maxScale: isSpring ? 1.3 : 3.0, speed: isSpring ? 0.44 : 0.6 });
+      waterRipples.push({ mesh, mat: rMat, phase: i * 0.5, maxScale: 0.85, speed: 0.42 });
     }
   }
 
@@ -1665,12 +1660,12 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
       lPivot.rotation.x = Math.cos(time * 1.7) * 0.05 * Math.min(2.4, windS);
     }
 
-    // 泉眼与瀑底 3D 同心水波涟漪更新
+    // 泉眼水面 3D 轻柔水波涟漪更新
     for (let i = 0; i < waterRipples.length; i++) {
       const wr = waterRipples[i];
       const cyc = (time * wr.speed + wr.phase) % 1;
-      wr.mesh.scale.setScalar(0.38 + cyc * wr.maxScale);
-      wr.mat.opacity = Math.sin(cyc * Math.PI) * 0.56 * mountainVis;
+      wr.mesh.scale.setScalar(0.32 + cyc * wr.maxScale);
+      wr.mat.opacity = Math.sin(cyc * Math.PI) * 0.28 * mountainVis;
     }
 
     // 树冠被点击时的轻颤物理反馈（支持三大树种）

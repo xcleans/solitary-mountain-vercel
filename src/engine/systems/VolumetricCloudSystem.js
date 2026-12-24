@@ -151,9 +151,9 @@ function bakeTerrainEnvelopeTexture({ mode, sampleTerrainBounds, extent }) {
           botY = Number.isFinite(b.botY) ? b.botY : -1.8;
           inside = Math.max(0, Math.min(1, Number(b.inside) || 1));
         }
-      } else {
+      } else if (mode !== 'range') {
         const r = Math.hypot(wx, wz);
-        const radLim = mode === 'range' ? 6.5 : 1.88;
+        const radLim = 1.88;
         if (r < radLim) {
           const t = r / radLim;
           topY = (1 - t * t) * 1.45;
@@ -439,17 +439,23 @@ export class VolumetricCloudSystem {
           float marchLen = tExit - tStart;
           if (marchLen <= 0.005) discard;
 
-          // 顶峰/山底前向实心岩体遮挡预检（仅在实心山体厚度 > 0.08 处触发，避免山缘圆环）
+          // 顶峰/山脊前向柔和实心岩体遮挡预检（基于真实山脉高度场，柔和羽化山脊接触缘，绝不出现硬切弧线）
+          float preVis = 1.0;
           if (tStart > 0.05) {
-            float preNear = max(0.0, tStart - 3.4);
-            float preDt = (tStart - preNear) / 6.0;
-            for (int k = 0; k < 6; k++) {
+            float preSpan = mix(3.4, 9.5, uIsRange);
+            float preNear = max(0.0, tStart - preSpan);
+            float preDt = (tStart - preNear) / 8.0;
+            for (int k = 0; k < 8; k++) {
               vec3 pp = ro + rd * (preNear + (float(k) + 0.5) * preDt);
-              if (length(pp.xz) < uTerrainExtent) {
+              if (abs(pp.x) < uTerrainExtent && abs(pp.z) < uTerrainExtent) {
                 vec3 pTerr = sampleTerrainEnv(pp.xz);
                 float pWy = pp.y + uCenterY;
-                if (pTerr.z > 0.58 && (pTerr.x - pTerr.y) > 0.08 && pWy < pTerr.x - 0.02 && pWy > pTerr.y + 0.02) {
-                  discard;
+                if (pTerr.z > 0.15 && (pTerr.x - pTerr.y) > 0.08) {
+                  float insideTop = smoothstep(0.08, -0.14, pWy - pTerr.x);
+                  float insideBot = smoothstep(-0.08, 0.14, pWy - pTerr.y);
+                  float hitRock = insideTop * insideBot * smoothstep(0.15, 0.72, pTerr.z);
+                  preVis *= (1.0 - hitRock * 0.92);
+                  if (preVis < 0.02) discard;
                 }
               }
             }
@@ -477,6 +483,7 @@ export class VolumetricCloudSystem {
 
           vec3 accumCol = vec3(0.0);
           float transmittance = 1.0;
+          float rayClear = preVis;
           float sigmaT = mix(1.56, 1.02, uIsRange);
 
           for (int i = 0; i < MAX_STEPS; i++) {
@@ -485,11 +492,15 @@ export class VolumetricCloudSystem {
             vec3 terrEnv = sampleTerrainEnv(p.xz);
             float wy = p.y + uCenterY;
 
-            if (terrEnv.z > 0.58 && (terrEnv.x - terrEnv.y) > 0.08 && wy < terrEnv.x - 0.02 && wy > terrEnv.y + 0.02) {
-              break;
+            if (terrEnv.z > 0.15 && (terrEnv.x - terrEnv.y) > 0.08) {
+              float inTop = smoothstep(0.06, -0.14, wy - terrEnv.x);
+              float inBot = smoothstep(-0.06, 0.14, wy - terrEnv.y);
+              float rockHit = inTop * inBot * smoothstep(0.15, 0.72, terrEnv.z);
+              rayClear *= (1.0 - rockHit * 0.90);
+              if (rayClear < 0.02) break;
             }
 
-            float dens = sampleCloudDensity(p, terrEnv, false);
+            float dens = sampleCloudDensity(p, terrEnv, false) * rayClear;
             if (dens > 0.003) {
               vec3 pSun = p + sunDir * mix(0.32, 0.65, uIsRange);
               float dSun = sampleCloudDensity(pSun, vec3(-3.8, -3.8, 0.0), true);
@@ -537,6 +548,22 @@ export class VolumetricCloudSystem {
     };
     this.group.add(mesh);
     this._volumeMesh = mesh;
+  }
+
+  rebakeTerrainEnvelope(sampleTerrainBounds, terrainExtent = null) {
+    const nextExtent = Number.isFinite(terrainExtent) && terrainExtent > 1.0
+      ? terrainExtent
+      : this.uniforms.uTerrainExtent.value;
+    const nextTex = bakeTerrainEnvelopeTexture({
+      mode: this.mode,
+      sampleTerrainBounds,
+      extent: nextExtent
+    });
+    const prevTex = this._terrainMap;
+    this._terrainMap = nextTex;
+    this.uniforms.uTerrainMap.value = nextTex;
+    this.uniforms.uTerrainExtent.value = nextExtent;
+    prevTex?.dispose?.();
   }
 
   syncPalette({ litCol, shadowCol, sunGlowCol, sunDir } = {}) {

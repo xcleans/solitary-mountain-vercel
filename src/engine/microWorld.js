@@ -551,6 +551,22 @@ export function createMicroWorld({ rootGroup, particleTex, initialCompanion = 't
       }
     });
     holder.add(clone);
+    // 旅人 3A 模型附加随身提灯暖光点光源 + 柔和光晕，保留夜间山径诗意照明
+    if (id === 'traveler') {
+      const warmLight = new THREE.PointLight(0xffd27a, 0.55, 1.35, 2.0);
+      warmLight.position.set(0.08, 0.14, 0.05);
+      const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: particleTex,
+        color: 0xffd27a,
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      }));
+      aura.scale.setScalar(0.18);
+      aura.position.set(0.08, 0.14, 0.05);
+      holder.add(warmLight, aura);
+    }
     companionGroup.add(holder);
     companion3ASlots[id] = holder;
     _syncCompanionVisibility();

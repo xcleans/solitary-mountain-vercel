@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import * as THREE from 'three';
 
 import { resolvePrivateAsset } from '../api/_lib/assetVault.js';
@@ -110,13 +112,31 @@ cloudRange.update(2.2, 1, 1.0);
 cloudRange.dispose();
 console.log('[PASS] 3. VolumetricCloudSystem（4~6 层视差体积云 + 绕山流体偏移 + HG 银边 + 画质分级）通过');
 
-// 4. 陪伴物 4 个 R2 3A 热替换插槽注册校验
+// 4. 陪伴物 4 个 R2 3A 热替换插槽注册与本地压缩资产包校验（若存在 .assets-build/companions）
+const COMP_BUILD_DIR = path.join(process.cwd(), '.assets-build', 'companions');
+const COMP_QA_DIR = path.join(process.cwd(), '.assets-build', 'qa');
+let checkedLocalCompanions = 0;
 for (const key of ['traveler', 'cat', 'dog', 'deer']) {
   const ref = COMPANION_3A_ASSET_REFS[key];
   assert.ok(ref && ref.startsWith('companion.'), `Missing 3A companion ref for ${key}`);
   assert.ok(resolvePrivateAsset(ref)?.r2Key?.startsWith('companions/'), `Unregistered R2 vault ref: ${ref}`);
   assert.ok(DEFAULT_STARTER_ASSETS.includes(ref), `Missing starter grant for ${ref}`);
+
+  const glbPath = path.join(COMP_BUILD_DIR, `${key}_3a_v1.glb`);
+  if (fs.existsSync(glbPath)) {
+    const buf = fs.readFileSync(glbPath);
+    assert.equal(buf.readUInt32LE(0), 0x46546c67, `${key}_3a_v1.glb invalid glTF magic`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+    const exts = gltf.extensionsUsed || [];
+    assert.ok(exts.includes('KHR_texture_basisu'), `${key}_3a_v1.glb missing KHR_texture_basisu`);
+    assert.ok(exts.includes('KHR_draco_mesh_compression'), `${key}_3a_v1.glb missing KHR_draco_mesh_compression`);
+    assert.ok(!exts.includes('EXT_meshopt_compression'), `${key}_3a_v1.glb must not retain EXT_meshopt_compression`);
+    assert.ok(buf.byteLength <= 650 * 1024, `${key}_3a_v1.glb exceeds 650KB budget: ${buf.byteLength}`);
+    assert.ok(fs.existsSync(path.join(COMP_QA_DIR, `companion_${key}_3a_v1.png`)), `Missing QA render for ${key}`);
+    checkedLocalCompanions++;
+  }
 }
-console.log('[PASS] 4. 4 只核心陪伴物 R2 3A 热替换插槽（traveler / cat / dog / deer）注册完备');
+console.log(`[PASS] 4. 4 只核心陪伴物 R2 3A 热替换插槽注册完备（本地 KTX2+Draco 资产校验 ${checkedLocalCompanions}/4）`);
 
 console.log('=== ALL P0 3A ENVIRONMENT & MAIN MOUNTAIN CHECKS PASSED ===');

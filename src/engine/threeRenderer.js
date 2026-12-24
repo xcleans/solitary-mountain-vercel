@@ -513,13 +513,19 @@ export class ThreeWebGLRenderer {
       deer: 'companion.deer_3a_v1'
     };
     const activeCompRef = compRefMap[compId] || null;
-    const refs = ['range.poi.tripo_pavilion_v1', 'range.kit.tripo_hero_rock_v1', ...(activeCompRef ? [activeCompRef] : [])];
+    const refs = [
+      'range.poi.tripo_pavilion_v1',
+      'range.kit.tripo_hero_rock_v1',
+      'range.poi.living_vine_bridge_v1',
+      ...(activeCompRef ? [activeCompRef] : [])
+    ];
     this.assetVault.prefetch(refs, { planetId, parse: true }).then((res) => {
       if (this.disposed) return;
       const pavilionGltf = res?.['range.poi.tripo_pavilion_v1'] || this.assetVault.getCached('range.poi.tripo_pavilion_v1');
       const rockGltf = res?.['range.kit.tripo_hero_rock_v1'] || this.assetVault.getCached('range.kit.tripo_hero_rock_v1');
-      if (pavilionGltf || rockGltf) {
-        this.activeBiome?.applyOrigin3AAssets?.({ pavilionGltf, rockGltf });
+      const vineBridgeGltf = res?.['range.poi.living_vine_bridge_v1'] || this.assetVault.getCached('range.poi.living_vine_bridge_v1');
+      if (pavilionGltf || rockGltf || vineBridgeGltf) {
+        this.activeBiome?.applyOrigin3AAssets?.({ pavilionGltf, rockGltf, vineBridgeGltf });
       }
       if (activeCompRef) {
         const compGltf = res?.[activeCompRef] || this.assetVault.getCached(activeCompRef);
@@ -527,8 +533,8 @@ export class ThreeWebGLRenderer {
           this.microWorld.mountCompanion3AModel(compId, compGltf);
         }
       }
-      // 若首屏并发签名因页面跳转/波动未拿到 3A 古亭，自动轻量重试最多 2 次确保古亭稳固落座青石台基
-      if (!pavilionGltf && attempt < 2) {
+      // 若首屏并发签名因页面跳转/波动未拿到 3A 古亭或活体古藤桥，自动轻量重试最多 2 次
+      if ((!pavilionGltf || !vineBridgeGltf) && attempt < 2) {
         setTimeout(() => this._prefetchOrigin3AAssets(planetId, attempt + 1), 1400 * (attempt + 1));
       }
     }).catch(() => {

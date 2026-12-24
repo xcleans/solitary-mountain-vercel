@@ -25,7 +25,7 @@ const LOCAL_ARCHETYPES = [
 export const RANGE_ASSET_SLOTS = {
   cliffRock: ['range.kit.tripo_hero_rock_v1', 'range.kit.cliff_rock_v1'],
   pavilion: ['range.poi.tripo_pavilion_v1', 'range.poi.cliff_pavilion_v1'],
-  cloudBridge: ['range.poi.cloud_bridge_v1'],
+  cloudBridge: ['range.poi.living_vine_bridge_v1', 'range.poi.cloud_bridge_v1'],
   ktxDetailSources: ['range.hex.ridge_spire_v1', 'range.hex.canyon_falls_v1', 'range.hex.saddle_cloud_v1']
 };
 
@@ -577,16 +577,16 @@ export class HexChunkManager {
     }
   }
 
-  // 克制架桥：仅在 worldField.chasmEdges（约 25% 险峻深渊裂谷）自然生长宏伟古藤蔓桥，老藤深深扎根两侧悬崖岩石
+  // 克制架桥：仅在 worldField.chasmEdges（约 25% 险峻深渊裂谷）挂载 Blender 4.5 3A 活体盘根古藤桥，根爪深扎两侧崖壁
   _syncChasmBridges(sharedUniforms) {
     this._clearGroup(this.bridgesGroup);
     this.mountedBridges.clear();
     if (!this.worldField || !this.worldField.chasmEdges.length) return;
 
+    const livingBridgeGltf = this._resolveCachedSlot('cloudBridge');
     const originField = this.worldField.originField;
 
     for (const edge of this.worldField.chasmEdges) {
-      // 桥头落在深渊两侧的真实崖肩位置（距离裂谷中心 ±1.18，老藤根须自动向下深嵌岩壁）
       const halfSpan = 1.18;
       const ax = edge.mx - edge.dirX * halfSpan;
       const az = edge.mz - edge.dirZ * halfSpan;
@@ -602,30 +602,59 @@ export class HexChunkManager {
 
       const yA = sampleAnchorY(ax, az, edge.a.q === 0 && edge.a.r === 0);
       const yB = sampleAnchorY(bx, bz, edge.b.q === 0 && edge.b.r === 0);
-      const swayTendrils = [];
-      const bg = buildNaturalVineBridge({
-        a: {
-          x: ax - this.floatingOrigin.offset.x,
-          y: yA + 0.02,
-          z: az - this.floatingOrigin.offset.z
-        },
-        b: {
-          x: bx - this.floatingOrigin.offset.x,
-          y: yB + 0.02,
-          z: bz - this.floatingOrigin.offset.z
-        },
-        archRise: 0,
-        sag: 0.22,
-        width: 0.24,
-        seed: Math.abs(Math.round((edge.mx * 73 + edge.mz * 139) * 100)) + 99,
-        mobile: this.isMobile,
-        sharedUniforms,
-        swayTendrils,
-        addGlowBuds: true
-      });
 
-      this.bridgesGroup.add(bg);
-      this.mountedBridges.set(edge.key, { group: bg, swayTendrils, phase: edge.mx * 0.7 + edge.mz * 0.5 });
+      if (livingBridgeGltf?.scene) {
+        const midX = (ax + bx) * 0.5 - this.floatingOrigin.offset.x;
+        const midZ = (az + bz) * 0.5 - this.floatingOrigin.offset.z;
+        const midY = (yA + yB) * 0.5 + 0.05;
+        const spanDist = Math.hypot(bx - ax, bz - az);
+        const yaw = Math.atan2(-(bz - az), bx - ax);
+        const pitch = Math.atan2(yB - yA, spanDist);
+
+        const bg = new THREE.Group();
+        bg.position.set(midX, midY, midZ);
+        bg.rotation.order = 'YXZ';
+        bg.rotation.y = yaw;
+        bg.rotation.z = pitch;
+
+        const clone = livingBridgeGltf.scene.clone(true);
+        const sx = (spanDist * 1.14) / 2.60;
+        clone.scale.set(sx, 0.88, 0.94);
+        clone.traverse((o) => {
+          if (o.isMesh && o.material) {
+            o.material = o.material.clone();
+            if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.72);
+          }
+        });
+        this._harmonizeProp(clone, sharedUniforms, { rockMix: 0.22, snowMix: 0.70, rimBoost: 0.16 });
+        bg.add(clone);
+        this.bridgesGroup.add(bg);
+        this.mountedBridges.set(edge.key, { group: bg, swayTendrils: null, phase: midX * 0.7 + midZ * 0.5 });
+      } else {
+        const swayTendrils = [];
+        const bg = buildNaturalVineBridge({
+          a: {
+            x: ax - this.floatingOrigin.offset.x,
+            y: yA + 0.02,
+            z: az - this.floatingOrigin.offset.z
+          },
+          b: {
+            x: bx - this.floatingOrigin.offset.x,
+            y: yB + 0.02,
+            z: bz - this.floatingOrigin.offset.z
+          },
+          archRise: 0,
+          sag: 0.22,
+          width: 0.24,
+          seed: Math.abs(Math.round((edge.mx * 73 + edge.mz * 139) * 100)) + 99,
+          mobile: this.isMobile,
+          sharedUniforms,
+          swayTendrils,
+          addGlowBuds: true
+        });
+        this.bridgesGroup.add(bg);
+        this.mountedBridges.set(edge.key, { group: bg, swayTendrils, phase: edge.mx * 0.7 + edge.mz * 0.5 });
+      }
     }
   }
 

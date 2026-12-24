@@ -1589,10 +1589,11 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
   });
   group.add(streamVineBridge);
 
-  // 3) ✨ 双峰凌空自然古藤蔓桥（粗壮老藤悬链跨谷 + 螺旋藤扶手 + 天然青石踏面 + 随风摆动垂藤嫩叶与微光露芽）
+  // 3) ✨ 双峰凌空自然古藤蔓桥（待 R2 3A 活体盘根古藤桥就绪后自动热替换为真实 Blender 雕刻盘根桥）
+  let skyVineBridge = null;
   if (trail.skyBridge) {
     const { a: sA, b: sB, sag } = trail.skyBridge;
-    const skyVineBridge = buildNaturalVineBridge({
+    skyVineBridge = buildNaturalVineBridge({
       a: sA,
       b: sB,
       archRise: 0,
@@ -1608,6 +1609,74 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
       addGlowBuds: true
     });
     group.add(skyVineBridge);
+  }
+
+  // R2 3A 活体盘根古藤桥热替换（同步覆盖跨溪桥与双峰悬谷桥，彻底呈现盘根错节的自然植物生长感）
+  let livingBridge3AGroup = null;
+  function mount3AVineBridge(gltfScene) {
+    if (!gltfScene) return false;
+    if (livingBridge3AGroup) {
+      livingBridge3AGroup.traverse((c) => {
+        if (c.isMesh && c.material) {
+          if (Array.isArray(c.material)) c.material.forEach((m) => m?.dispose?.());
+          else c.material.dispose?.();
+        }
+      });
+      group.remove(livingBridge3AGroup);
+      livingBridge3AGroup = null;
+    }
+
+    const holder = new THREE.Group();
+    holder.name = 'LivingVineBridge3A_Origin';
+
+    const placeBridge = (endA, endB, widthScale = 1.0, yLift = 0.025) => {
+      const dx = endB.x - endA.x;
+      const dz = endB.z - endA.z;
+      const dy = endB.y - endA.y;
+      const span = Math.max(0.20, Math.hypot(dx, dz));
+      const midX = (endA.x + endB.x) * 0.5;
+      const midY = (endA.y + endB.y) * 0.5 + yLift;
+      const midZ = (endA.z + endB.z) * 0.5;
+      const yaw = Math.atan2(-dz, dx);
+      const pitch = Math.atan2(dy, span);
+
+      const wrap = new THREE.Group();
+      wrap.position.set(midX, midY, midZ);
+      wrap.rotation.order = 'YXZ';
+      wrap.rotation.y = yaw;
+      wrap.rotation.z = pitch;
+
+      const clone = gltfScene.clone(true);
+      // 3A 活体盘根古藤桥标准净跨 2.60，按真实跨度 1.12 倍缩放使两端粗壮树根爪深扎进崖壁
+      const sx = (span * 1.12) / 2.60;
+      const syz = Math.max(0.24, Math.min(0.68, sx * 1.08 * widthScale));
+      clone.scale.set(sx, syz, syz);
+      clone.traverse((o) => {
+        if (!o.isMesh) return;
+        if (!mobile) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+        if (o.material) {
+          o.material = o.material.clone();
+          if (typeof o.material.roughness === 'number') o.material.roughness = Math.max(o.material.roughness, 0.72);
+          applyMountainHarmonizedShader(o.material, sharedUniforms, { rockMix: 0.22, snowMix: 0.72, rimBoost: 0.16 });
+        }
+      });
+      wrap.add(clone);
+      holder.add(wrap);
+    };
+
+    placeBridge(bA, bB, 1.05, Math.max(0.02, archRise * 0.45));
+    if (trail.skyBridge) {
+      placeBridge(trail.skyBridge.a, trail.skyBridge.b, 0.96, 0.015);
+    }
+
+    streamVineBridge.visible = false;
+    if (skyVineBridge) skyVineBridge.visible = false;
+    livingBridge3AGroup = holder;
+    group.add(holder);
+    return true;
   }
 
   // 4) 临崖观景木栈台
@@ -1746,7 +1815,18 @@ export function buildMountainTrailGroup(trail, { field, mobile = false, sharedUn
     group,
     update,
     updateTheme,
+    mount3AVineBridge,
     dispose() {
+      if (livingBridge3AGroup) {
+        livingBridge3AGroup.traverse((c) => {
+          if (c.isMesh && c.material) {
+            if (Array.isArray(c.material)) c.material.forEach((m) => m?.dispose?.());
+            else c.material.dispose?.();
+          }
+        });
+        group.remove(livingBridge3AGroup);
+        livingBridge3AGroup = null;
+      }
       for (const g of disposableGeos) g.dispose();
       for (const m of disposableMats) m.dispose();
     }

@@ -326,14 +326,18 @@ export class MountainBiome {
     }
   }
 
-  // 主山复用 R2 私有 Tripo 3A 雕塑级飞檐古亭与陡崖奇岩（离线保留原典兜底，在线解密后无缝热升级）
-  applyOrigin3AAssets({ pavilionGltf = null, rockGltf = null } = {}) {
+  // 主山复用 R2 私有 Tripo 3A 雕塑级飞檐古亭、陡崖奇岩与活体盘根古藤桥
+  applyOrigin3AAssets({ pavilionGltf = null, rockGltf = null, vineBridgeGltf = null } = {}) {
     this._cached3AAssets = {
       pavilionGltf: pavilionGltf || this._cached3AAssets?.pavilionGltf || null,
-      rockGltf: rockGltf || this._cached3AAssets?.rockGltf || null
+      rockGltf: rockGltf || this._cached3AAssets?.rockGltf || null,
+      vineBridgeGltf: vineBridgeGltf || this._cached3AAssets?.vineBridgeGltf || null
     };
     if (this._cached3AAssets.pavilionGltf?.scene && this.ecologySystem?.mount3APavilion) {
       this.ecologySystem.mount3APavilion(this._cached3AAssets.pavilionGltf.scene);
+    }
+    if (this._cached3AAssets.vineBridgeGltf?.scene && this.ecologySystem?.mount3AVineBridge) {
+      this.ecologySystem.mount3AVineBridge(this._cached3AAssets.vineBridgeGltf.scene);
     }
     if (this._cached3AAssets.rockGltf?.scene && this.livingField) {
       this._mountOriginHeroCliffRocks(this._cached3AAssets.rockGltf.scene);

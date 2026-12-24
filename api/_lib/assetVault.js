@@ -170,6 +170,12 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     format: 'glb-draco',
     contentType: 'model/gltf-binary',
     tier: 'range'
+  },
+  'range.poi.living_vine_bridge_v1': {
+    r2Key: 'range/living_vine_bridge_v1.glb',
+    format: 'glb-draco',
+    contentType: 'model/gltf-binary',
+    tier: 'range'
   }
 });
 

@@ -1769,6 +1769,11 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     return true;
   }
 
+  function mount3AVineBridge(gltfScene) {
+    if (!gltfScene || !trailVisual?.mount3AVineBridge) return false;
+    return trailVisual.mount3AVineBridge(gltfScene);
+  }
+
   function dispose() {
     volumetricClouds.dispose();
     trailVisual.dispose();
@@ -1811,6 +1816,7 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     trailVisual,
     volumetricClouds,
     mount3APavilion,
+    mount3AVineBridge,
     setStylizedTreesVisible,
     setStylizedGrassVisible,
     update,

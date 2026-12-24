@@ -99,7 +99,7 @@ const cloudOrigin = new VolumetricCloudSystem({
 });
 assert.equal(cloudOrigin.sliceCount, 6);
 assert.equal(cloudOrigin.isVolumetricRaymarched, true, 'Must use Single-Pass 3D Volumetric Raymarching');
-assert.ok(cloudOrigin.stepCount >= 20, `Expected ultra raymarch steps >= 20, got ${cloudOrigin.stepCount}`);
+assert.ok(cloudOrigin.stepCount >= 32, `Expected ultra raymarch steps >= 32, got ${cloudOrigin.stepCount}`);
 cloudOrigin.update(1.5, 1, 1.0);
 cloudOrigin.dispose();
 
@@ -112,9 +112,25 @@ const cloudRange = new VolumetricCloudSystem({
 });
 assert.equal(cloudRange.sliceCount, 5);
 assert.equal(cloudRange.isVolumetricRaymarched, true);
+assert.ok(cloudRange.stepCount >= 26, `Expected range desktop raymarch steps >= 26, got ${cloudRange.stepCount}`);
 cloudRange.update(2.2, 1, 1.0);
 cloudRange.dispose();
-console.log('[PASS] 3. VolumetricCloudSystem（单通道真 3D 体积云 Raymarching + 地形深度遮挡 + HG 银边 + 画质分级）通过');
+console.log('[PASS] 3. VolumetricCloudSystem（单通道丝滑真 3D 体积云 Raymarching >=28~36 步 + C2 噪声去鳞片）通过');
+
+// 3b. 活体盘根古藤桥 3A R2 资产校验
+assert.ok(resolvePrivateAsset('range.poi.living_vine_bridge_v1')?.r2Key === 'range/living_vine_bridge_v1.glb');
+assert.ok(DEFAULT_STARTER_ASSETS.includes('range.poi.living_vine_bridge_v1'));
+const vineGlbPath = path.join(process.cwd(), '.assets-build', 'range', 'living_vine_bridge_v1.glb');
+if (fs.existsSync(vineGlbPath)) {
+  const vBuf = fs.readFileSync(vineGlbPath);
+  assert.equal(vBuf.readUInt32LE(0), 0x46546c67, 'living_vine_bridge_v1.glb invalid glTF magic');
+  const vJson = JSON.parse(vBuf.subarray(20, 20 + vBuf.readUInt32LE(12)).toString('utf8'));
+  assert.ok((vJson.extensionsUsed || []).includes('KHR_texture_basisu'), 'living_vine_bridge_v1 missing KTX2');
+  assert.ok((vJson.extensionsUsed || []).includes('KHR_draco_mesh_compression'), 'living_vine_bridge_v1 missing Draco');
+  assert.ok(!(vJson.extensionsUsed || []).includes('EXT_meshopt_compression'), 'living_vine_bridge_v1 must not use Meshopt');
+  assert.ok(fs.existsSync(path.join(process.cwd(), '.assets-build', 'qa', 'living_vine_bridge_v1.png')), 'Missing QA PNG for living_vine_bridge_v1');
+}
+console.log('[PASS] 3b. 3A 活体盘根古藤桥（range.poi.living_vine_bridge_v1）KTX2+Draco+QA 校验通过');
 
 // 4. 全部 5 只陪伴物 R2 3A 骨骼手办热替换插槽注册与本地骨骼+动画+KTX2+Draco 资产校验
 const COMP_BUILD_DIR = path.join(process.cwd(), '.assets-build', 'companions');

@@ -501,7 +501,7 @@ export class ThreeWebGLRenderer {
     return snap;
   }
 
-  _prefetchOrigin3AAssets(planetId) {
+  _prefetchOrigin3AAssets(planetId, attempt = 0) {
     if (!this.assetVault || this.disposed) return;
     this._originVaultPlanetId = planetId;
     const compId = this._pendingCompanionId || 'traveler';
@@ -527,7 +527,15 @@ export class ThreeWebGLRenderer {
           this.microWorld.mountCompanion3AModel(compId, compGltf);
         }
       }
-    }).catch(() => {});
+      // 若首屏并发签名因页面跳转/波动未拿到 3A 古亭，自动轻量重试最多 2 次确保古亭稳固落座青石台基
+      if (!pavilionGltf && attempt < 2) {
+        setTimeout(() => this._prefetchOrigin3AAssets(planetId, attempt + 1), 1400 * (attempt + 1));
+      }
+    }).catch(() => {
+      if (!this.disposed && attempt < 2) {
+        setTimeout(() => this._prefetchOrigin3AAssets(planetId, attempt + 1), 1400 * (attempt + 1));
+      }
+    });
   }
 
   _isRangeContextActive() {

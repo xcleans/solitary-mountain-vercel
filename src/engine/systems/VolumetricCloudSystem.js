@@ -11,10 +11,10 @@ import * as THREE from 'three';
 // =========================================================================
 
 const TIER_CLOUD_CONFIG = Object.freeze({
-  ultra: { slices: 6, steps: 24, segs: 56 },
-  high: { slices: 5, steps: 20, segs: 48 },
-  medium: { slices: 3, steps: 14, segs: 40 },
-  low: { slices: 2, steps: 12, segs: 32 }
+  ultra: { slices: 6, steps: 20, segs: 52 },
+  high: { slices: 5, steps: 16, segs: 44 },
+  medium: { slices: 3, steps: 12, segs: 36 },
+  low: { slices: 2, steps: 10, segs: 30 }
 });
 
 const H_MIN_ENC = -3.8;
@@ -115,7 +115,8 @@ export class VolumetricCloudSystem {
 
     const cfg = resolveCloudTierConfig(qualityTier, isMobile);
     this.sliceCount = cfg.slices;
-    this.stepCount = cfg.steps;
+    // 群峰大视野云海单步尺度更大，适当收敛步数确保 60fps 丝滑无掉帧
+    this.stepCount = mode === 'range' ? Math.max(10, Math.round(cfg.steps * 0.72)) : cfg.steps;
     this.isVolumetricRaymarched = true;
 
     const terrainExtent = mode === 'range' ? Math.max(10.5, outerRadius * 0.62) : 2.35;
@@ -125,8 +126,8 @@ export class VolumetricCloudSystem {
       extent: terrainExtent
     });
 
-    const minY = mode === 'range' ? -0.78 : -0.58;
-    const maxY = mode === 'range' ? 1.08 : 1.04;
+    const minY = mode === 'range' ? -0.92 : -0.78;
+    const maxY = mode === 'range' ? 1.12 : 1.06;
     const centerY = (minY + maxY) * 0.5;
     const halfH = (maxY - minY) * 0.5;
 
@@ -145,7 +146,7 @@ export class VolumetricCloudSystem {
       uCenterY: { value: centerY },
       uMinY: { value: minY },
       uMaxY: { value: maxY },
-      uSteps: { value: cfg.steps },
+      uSteps: { value: this.stepCount },
       uTerrainMap: { value: this._terrainMap },
       uTerrainExtent: { value: terrainExtent },
       uDensityMul: { value: mode === 'range' ? 0.94 : 1.08 },
@@ -270,8 +271,8 @@ export class VolumetricCloudSystem {
           if (outerFade <= 0.001) return 0.0;
 
           float hNorm = clamp((wy - uMinY) / max(0.01, uMaxY - uMinY), 0.0, 1.0);
-          float vertBot = smoothstep(0.0, 0.16, hNorm);
-          float vertTop = 1.0 - smoothstep(0.62, 0.99, hNorm);
+          float vertBot = smoothstep(0.0, 0.28, hNorm);
+          float vertTop = 1.0 - smoothstep(0.60, 0.99, hNorm);
           float vertEnv = vertBot * vertTop;
           if (vertEnv <= 0.001) return 0.0;
 

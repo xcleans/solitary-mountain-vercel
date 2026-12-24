@@ -697,6 +697,11 @@ export class HexChunkManager {
 
   update(time, dt, mountainVis) {
     this.rangeGroup.visible = mountainVis > 0.03;
+    // 群峰模式开启时关闭原点主山独立 3D 体积云，避免双全屏 Raymarching 叠加造成 GPU 过载
+    const originClouds = this.getOriginBiome?.()?.ecologySystem?.volumetricClouds?.group;
+    if (originClouds) {
+      originClouds.visible = !this.rangeGroup.visible && mountainVis > 0.03;
+    }
     if (!this.rangeGroup.visible) return;
 
     this._syncSeasonAndFormUniforms();

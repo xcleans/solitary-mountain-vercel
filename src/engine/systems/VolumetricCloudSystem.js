@@ -302,13 +302,12 @@ export class VolumetricCloudSystem {
 
         const int MAX_STEPS = 32;
 
-        float hash12(vec2 p) {
-          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-          p3 += dot(p3, p3.yzx + 33.33);
-          return fract((p3.x + p3.y) * p3.z);
+        // Interleaved Gradient Noise (UE5 / Frostbite 标准体积云蓝噪分布抖动，全步长 1.0*dt 彻底消除层间同心圆环/等高线)
+        float ign(vec2 p) {
+          return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
         }
 
-        // 硬件三线性过滤 3D 体积噪声采样（仅 2 次 texture2D，丝滑绵密且速度提升 8 倍）
+        // 硬件三线性过滤 3D 体积噪声采样（水平 XZ 走高精度连续双线性平面，垂直 Y 走 32 层 Z 切片，严格对齐 WebGL 纹素中心 +0.5）
         vec3 sampleVol3D(vec3 p) {
           vec3 uvw = fract(p);
           float zf = uvw.z * 32.0;
@@ -316,7 +315,7 @@ export class VolumetricCloudSystem {
           float z1 = mod(z0 + 1.0, 32.0);
           float fz = fract(zf);
 
-          vec2 inTile = (1.0 + uvw.xy * 30.0) / 32.0;
+          vec2 inTile = (1.5 + uvw.xy * 30.0) / 32.0;
           vec2 uv0 = (vec2(mod(z0, 8.0), floor(z0 * 0.125)) + inTile) * vec2(0.125, 0.25);
           vec2 uv1 = (vec2(mod(z1, 8.0), floor(z1 * 0.125)) + inTile) * vec2(0.125, 0.25);
           return mix(texture2D(uNoiseAtlas, uv0).rgb, texture2D(uNoiseAtlas, uv1).rgb, fz);
@@ -336,30 +335,25 @@ export class VolumetricCloudSystem {
           return vec3(mix(-3.8, 3.0, td.r), mix(-3.8, 3.0, td.g), td.b);
         }
 
-        // 丝滑绵密 3D 体积云密度场（硬件三线性 3D Atlas + 宽过渡羽化带 + 绕山自然云隙）
+        // 丝滑无环 3D 体积云密度场：自然盛行风漂移 + 3D 域扭曲边界 + 连续地形软消融（0 同心圆、0 环形带、0 切片台阶）
         float sampleCloudDensity(vec3 lp, vec3 terrEnv, bool fastShadow) {
           float wy = lp.y + uCenterY;
           float r = length(lp.xz);
-
-          float outerFade = 1.0 - smoothstep(uOuterRadius * 0.42, uOuterRadius * 0.95, r);
-          if (outerFade <= 0.001) return 0.0;
+          if (r >= uOuterRadius * 0.995) return 0.0;
 
           float hNorm = clamp((wy - uMinY) / max(0.01, uMaxY - uMinY), 0.0, 1.0);
-          float vertBot = smoothstep(0.0, 0.30, hNorm);
-          float vertTop = 1.0 - smoothstep(0.56, 0.99, hNorm);
-          float vertEnv = vertBot * vertTop;
-          if (vertEnv <= 0.001) return 0.0;
+          if (hNorm <= 0.002 || hNorm >= 0.998) return 0.0;
 
-          float swirlAng = uTime * 0.028 * (1.0 - 0.35 * uIsRange);
-          float cs = cos(swirlAng), sn = sin(swirlAng);
-          vec2 rotXZ = mat2(cs, -sn, sn, cs) * lp.xz;
-          float scaleXZ = mix(0.135, 0.048, uIsRange);
-          float scaleY = mix(0.24, 0.21, uIsRange);
+          // 自然盛行山风平移 + 轻微高度切变（彻底告别圆盘自转感）
+          float scaleXZ = mix(0.125, 0.046, uIsRange);
+          float scaleY = mix(0.28, 0.24, uIsRange);
+          vec2 windPos = lp.xz + vec2(uTime * 0.085, -uTime * 0.052) + vec2(wy * 0.26, -wy * 0.18);
 
+          // 水平 XZ 映射至图集 XY 连续双线性平面，高度 Y 映射至 32 层 Z 切片
           vec3 q = vec3(
-            rotXZ.x * scaleXZ + uTime * 0.007 + uSeedOffset,
-            wy * scaleY - uTime * 0.003,
-            rotXZ.y * scaleXZ - uTime * 0.005 + uSeedOffset * 0.7
+            windPos.x * scaleXZ + uSeedOffset,
+            windPos.y * scaleXZ - uSeedOffset * 0.73,
+            wy * scaleY - uTime * 0.004 + uSeedOffset * 0.41
           );
 
           vec3 vol = sampleVol3D(q);
@@ -367,41 +361,48 @@ export class VolumetricCloudSystem {
           float detailPuff = vol.g;
           float gapField = vol.b;
 
+          // 强 3D 噪声域扭曲：彻底打散外缘与高度包络的任何圆形几何轮廓
+          float rWarp = r
+            + (gapField - 0.5) * mix(2.35, 6.8, uIsRange)
+            + (macroBillow - 0.5) * mix(1.35, 3.8, uIsRange);
+          float outerFade = 1.0 - smoothstep(uOuterRadius * 0.34, uOuterRadius * 0.96, rWarp);
+          // 物理圆柱外沿安全护边（极柔和，防止噪声把云顶出圆柱壁）
+          outerFade *= 1.0 - smoothstep(uOuterRadius * 0.86, uOuterRadius * 0.99, r);
+          if (outerFade <= 0.001) return 0.0;
+
+          // 统一的 3D 起伏云顶/云底包络（消除双层扁饼间隙与圆圈轮廓）
+          float hWarp = clamp(hNorm + (gapField - 0.5) * 0.28 + (macroBillow - 0.5) * 0.14, 0.0, 1.0);
+          float vertBot = smoothstep(0.02, 0.34, hWarp);
+          float vertTop = 1.0 - smoothstep(0.54, 0.96, hWarp);
+          float vertEnv = vertBot * vertTop;
+          if (vertEnv <= 0.001) return 0.0;
+
           if (fastShadow) {
-            float dFast = smoothstep(0.36, 0.86, macroBillow * 0.75 + detailPuff * 0.25);
+            float dFast = smoothstep(0.36, 0.86, macroBillow * 0.74 + detailPuff * 0.26);
             return dFast * vertEnv * outerFade * uDensityMul;
           }
 
-          float ang = atan(lp.z, lp.x);
-          float beltWave = sin(ang * 2.0 - uTime * 0.07 + uSeedOffset * 3.0) * 0.20
-                         + cos(ang * 3.0 + uTime * 0.05) * 0.12;
-          float waistBand = exp(-pow((wy - (0.26 + beltWave)) / 0.48, 2.0));
-          float rootBed = exp(-pow((wy + 0.34) / 0.42, 2.0));
+          // 山谷/半山自然聚云（单调平滑过渡，无固定半径甜甜圈环）
+          float valleyPool = 1.0 - smoothstep(mix(1.1, 3.5, uIsRange), mix(5.0, 18.0, uIsRange), rWarp);
+          float gapMod = 0.56 + 0.44 * smoothstep(0.20, 0.84, gapField);
 
-          float ringHug = mix(
-            exp(-pow((r - 2.15) / 1.80, 2.0)) * 0.92 + exp(-pow(r / 1.65, 2.0)) * rootBed * 0.50,
-            exp(-pow((r - 5.6) / 7.2, 2.0)) * 0.86 + 0.36,
-            uIsRange
-          );
+          float combined = (macroBillow * 0.70 + detailPuff * 0.30) * (0.86 + 0.34 * valleyPool);
+          float shapeThreshold = mix(0.46, 0.37, clamp(valleyPool * gapMod, 0.0, 1.0));
+          float density = smoothstep(shapeThreshold - 0.11, shapeThreshold + 0.46, combined);
 
-          // 疏密自然开合的绕山云带，使半山松林崖壁在云中若隐若现
-          float gapMod = 0.62 + 0.38 * smoothstep(0.22, 0.82, gapField);
+          // 顶峰自然透出（同样受 rWarp 扭曲，不留圆洞）
+          float peakBreath = 1.0 - smoothstep(0.64, 1.02, wy + (gapField - 0.5) * 0.25)
+                                 * (1.0 - smoothstep(1.25, 2.65, rWarp))
+                                 * (1.0 - uIsRange);
 
-          float combined = (macroBillow * 0.68 + detailPuff * 0.32) * (0.76 + 0.44 * waistBand + 0.30 * rootBed);
-          float shapeThreshold = mix(0.45, 0.37, clamp(ringHug * gapMod, 0.0, 1.0));
-          float density = smoothstep(shapeThreshold - 0.10, shapeThreshold + 0.48, combined);
+          // 连续无分支地形软消融（彻底消除 if (terrEnv.z > 0.25) 在山体边缘切出的硬圆环）
+          float dAbove = wy - terrEnv.x;
+          float dBelow = terrEnv.y - wy;
+          float surfClear = max(dAbove, dBelow);
+          float rawContact = smoothstep(-0.04, 0.30, surfClear);
+          float contactFade = mix(1.0, rawContact, smoothstep(0.04, 0.86, terrEnv.z));
 
-          float peakBreath = 1.0 - smoothstep(0.66, 1.02, wy) * (1.0 - smoothstep(1.35, 2.55, r)) * (1.0 - uIsRange);
-
-          float contactFade = 1.0;
-          if (terrEnv.z > 0.25) {
-            float dAbove = wy - terrEnv.x;
-            float dBelow = terrEnv.y - wy;
-            float surfClear = max(dAbove, dBelow);
-            contactFade = smoothstep(-0.02, 0.22, surfClear);
-          }
-
-          return density * vertEnv * outerFade * (0.58 + 0.72 * ringHug) * gapMod * peakBreath * contactFade * uDensityMul;
+          return density * vertEnv * outerFade * (0.68 + 0.48 * valleyPool) * gapMod * peakBreath * contactFade * uDensityMul;
         }
 
         void main() {
@@ -438,7 +439,7 @@ export class VolumetricCloudSystem {
           float marchLen = tExit - tStart;
           if (marchLen <= 0.005) discard;
 
-          // 顶峰/山底前向地形遮挡预检（6 步轻量检测）
+          // 顶峰/山底前向实心岩体遮挡预检（仅在实心山体厚度 > 0.08 处触发，避免山缘圆环）
           if (tStart > 0.05) {
             float preNear = max(0.0, tStart - 3.4);
             float preDt = (tStart - preNear) / 6.0;
@@ -447,20 +448,21 @@ export class VolumetricCloudSystem {
               if (length(pp.xz) < uTerrainExtent) {
                 vec3 pTerr = sampleTerrainEnv(pp.xz);
                 float pWy = pp.y + uCenterY;
-                if (pTerr.z > 0.45 && pWy < pTerr.x - 0.02 && pWy > pTerr.y + 0.02) {
+                if (pTerr.z > 0.58 && (pTerr.x - pTerr.y) > 0.08 && pWy < pTerr.x - 0.02 && pWy > pTerr.y + 0.02) {
                   discard;
                 }
               }
             }
           }
 
-          float clampedLen = min(marchLen, mix(7.0, 16.0, uIsRange));
+          // 完整覆盖有效交段（移除 7.0 球面硬截断，杜绝云海中段出现球面弧线圆圈）
+          float clampedLen = min(marchLen, uOuterRadius * 2.05);
           int stepCount = int(uSteps + 0.5);
           float dt = clampedLen / float(stepCount);
 
-          // 轻量去网格化白噪抖动（幅度 0.40 * dt），丝滑无斜向鱼鳞纹
-          float jitter = hash12(gl_FragCoord.xy + vec2(fract(uTime * 0.07) * 31.7, fract(uTime * 0.11) * 19.3));
-          float t = tStart + (jitter - 0.15) * 0.40 * dt;
+          // 全步长 1.0 * dt 的静态屏幕空间 Interleaved Gradient Noise 抖动：将离散步进壳层彻底打散为丝绒连续云海，静止镜头零噪点闪烁
+          float jitter = ign(gl_FragCoord.xy);
+          float t = tStart + jitter * dt;
 
           vec3 sunDir = normalize(uSunDir);
           float cosTheta = dot(rd, sunDir);
@@ -475,7 +477,7 @@ export class VolumetricCloudSystem {
 
           vec3 accumCol = vec3(0.0);
           float transmittance = 1.0;
-          float sigmaT = mix(1.68, 1.08, uIsRange);
+          float sigmaT = mix(1.56, 1.02, uIsRange);
 
           for (int i = 0; i < MAX_STEPS; i++) {
             if (i >= stepCount) break;
@@ -483,7 +485,7 @@ export class VolumetricCloudSystem {
             vec3 terrEnv = sampleTerrainEnv(p.xz);
             float wy = p.y + uCenterY;
 
-            if (terrEnv.z > 0.45 && wy < terrEnv.x - 0.02 && wy > terrEnv.y + 0.02) {
+            if (terrEnv.z > 0.58 && (terrEnv.x - terrEnv.y) > 0.08 && wy < terrEnv.x - 0.02 && wy > terrEnv.y + 0.02) {
               break;
             }
 
@@ -491,8 +493,8 @@ export class VolumetricCloudSystem {
             if (dens > 0.003) {
               vec3 pSun = p + sunDir * mix(0.32, 0.65, uIsRange);
               float dSun = sampleCloudDensity(pSun, vec3(-3.8, -3.8, 0.0), true);
-              float beer = exp(-dSun * 2.10);
-              float powder = 1.0 - exp(-dens * 3.0);
+              float beer = exp(-dSun * 2.05);
+              float powder = 1.0 - exp(-dens * 2.8);
               float heightGrad = clamp((wy - uMinY) / max(0.01, uMaxY - uMinY), 0.0, 1.0);
 
               float lightEnergy = clamp(beer * (0.50 + 0.50 * powder) * (0.58 + 0.42 * heightGrad) + 0.16 * heightGrad, 0.0, 1.0);

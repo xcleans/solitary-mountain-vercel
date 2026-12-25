@@ -436,82 +436,27 @@ export function createSettingsUI(deps) {
 
     if (activeTab === 'studio') {
       const homeSeed = getHomeSeed();
-      const planetId = getPlanetId();
-      const vip = isCollectorUnlocked();
       drawerBodyEl.innerHTML = `
-        <div class="section-title">${t('secStudioStatic')}</div>
+        <div class="section-title">${t('secStudioShare')}</div>
         <div class="card-box">
           <div class="muted" style="margin-bottom:8px">${t('seedLabel', { seed: homeSeed })}</div>
           <div class="studio-grid">
-            <button class="btn small glass active" id="setCardBtn">${t('cardBtn')}</button>
-            <button class="btn small glass" id="set4KPosterBtn">${vip ? '' : '✦ '}${t('poster4KBtn')}</button>
+            <button class="btn small glass active" id="shareVisitBtn">${t('quickShareCopyBtn')}</button>
+            <button class="btn small glass" id="setCardBtn">${t('quickSharePostcardBtn')}</button>
           </div>
-        </div>
-
-        <div class="section-title">${t('secStudioMotion')}</div>
-        <div class="card-box">
-          <div class="studio-grid">
-            <button class="btn small glass active" id="setVideoBtn">${t('videoExportBtn')}</button>
-            <button class="btn small glass" id="setWallpaperBtn">${vip ? '' : '✦ '}${t('wallpaper12sBtn')}</button>
-          </div>
-        </div>
-
-        <div class="section-title">${t('secStudioShare')}</div>
-        <div class="card-box">
-          <div class="pill-row">
-            <button class="btn small glass" id="shareVisitBtn">${t('shareVisitBtn')}</button>
+          <div class="pill-row" style="margin-top:8px">
             <button class="btn small glass" id="rerollSeedBtn">${t('rerollSeedBtn')}</button>
           </div>
         </div>
       `;
 
+      document.getElementById('shareVisitBtn').onclick = () => {
+        closeDrawer();
+        invokeNativeMountainShare('drawer_studio_share');
+      };
       document.getElementById('setCardBtn').onclick = () => {
         closeDrawer();
         exportSpecimenCard();
-      };
-      const setVideoBtn = document.getElementById('setVideoBtn');
-      if (setVideoBtn) {
-        setVideoBtn.onclick = () => {
-          closeDrawer();
-          exportBreathingVideo?.((sec, total, done) => {
-            if (!setVideoBtn.isConnected) return;
-            setVideoBtn.textContent = done ? t('videoExportBtn') : t('videoRecordingBtn', { sec, total });
-            setVideoBtn.disabled = !done;
-          });
-        };
-      }
-      const set4KPosterBtn = document.getElementById('set4KPosterBtn');
-      if (set4KPosterBtn) {
-        set4KPosterBtn.onclick = () => {
-          if (!isCollectorUnlocked()) {
-            showToast(t('toastCollectorRequired'));
-            openDrawer('key');
-            return;
-          }
-          closeDrawer();
-          export4KPosterCard?.();
-        };
-      }
-      const setWallpaperBtn = document.getElementById('setWallpaperBtn');
-      if (setWallpaperBtn) {
-        setWallpaperBtn.onclick = () => {
-          if (!isCollectorUnlocked()) {
-            showToast(t('toastCollectorRequired'));
-            openDrawer('key');
-            return;
-          }
-          closeDrawer();
-          exportLiveWallpaper?.((sec, total, done) => {
-            if (!setWallpaperBtn.isConnected) return;
-            setWallpaperBtn.textContent = done ? t('wallpaper12sBtn') : t('videoRecordingBtn', { sec, total });
-            setWallpaperBtn.disabled = !done;
-          });
-        };
-      }
-      document.getElementById('shareVisitBtn').onclick = () => {
-        const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
-        navigator.clipboard?.writeText(shareUrl);
-        showToast(t('toastShareCopied'));
       };
       document.getElementById('rerollSeedBtn').onclick = () => {
         closeDrawer();
@@ -634,9 +579,7 @@ export function createSettingsUI(deps) {
     const shareCollectorLinkBtn = document.getElementById('shareCollectorLinkBtn');
     if (shareCollectorLinkBtn) {
       shareCollectorLinkBtn.onclick = () => {
-        const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
-        navigator.clipboard?.writeText(shareUrl);
-        showToast(t('toastCollectorShareCopied'));
+        invokeNativeMountainShare('collector_share_link');
       };
     }
     if (cStatus.mode !== 'permanent') {
@@ -787,21 +730,37 @@ export function createSettingsUI(deps) {
       closeQuickShareCard();
     };
   }
+  async function invokeNativeMountainShare(eventName = 'quick_share_link') {
+    const homeSeed = getHomeSeed();
+    const planetId = getPlanetId();
+    const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
+    const shareTitle = t('cardTitle') || 'Solitary Mountain · 浮山';
+    const shareText = t('quickShareSystemText', { id: planetId });
+    audio.playChime(659.25);
+    trackFunnelEvent(eventName);
+    checkShareReward?.().catch(() => {});
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+        showToast(t('toastCardShared'));
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(shareUrl);
+    } catch { /* noop */ }
+    const cStatus = getCollectorStatus();
+    showToast(cStatus.permanent ? t('toastShareCopied') : t('toastCollectorShareCopied'));
+  }
+
   if (quickShareLinkBtn) {
     quickShareLinkBtn.onclick = async (e) => {
       e.stopPropagation();
-      const homeSeed = getHomeSeed();
-      const planetId = getPlanetId();
-      const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
-      try {
-        await navigator.clipboard?.writeText(shareUrl);
-      } catch { /* noop */ }
-      audio.playChime(659.25);
-      const cStatus = getCollectorStatus();
-      showToast(cStatus.permanent ? t('toastShareCopied') : t('toastCollectorShareCopied'));
-      trackFunnelEvent('quick_share_link');
-      checkShareReward?.().catch(() => {});
       closeQuickShareCard();
+      await invokeNativeMountainShare('quick_share_link');
     };
   }
   if (quickSharePostcardBtn) {

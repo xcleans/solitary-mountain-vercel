@@ -1242,25 +1242,43 @@ export class ThreeWebGLRenderer {
 
   setRelics(relics = []) {
     for (const m of this.relicMeshes) {
-      disposeObject(m);
-      this.rootGroup.remove(m);
+      disposeObject(m.group || m);
+      this.rootGroup.remove(m.group || m);
     }
     this.relicMeshes = [];
-    relics.forEach((relic, idx) => {
-      const group = new THREE.Group();
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), new THREE.MeshBasicMaterial({ color: 0xf6d58e }));
-      const halo = new THREE.Mesh(
-        new THREE.RingGeometry(0.24, 0.31, 24),
-        new THREE.MeshBasicMaterial({ color: 0x7be3f6, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
-      );
-      group.add(core, halo);
-      const angle = idx * 2.2 + 0.8;
-      group.position.set(Math.cos(angle) * 0.72, 1.44 + idx * 0.15, Math.sin(angle) * 0.72);
-      core.userData = { relic };
-      halo.userData = { relic };
-      this.rootGroup.add(group);
-      this.relicMeshes.push(group);
-    });
+    const list = Array.isArray(relics) ? relics : [];
+    if (!list.length) return;
+
+    // 荒芜星直接渲染真实 3D 遗珍器物（移除旧圆环与八面体占位），点击对应物品即可直接拾取
+    const token = ++this._collectRelicToken || (this._collectRelicToken = 1);
+    import('./relicMeshes.js').then(({ buildPlacedRelicItem }) => {
+      if (this.disposed || this._collectRelicToken !== token) return;
+      const activeField = this.activeBiome?._activeField || null;
+      list.forEach((relic, idx) => {
+        const item = buildPlacedRelicItem(relic, idx, list.length, this.particleTex, activeField);
+        item.group.scale.setScalar(1.48);
+        // 降低微光贴片不透明度，突出真实器物造型（绝不画硬圆环）
+        if (item.aura?.material) {
+          item.aura.material.opacity = 0.22;
+        }
+        // 为整件 3D 物品与每个子网格挂载 relic 拾取标记，并补一个透明宽容拾取球方便点中
+        item.group.traverse((obj) => {
+          if (obj.isMesh || obj.isSprite) {
+            obj.userData = { ...(obj.userData || {}), relic };
+          }
+        });
+        const hitMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.26, 8, 8),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+        );
+        hitMesh.position.y = 0.12;
+        hitMesh.userData = { relic };
+        item.group.add(hitMesh);
+
+        this.rootGroup.add(item.group);
+        this.relicMeshes.push(item);
+      });
+    }).catch(() => {});
   }
 
   setPlacedRelics(relics = []) {
@@ -1463,8 +1481,10 @@ export class ThreeWebGLRenderer {
 
     if (this.state.scaleLog > -0.55) {
       if (this.relicMeshes.length) {
-        const hits = this.raycaster.intersectObjects(this.relicMeshes, true);
+        const relicRoots = this.relicMeshes.map((item) => item.group || item);
+        const hits = this.raycaster.intersectObjects(relicRoots, true);
         if (hits.length > 0 && hits[0].object.userData?.relic) {
+          this.spawnPeakRipple(0xf6d58e, hits[0].point, 0.5);
           this.callbacks.onRelicTap?.(hits[0].object.userData.relic);
           return true;
         }
@@ -1934,7 +1954,18 @@ export class ThreeWebGLRenderer {
       }
     }
 
-    for (const g of this.relicMeshes) { g.rotation.y += 0.025; g.position.y += Math.sin(s.time * 3.0) * 0.0018; }
+    for (const rm of this.relicMeshes) {
+      const g = rm.group || rm;
+      if (rm.baseY !== undefined) {
+        const bRelic = sampleBreath(s.time, rm.lag || 0);
+        if (rm.rotSpeed) g.rotation.y += rm.rotSpeed * dir;
+        g.position.y = rm.isAirborne ? rm.baseY + (bRelic - 0.5) * 0.12 : rm.baseY;
+        if (rm.aura?.material) rm.aura.material.opacity = (0.18 + bRelic * 0.18) * mountainVis;
+        rm.animTick?.(s.time);
+      } else {
+        g.rotation.y += 0.02;
+      }
+    }
     for (const v of this.visitorStones) {
       v.angle += 0.005;
       v.mesh.position.set(Math.cos(v.angle) * v.radius, v.y + Math.sin(s.time * 2 + v.angle) * 0.08, Math.sin(v.angle) * v.radius);

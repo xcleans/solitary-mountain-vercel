@@ -36,7 +36,6 @@ function ensurePreviewOverlay() {
       <div class="card-preview-hint" id="cardPreviewHint"></div>
       <div class="card-preview-actions">
         <button class="btn small glass active" id="cardPreviewShareBtn" type="button"></button>
-        <button class="btn small glass" id="cardPreviewSaveAsBtn" type="button"></button>
         <button class="btn small glass" id="cardPreviewDownloadBtn" type="button"></button>
       </div>
     </div>
@@ -66,7 +65,6 @@ export function openCardPreviewModal({
   const imgEl = el.querySelector('#cardPreviewImg');
   const hintEl = el.querySelector('#cardPreviewHint');
   const shareBtn = el.querySelector('#cardPreviewShareBtn');
-  const saveAsBtn = el.querySelector('#cardPreviewSaveAsBtn');
   const downloadBtn = el.querySelector('#cardPreviewDownloadBtn');
 
   let currentTheme = initialTheme;
@@ -78,7 +76,6 @@ export function openCardPreviewModal({
   nightBtn.textContent = t('themeNightBtn');
   paperBtn.textContent = t('themePaperBtn');
   shareBtn.textContent = t('cardPreviewShareBtn');
-  saveAsBtn.textContent = t('cardPreviewSaveAsBtn');
   downloadBtn.textContent = t('cardPreviewDownloadBtn');
 
   themesEl.style.display = supportsThemeSwitch ? 'flex' : 'none';
@@ -130,33 +127,7 @@ export function openCardPreviewModal({
     }
   };
 
-  // 2) 自由选择保存位置（File System Access API，移动端自动降级为下载/相册提示）
-  saveAsBtn.onclick = async () => {
-    if (!currentResult?.canvas) return;
-    const filename = currentResult.filename || 'fushan-card.png';
-    try {
-      const blob = await canvasToBlob(currentResult.canvas);
-      if (typeof window.showSaveFilePicker === 'function' && blob) {
-        const handle = await window.showSaveFilePicker({
-          suggestedName: filename,
-          types: [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }]
-        });
-        const writable = await handle.createWritable();
-        await writable.write(blob);
-        await writable.close();
-        showToast?.(t('toastCardSavedToLocation'));
-        return;
-      }
-      triggerDirectDownload(currentDataUrl, filename);
-      showToast?.(t('toastCardSavedFallback'));
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-      triggerDirectDownload(currentDataUrl, filename);
-      showToast?.(t('toastCardExported'));
-    }
-  };
-
-  // 3) 快速直接下载
+  // 2) 保存相册 / 本地下载
   downloadBtn.onclick = () => {
     if (!currentDataUrl || !currentResult) return;
     triggerDirectDownload(currentDataUrl, currentResult.filename || 'fushan-card.png');

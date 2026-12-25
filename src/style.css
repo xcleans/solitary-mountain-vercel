@@ -483,9 +483,17 @@ body.on-exiled .star-dot {
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transform: translate(0, 0) scale(0.45);
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, border-color 0.2s, box-shadow 0.2s;
+  transition: opacity 0.22s ease, border-color 0.2s, box-shadow 0.2s;
   z-index: 2;
+}
+.orbit-sat[data-slot="0"] {
+  transform: translate(-52px, 4px);
+}
+.orbit-sat[data-slot="1"] {
+  transform: translate(-38px, 38px);
+}
+.orbit-sat[data-slot="2"] {
+  transform: translate(-4px, 52px);
 }
 .orbit-sat:hover {
   border-color: var(--ley-stroke);
@@ -506,19 +514,6 @@ body.on-exiled .star-dot {
 .orbit-compass.open .orbit-sat {
   opacity: 1;
   pointer-events: auto;
-}
-/* 三颗卫星按钮沿左下象限弧线对称展开（声音 / 分享 / 星幕抽屉），绝不超出屏幕右/上边界 */
-.orbit-compass.open .orbit-sat[data-slot="0"] {
-  transform: translate(-52px, 4px) scale(1);
-  transition-delay: 0.02s;
-}
-.orbit-compass.open .orbit-sat[data-slot="1"] {
-  transform: translate(-38px, 38px) scale(1);
-  transition-delay: 0.055s;
-}
-.orbit-compass.open .orbit-sat[data-slot="2"] {
-  transform: translate(-4px, 52px) scale(1);
-  transition-delay: 0.09s;
 }
 
 .quick-share-card {
@@ -698,7 +693,7 @@ body[data-sky-bright="1"]:not(.in-galaxy):not(.in-stargaze) .orbit-sat {
 .starlight-group .star-beacon:nth-child(3) { animation-delay: 0.09s; }
 .starlight-group .star-beacon:nth-child(4) { animation-delay: 0.135s; }
 @keyframes beaconStarLightIn {
-  from { opacity: 0; filter: blur(4px); transform: translateY(6px) scale(0.86); }
+  from { opacity: 0; filter: blur(4px); }
   to { opacity: 1; filter: blur(0px); }
 }
 .star-beacon.is-active .beacon-orb {
@@ -1183,8 +1178,8 @@ body.hud-idle #starlightDock {
   animation: modalStarIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes modalStarIn {
-  from { opacity: 0; filter: blur(6px); transform: translateY(10px) scale(0.96); }
-  to { opacity: 1; filter: blur(0px); transform: translateY(0) scale(1); }
+  from { opacity: 0; filter: blur(5px); }
+  to { opacity: 1; filter: blur(0px); }
 }
 .modal {
   width: min(500px, 94vw); max-height: 86vh; overflow-y: auto;
@@ -1330,13 +1325,11 @@ body.hud-idle #starlightDock {
 @keyframes starMaterializeIn {
   0% {
     opacity: 0;
-    filter: blur(6px);
-    transform: translateX(-50%) translateY(10px) scale(0.955);
+    filter: blur(5px);
   }
   100% {
     opacity: 1;
     filter: blur(0px);
-    transform: translateX(-50%) translateY(0) scale(1);
   }
 }
 .dandelion-dock {
@@ -2507,8 +2500,8 @@ body.in-genesis .home-anchor-tag {
   animation: starCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes starCardIn {
-  from { opacity: 0; filter: blur(6px); transform: translateX(-50%) translateY(10px) scale(0.955); }
-  to { opacity: 1; filter: blur(0px); transform: translateX(-50%) translateY(0) scale(1); }
+  from { opacity: 0; filter: blur(5px); }
+  to { opacity: 1; filter: blur(0px); }
 }
 .star-card-head {
   display: flex;

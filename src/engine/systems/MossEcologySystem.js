@@ -256,6 +256,10 @@ export function createMossEcologySystem({
     uMossBase: { value: MOSS_SEASON_PALETTES.spring.base.clone() },
     uMossTip: { value: MOSS_SEASON_PALETTES.spring.tip.clone() },
     uFrost: { value: 0.08 },
+    uMossBaseB: { value: MOSS_SEASON_PALETTES.winter.base.clone() },
+    uMossTipB: { value: MOSS_SEASON_PALETTES.winter.tip.clone() },
+    uFrostB: { value: 0.78 },
+    uFoldActive: sharedUniforms?.uFoldActive || { value: 0 },
     uTime: sharedUniforms?.uTime || { value: 0 },
     uMountainVis: sharedUniforms?.uMountainVis || { value: 1.0 }
   };
@@ -270,41 +274,55 @@ export function createMossEcologySystem({
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aMossTop;\nvarying float vMossTop;\nvarying vec3 vMWPos;\nvarying vec3 vMWNorm;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nattribute float aMossTop;\nvarying float vMossTop;\nvarying vec3 vMWPos;\nvarying vec3 vMLPos;\nvarying vec3 vMWNorm;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
            vMossTop = aMossTop;
            ${isFern ? 'transformed.x += sin(uTime * 2.1 + position.z * 25.0) * 0.004 * aMossTop;' : ''}
            #ifdef USE_INSTANCING
-             vec4 mWp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+             vec4 mLp = instanceMatrix * vec4(transformed, 1.0);
+             vec4 mWp = modelMatrix * mLp;
              vMWNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
            #else
-             vec4 mWp = modelMatrix * vec4(transformed, 1.0);
+             vec4 mLp = vec4(transformed, 1.0);
+             vec4 mWp = modelMatrix * mLp;
              vMWNorm = normalize(mat3(modelMatrix) * normal);
            #endif
+           vMLPos = mLp.xyz;
            vMWPos = mWp.xyz;`
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
+           uniform float uTime;
+           uniform float uFoldActive;
            uniform vec3 uMossBase;
            uniform vec3 uMossTip;
            uniform float uFrost;
+           uniform vec3 uMossBaseB;
+           uniform vec3 uMossTipB;
+           uniform float uFrostB;
            varying float vMossTop;
            varying vec3 vMWPos;
+           varying vec3 vMLPos;
            varying vec3 vMWNorm;`
         )
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
+           float mSeam = vMLPos.x + sin(vMLPos.y * 2.2 + uTime * 1.4) * 0.06;
+           float mFold = smoothstep(-0.08, 0.08, mSeam) * uFoldActive;
+           vec3 effBase = mix(uMossBase, uMossBaseB, mFold);
+           vec3 effTip = mix(uMossTip, uMossTipB, mFold);
+           float effFrost = mix(uFrost, uFrostB, mFold);
            vec3 mN = normalize(vMWNorm);
            vec3 mV = normalize(cameraPosition - vMWPos);
            float velvet = pow(1.0 - max(dot(mV, mN), 0.0), 2.2) * (0.45 + 0.55 * vMossTop);
-           vec3 col = mix(uMossBase, uMossTip, smoothstep(0.15, 0.92, vMossTop));
-           col += uMossTip * velvet * 0.42;
-           col = mix(col, vec3(0.90, 0.95, 0.98), uFrost * smoothstep(0.35, 0.95, vMossTop) * 0.78);
+           vec3 col = mix(effBase, effTip, smoothstep(0.15, 0.92, vMossTop));
+           col += effTip * velvet * 0.42;
+           col = mix(col, vec3(0.90, 0.95, 0.98), effFrost * smoothstep(0.35, 0.95, vMossTop) * 0.82);
            diffuseColor.rgb *= col;`
         );
     };
@@ -364,13 +382,17 @@ export function createMossEcologySystem({
     group.add(fernInst);
   }
 
-  function update({ seasonId = 'spring', mountainVis = 1.0, ageLevel = 0 } = {}) {
+  function update({ seasonId = 'spring', seasonIdB = null, mountainVis = 1.0, ageLevel = 0 } = {}) {
     group.visible = mountainVis > 0.04;
     if (!group.visible) return;
     const pal = MOSS_SEASON_PALETTES[seasonId] || MOSS_SEASON_PALETTES.spring;
+    const palB = MOSS_SEASON_PALETTES[seasonIdB || seasonId] || pal;
     uniforms.uMossBase.value.lerp(pal.base, 0.08);
     uniforms.uMossTip.value.lerp(pal.tip, 0.08);
     uniforms.uFrost.value += (pal.frost - uniforms.uFrost.value) * 0.08;
+    uniforms.uMossBaseB.value.lerp(palB.base, 0.08);
+    uniforms.uMossTipB.value.lerp(palB.tip, 0.08);
+    uniforms.uFrostB.value += (palB.frost - uniforms.uFrostB.value) * 0.08;
     // 随山龄微幅丰茂
     const ageScale = 0.92 + Math.min(3, Math.max(0, Number(ageLevel) || 0)) * 0.08;
     group.scale.y += (ageScale - group.scale.y) * 0.06;

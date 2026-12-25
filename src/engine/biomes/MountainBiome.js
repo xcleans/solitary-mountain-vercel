@@ -615,6 +615,7 @@ export class MountainBiome {
     });
     this.mossEcology?.update({
       seasonId: isSnowWeather ? 'winter' : seasonA.id,
+      seasonIdB: isSnowWeather ? 'winter' : seasonB.id,
       mountainVis,
       ageLevel: state.ageLevel || 0
     });
@@ -663,11 +664,13 @@ export class MountainBiome {
         const tu = this.aaaMountainMaterial.userData.terrainUniforms;
         tu.uMossTint.value.copy(natSeason.mossTint);
         tu.uLawnTint.value.copy(natSeason.lawnTint);
+        if (tu.uCliffTint && natSeason.cliffTint) tu.uCliffTint.value.copy(natSeason.cliffTint);
         tu.uSnowColor.value.copy(natSeason.snowColor);
         tu.uSnowAmount.value = Math.max(natSeason.snowAmount, weatherSnowFloor);
         tu.uSnowLine.value = isSnowWeather ? Math.min(natSeason.snowLine, 0.28) : natSeason.snowLine;
         if (tu.uMossTintB) tu.uMossTintB.value.copy(natSeasonB.mossTint);
         if (tu.uLawnTintB) tu.uLawnTintB.value.copy(natSeasonB.lawnTint);
+        if (tu.uCliffTintB && natSeasonB.cliffTint) tu.uCliffTintB.value.copy(natSeasonB.cliffTint);
         if (tu.uSnowColorB) tu.uSnowColorB.value.copy(natSeasonB.snowColor);
         if (tu.uSnowAmountB) tu.uSnowAmountB.value = Math.max(natSeasonB.snowAmount, weatherSnowFloor);
         if (tu.uSnowLineB) tu.uSnowLineB.value = isSnowWeather ? Math.min(natSeasonB.snowLine, 0.28) : natSeasonB.snowLine;
@@ -680,7 +683,7 @@ export class MountainBiome {
       }
       if (this.aaaTrees) {
         this.aaaTrees.group.visible = mountainVis > 0.03;
-        this.aaaTrees.foliageMat.color.copy(natSeason.leafTint);
+        this.aaaTrees.applySeason?.(natSeason, natSeasonB, weatherSnowFloor);
       }
       this.ecologySystem?.setStylizedTreesVisible?.(false);
       sunLight.castShadow = !this.isMobile && deepSpaceBlend < 0.45;

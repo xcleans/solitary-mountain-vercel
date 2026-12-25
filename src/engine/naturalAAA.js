@@ -9,23 +9,25 @@ const TRAIL_MAP_EXTENT = 3.1;
 export const NATURAL_SEASONS = {
   spring: {
     id: 'spring',
-    mossTint: new THREE.Color(0x3b7847),
-    lawnTint: new THREE.Color(0x4f874a),
-    grassTip: new THREE.Color(0x5c9450),
-    leafTint: new THREE.Color(0x31603b),
-    flowerTint: new THREE.Color(0xf7e4ea),
+    mossTint: new THREE.Color(0x3b7c49),
+    lawnTint: new THREE.Color(0x5a964e),
+    grassTip: new THREE.Color(0x64a054),
+    leafTint: new THREE.Color(0x366d40),
+    flowerTint: new THREE.Color(0xf9d8e4),
+    cliffTint: new THREE.Color(0xf2fff9),
     snowColor: new THREE.Color(0xf1f5f9),
-    snowAmount: 0.12,
-    snowLine: 1.24,
+    snowAmount: 0.08,
+    snowLine: 1.28,
     waterDeep: new THREE.Color(0x1b5c63)
   },
   summer: {
     id: 'summer',
-    mossTint: new THREE.Color(0x2b6b3e),
-    lawnTint: new THREE.Color(0x3e7a40),
-    grassTip: new THREE.Color(0x4a8a44),
-    leafTint: new THREE.Color(0x255433),
+    mossTint: new THREE.Color(0x215c36),
+    lawnTint: new THREE.Color(0x2f6e38),
+    grassTip: new THREE.Color(0x3e8240),
+    leafTint: new THREE.Color(0x1f5230),
     flowerTint: new THREE.Color(0xfaf6e6),
+    cliffTint: new THREE.Color(0xebf5f0),
     snowColor: new THREE.Color(0xf4f8fb),
     snowAmount: 0.02,
     snowLine: 1.48,
@@ -33,26 +35,28 @@ export const NATURAL_SEASONS = {
   },
   autumn: {
     id: 'autumn',
-    mossTint: new THREE.Color(0x5a7f3c),
-    lawnTint: new THREE.Color(0xb88c42),
-    grassTip: new THREE.Color(0xc29342),
-    leafTint: new THREE.Color(0xb85e2a),
-    flowerTint: new THREE.Color(0xf0dfc0),
+    mossTint: new THREE.Color(0x9c6828),
+    lawnTint: new THREE.Color(0xd1862e),
+    grassTip: new THREE.Color(0xdc8832),
+    leafTint: new THREE.Color(0xc94a1e),
+    flowerTint: new THREE.Color(0xf6c982),
+    cliffTint: new THREE.Color(0xffe0be),
     snowColor: new THREE.Color(0xf3f5f8),
-    snowAmount: 0.08,
-    snowLine: 1.26,
+    snowAmount: 0.04,
+    snowLine: 1.36,
     waterDeep: new THREE.Color(0x1e4c54)
   },
   winter: {
     id: 'winter',
-    mossTint: new THREE.Color(0x4a7356),
-    lawnTint: new THREE.Color(0x8ea69a),
-    grassTip: new THREE.Color(0xcbd7de),
-    leafTint: new THREE.Color(0x2a4f40),
-    flowerTint: new THREE.Color(0xeef5fa),
-    snowColor: new THREE.Color(0xf2f7fc),
-    snowAmount: 0.85,
-    snowLine: 0.20,
+    mossTint: new THREE.Color(0x6b868e),
+    lawnTint: new THREE.Color(0xbcd0da),
+    grassTip: new THREE.Color(0xdbe8f0),
+    leafTint: new THREE.Color(0x7ca2ad),
+    flowerTint: new THREE.Color(0xeef6fc),
+    cliffTint: new THREE.Color(0xd4ecff),
+    snowColor: new THREE.Color(0xf4f9ff),
+    snowAmount: 0.96,
+    snowLine: -0.04,
     waterDeep: new THREE.Color(0x1d4558)
   }
 };
@@ -291,11 +295,13 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
     uMossLineBias: { value: biome.mossLineBias },
     uMossTint: { value: NATURAL_SEASONS.summer.mossTint.clone() },
     uLawnTint: { value: NATURAL_SEASONS.summer.lawnTint.clone() },
+    uCliffTint: { value: NATURAL_SEASONS.summer.cliffTint.clone() },
     uSnowColor: { value: NATURAL_SEASONS.summer.snowColor.clone() },
     uSnowAmount: { value: NATURAL_SEASONS.summer.snowAmount },
     uSnowLine: { value: NATURAL_SEASONS.summer.snowLine },
     uMossTintB: { value: NATURAL_SEASONS.winter.mossTint.clone() },
     uLawnTintB: { value: NATURAL_SEASONS.winter.lawnTint.clone() },
+    uCliffTintB: { value: NATURAL_SEASONS.winter.cliffTint.clone() },
     uSnowColorB: { value: NATURAL_SEASONS.winter.snowColor.clone() },
     uSnowAmountB: { value: NATURAL_SEASONS.winter.snowAmount },
     uSnowLineB: { value: NATURAL_SEASONS.winter.snowLine },
@@ -365,11 +371,13 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          uniform float uMossLineBias;
          uniform vec3 uMossTint;
          uniform vec3 uLawnTint;
+         uniform vec3 uCliffTint;
          uniform vec3 uSnowColor;
          uniform float uSnowAmount;
          uniform float uSnowLine;
          uniform vec3 uMossTintB;
          uniform vec3 uLawnTintB;
+         uniform vec3 uCliffTintB;
          uniform vec3 uSnowColorB;
          uniform float uSnowAmountB;
          uniform float uSnowLineB;
@@ -446,10 +454,19 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          float aaaMacroN = aaaNoise(vTerrainLPos * 1.45 + vec3(uPhaseOffset, 0.0));
          float aaaFineN = aaaNoise(vTerrainLPos * 7.8);
 
-         // 1. 悬崖岩石（多尺度三平面消除平铺感）
+         // 1. 悬崖岩石（多尺度三平面消除平铺感，并随双季双缝自然呈现两侧岩温色差）
+         float seamCoord = vTerrainLPos.x + sin(vTerrainLPos.y * 2.2 + uTime * 1.4) * 0.06;
+         float foldMask = smoothstep(-0.08, 0.08, seamCoord) * uFoldActive;
+         vec3 effCliffTint = mix(uCliffTint, uCliffTintB, foldMask);
+         vec3 effMossTint = mix(uMossTint, uMossTintB, foldMask);
+         vec3 effLawnTint = mix(uLawnTint, uLawnTintB, foldMask);
+         vec3 effSnowColor = mix(uSnowColor, uSnowColorB, foldMask);
+         float effSnowAmount = mix(uSnowAmount, uSnowAmountB, foldMask);
+         float effSnowLine = mix(uSnowLine, uSnowLineB, foldMask);
+
          vec3 cliffC1 = triplanarSample(uCliffDiff, vTerrainLPos, aaaTriW, 0.55);
          vec3 cliffC2 = triplanarSample(uCliffDiff, vTerrainLPos, aaaTriW, 0.21);
-         vec3 cliffAlb = mix(cliffC1, cliffC2, 0.42) * uLithoTint;
+         vec3 cliffAlb = mix(cliffC1, cliffC2, 0.42) * uLithoTint * effCliffTint;
          vec3 cliffArm = mix(
            triplanarSample(uCliffArm, vTerrainLPos, aaaTriW, 0.55),
            triplanarSample(uCliffArm, vTerrainLPos, aaaTriW, 0.21),
@@ -457,20 +474,15 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          );
          vec3 cliffNW = triplanarNormalWorld(uCliffNor, vTerrainLPos, aaaWN, aaaTriW, 0.55, 1.15);
 
-         // 2. 浓润翡翠绿苔 + 高山草甸（支持双季双缝：右侧自然过渡为对季苔色与积雪线）
-         float seamCoord = vTerrainLPos.x + sin(vTerrainLPos.y * 2.2 + uTime * 1.4) * 0.06;
-         float foldMask = smoothstep(-0.08, 0.08, seamCoord) * uFoldActive;
-         vec3 effMossTint = mix(uMossTint, uMossTintB, foldMask);
-         vec3 effLawnTint = mix(uLawnTint, uLawnTintB, foldMask);
-         vec3 effSnowColor = mix(uSnowColor, uSnowColorB, foldMask);
-         float effSnowAmount = mix(uSnowAmount, uSnowAmountB, foldMask);
-         float effSnowLine = mix(uSnowLine, uSnowLineB, foldMask);
-
+         // 2. 浓润翡翠绿苔 + 高山草甸（支持双季双缝：右侧自然过渡为对季苔色、秋金草甸与冬雪线）
          vec3 mossC1 = triplanarSample(uMossDiff, vTerrainLPos, aaaTriW, 0.88);
          vec3 mossC2 = triplanarSample(uMossDiff, vTerrainLPos, aaaTriW, 0.34);
          vec3 mossRaw = mix(mossC1, mossC2, 0.44);
-         vec3 mossSeasonTint = mix(effMossTint, effLawnTint, smoothstep(0.56, 0.86, aaaUp + (aaaMacroN - 0.5) * 0.14));
-         vec3 mossAlb = mossRaw * mossSeasonTint * 1.56;
+         float mossLuma = max(0.08, dot(mossRaw, vec3(0.299, 0.587, 0.114)));
+         // 去除原贴图偏绿底色，让秋金/冬霜/春翠等季节色板能够忠实显色
+         vec3 mossNeutral = mix(mossRaw, vec3(mossLuma), 0.52);
+         vec3 mossSeasonTint = mix(effMossTint, effLawnTint, smoothstep(0.50, 0.84, aaaUp + (aaaMacroN - 0.5) * 0.16));
+         vec3 mossAlb = mossNeutral * mossSeasonTint * 1.85;
          vec3 mossArm = triplanarSample(uMossArm, vTerrainLPos, aaaTriW, 0.88);
          vec3 mossNW = triplanarNormalWorld(uMossNor, vTerrainLPos, aaaWN, aaaTriW, 0.88, 0.96);
 
@@ -498,10 +510,11 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          aaaArm = mix(aaaArm, mossArm, vegMask);
          aaaWorldN = normalize(mix(aaaWorldN, mossNW, vegMask));
 
-         // 3. 冬季积雪与高海拔微霜（含双季双缝两侧独立积雪）
+         // 3. 冬季积雪与高海拔微霜（含双季双缝两侧独立积雪，冬侧连同坡面柔和覆雪）
          float snowNoise = aaaMacroN * 0.26 + aaaFineN * 0.08;
-         float snowMask = smoothstep(effSnowLine, effSnowLine + 0.45, vTerrainHeight + snowNoise)
-                        * smoothstep(0.50, 0.84, aaaUp) * effSnowAmount;
+         float snowUpMin = mix(0.50, 0.28, clamp(effSnowAmount, 0.0, 1.0));
+         float snowMask = smoothstep(effSnowLine, effSnowLine + 0.42, vTerrainHeight + snowNoise)
+                        * smoothstep(snowUpMin, 0.78, aaaUp) * effSnowAmount;
          aaaAlb = mix(aaaAlb, effSnowColor, snowMask);
          aaaArm.g = mix(aaaArm.g, 0.72, snowMask * 0.8);
          aaaWorldN = normalize(mix(aaaWorldN, aaaWN, snowMask * 0.78));
@@ -578,9 +591,9 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          float wornRough = clamp(baseRoadRough - centerWear * 0.14 * stoneCap, 0.36, 0.94);
          float roadRough = mix(wornRough, mix(0.24, 0.14, stoneCap), stoneWet * 0.84);
 
-         // 冬季石缝先积雪、石顶留霜
-         float roadSnow = snowMask * mix(0.76, 0.36, stoneCap);
-         roadFinalAlb = mix(roadFinalAlb, uSnowColor * 0.95, roadSnow);
+         // 冬季石缝先积雪、石顶留霜（遵循双季双缝分侧雪色）
+         float roadSnow = snowMask * mix(0.78, 0.40, stoneCap);
+         roadFinalAlb = mix(roadFinalAlb, effSnowColor * 0.96, roadSnow);
          roadRough = mix(roadRough, 0.74, roadSnow * 0.8);
          roadFinalNW = normalize(mix(roadFinalNW, aaaWN, roadSnow * 0.55));
 
@@ -653,8 +666,9 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          }
 
          diffuseColor.rgb *= aaaAlb;
-         float seamGlow = exp(-abs(seamCoord) * 24.0) * uFoldActive;
-         totalEmissiveRadiance += aaaFormEmissive + vec3(1.0, 0.84, 0.48) * seamGlow * 1.15;`
+         float seamCore = exp(-abs(seamCoord) * 18.0) * uFoldActive;
+         float seamAura = exp(-abs(seamCoord) * 6.5) * uFoldActive;
+         totalEmissiveRadiance += aaaFormEmissive + vec3(1.0, 0.86, 0.52) * seamCore * 1.45 + vec3(0.55, 0.88, 1.0) * seamAura * 0.28;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -891,16 +905,25 @@ export function buildRealisticBranchingTrees(seed, field, trail, biome, sharedUn
   const foliageTex = getRealisticFoliageTexture();
   const foliageMat = new THREE.MeshStandardMaterial({
     map: foliageTex,
-    color: NATURAL_SEASONS.summer.leafTint.clone(),
+    color: 0xffffff,
     alphaTest: 0.42,
     side: THREE.DoubleSide,
     roughness: 0.72,
     metalness: 0.0
   });
+  const treeUniforms = {
+    uTime: sharedUniforms.uTime,
+    uFoldActive: sharedUniforms.uFoldActive,
+    uLeafTintA: { value: NATURAL_SEASONS.summer.leafTint.clone() },
+    uLeafTintB: { value: NATURAL_SEASONS.winter.leafTint.clone() },
+    uSnowAmountA: { value: NATURAL_SEASONS.summer.snowAmount },
+    uSnowAmountB: { value: NATURAL_SEASONS.winter.snowAmount }
+  };
+  foliageMat.userData.treeUniforms = treeUniforms;
   foliageMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = sharedUniforms.uTime;
+    Object.assign(shader.uniforms, treeUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vTreeLPos;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -909,7 +932,32 @@ export function buildRealisticBranchingTrees(seed, field, trail, biome, sharedUn
            float sw = sin(uTime * 1.45 + fWp.x * 2.5 + fWp.z * 2.0) * 0.016;
            transformed.x += sw * clamp(position.y + 0.16, 0.0, 0.4);
            transformed.z += cos(uTime * 1.2 + fWp.z * 2.8) * 0.011 * clamp(position.y + 0.16, 0.0, 0.4);
+           vTreeLPos = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+         #else
+           vTreeLPos = transformed;
          #endif`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uTime;
+         uniform float uFoldActive;
+         uniform vec3 uLeafTintA;
+         uniform vec3 uLeafTintB;
+         uniform float uSnowAmountA;
+         uniform float uSnowAmountB;
+         varying vec3 vTreeLPos;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float tSeam = vTreeLPos.x + sin(vTreeLPos.y * 2.2 + uTime * 1.4) * 0.06;
+         float tFold = smoothstep(-0.08, 0.08, tSeam) * uFoldActive;
+         vec3 effLeaf = mix(uLeafTintA, uLeafTintB, tFold);
+         float effTreeSnow = mix(uSnowAmountA, uSnowAmountB, tFold);
+         diffuseColor.rgb *= effLeaf * 1.38;
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.97, 1.0), effTreeSnow * 0.46);`
       );
   };
 
@@ -1034,6 +1082,13 @@ export function buildRealisticBranchingTrees(seed, field, trail, biome, sharedUn
   return {
     group,
     foliageMat,
+    applySeason(sPal, sPalB = null, snowBoost = 0) {
+      const bPal = sPalB || sPal;
+      if (sPal?.leafTint) treeUniforms.uLeafTintA.value.copy(sPal.leafTint);
+      if (bPal?.leafTint) treeUniforms.uLeafTintB.value.copy(bPal.leafTint);
+      treeUniforms.uSnowAmountA.value = Math.max(sPal?.snowAmount || 0, snowBoost);
+      treeUniforms.uSnowAmountB.value = Math.max(bPal?.snowAmount || 0, snowBoost);
+    },
     dispose() {
       trunkGeos.forEach((g) => g.dispose());
       clusterGeo.dispose();
@@ -1268,6 +1323,7 @@ function createAAAFloraMaterial(sharedUniforms, { swayAmp = 0.048, tintMode = 'g
         `#include <common>
          varying float vBend;
          varying vec3 vFloraWPos;
+         uniform float uTime;
          uniform vec3 uSeasonTip;
          uniform vec3 uMossTint;
          uniform vec3 uFlowerTint;
@@ -1284,7 +1340,8 @@ function createAAAFloraMaterial(sharedUniforms, { swayAmp = 0.048, tintMode = 'g
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         float fFold = smoothstep(-0.08, 0.08, vFloraWPos.x) * uFoldActive;
+         float fSeam = vFloraWPos.x + sin(vFloraWPos.y * 2.2 + uTime * 1.4) * 0.06;
+         float fFold = smoothstep(-0.08, 0.08, fSeam) * uFoldActive;
          vec3 effTip = mix(uSeasonTip, uSeasonTipB, fFold);
          vec3 effMoss = mix(uMossTint, uMossTintB, fFold);
          vec3 effFlower = mix(uFlowerTint, uFlowerTintB, fFold);

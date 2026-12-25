@@ -575,6 +575,15 @@ body.on-exiled .star-dot {
 .starlight-dock[data-mode="remote"] .starlight-whisper,
 .starlight-dock[data-mode="stargaze"] .starlight-whisper {
   display: flex;
+  /* 为按钮上方悬浮标签（含 .mid 上浮）预留空间，避免与提示文字重叠 */
+  margin-bottom: 18px;
+}
+@media (hover: none) {
+  .starlight-dock[data-mode="lock"] .starlight-whisper,
+  .starlight-dock[data-mode="remote"] .starlight-whisper,
+  .starlight-dock[data-mode="stargaze"] .starlight-whisper {
+    margin-bottom: 4px;
+  }
 }
 .whisper-title {
   font-size: 12px;

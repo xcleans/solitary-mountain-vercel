@@ -12,6 +12,7 @@ import { getSeasonProfile } from './engine/seasons.js';
 import { ThreeWebGLRenderer } from './engine/threeRenderer.js';
 import { applyStaticI18n, getLang, onLangChange, t } from './i18n/index.js';
 import { createArchiveUI } from './ui/archiveModal.js';
+import { claimCollectorFromShare, ensureCollectorTrialStarted, isPermanentCollector } from './ui/collector.js';
 import {
   export4KPosterCard as export4KPosterCardImg,
   exportLanternCard as exportLanternCardImg,
@@ -36,6 +37,7 @@ const hudBottomEl = document.getElementById('starlightDock') || document.querySe
 const orbitCompassEl = document.getElementById('orbitCompass');
 
 applyStaticI18n();
+ensureCollectorTrialStarted();
 
 const urlParams = new URLSearchParams(window.location.search);
 const initialVisitSeed = Number(urlParams.get('visitSeed') || 0);
@@ -302,9 +304,35 @@ async function refreshHealthStatus() {
   return lastHealthState;
 }
 
+function tryClaimShareReward(stones = []) {
+  if (isPermanentCollector() || !Array.isArray(stones) || !stones.length) return false;
+  for (const s of stones) {
+    const res = claimCollectorFromShare(s?.fromPlanetId, homeSeed, planetId);
+    if (res.granted) {
+      audio.playGuqinChord();
+      showToast(t('toastCollectorShareGranted', { code: res.code }));
+      settingsUI?.refreshDrawerIfOpen?.();
+      return true;
+    }
+  }
+  return false;
+}
+
+async function checkShareReward() {
+  if (isPermanentCollector()) return false;
+  const v = await api.getVisitors(homeSeed);
+  if (v && !v.mock && v.source !== 'bot' && Array.isArray(v.stones)) {
+    return tryClaimShareReward(v.stones);
+  }
+  return false;
+}
+
 async function loadVisitorStonesFor(seed) {
   const v = await api.getVisitors(seed);
   if (v?.stones) renderer?.setVisitorStones(v.stones);
+  if (Number(seed) === Number(homeSeed) && v && !v.mock && v.source !== 'bot' && Array.isArray(v.stones)) {
+    tryClaimShareReward(v.stones);
+  }
 }
 
 function updateSeasonUI() {
@@ -970,6 +998,7 @@ try {
     onFirstFrame: () => requestAnimationFrame(dissolveBootVeil),
     onFrameTick: (dt) => {
       gestures.stepSimulation(dt);
+      audio.syncSpatialListener?.(state.yaw, state.pitch, state.scaleLog, dt);
       if (galaxyOriginPillEl) {
         const driftedFar = state.scaleLog < -1.35 && Math.hypot(state.panX, state.panZ) > 42 && !state.focusedGalaxyPlanet;
         galaxyOriginPillEl.style.display = driftedFar ? 'block' : 'none';
@@ -1270,6 +1299,7 @@ settingsUI = createSettingsUI({
   openGenesisScreen: genesisUI.openGenesisScreen,
   openDandelionInline: () => ritualsUI?.openDandelionInline(),
   restoreByRecoveryKey: genesisUI.restoreByRecoveryKey,
+  checkShareReward,
   wakeHud
 });
 
@@ -1356,6 +1386,16 @@ onLangChange(() => {
 
   syncPlacedRelicsToMountain();
   syncAgeAndResonance();
+  // 当好友打开分享链接（?visitSeed=...）访问他山时，自动登记一次真实访问，触发分享者自动获取永久典藏通行证
+  if (initialVisitSeed && Number(initialVisitSeed) !== Number(homeSeed)) {
+    const pingKey = `fushan_visit_ping_${initialVisitSeed}`;
+    if (!sessionStorage.getItem(pingKey)) {
+      sessionStorage.setItem(pingKey, '1');
+      api.leaveVisitorStone(initialVisitSeed, planetId, clientId, 'stardust')
+        .then((res) => { if (res?.stones) renderer?.setVisitorStones(res.stones); })
+        .catch(() => {});
+    }
+  }
   loadVisitorStonesFor(state.currentSeed).catch(() => {});
   galaxyNav.refreshGalaxyOverview().catch((err) => console.warn('[galaxy] overview failed', err));
   const health = await refreshHealthStatus();

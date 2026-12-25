@@ -377,7 +377,7 @@ export class FuShanApiClient {
     try {
       return await this._request(`/api/visitors/${encodeURIComponent(seed)}`);
     } catch {
-      return { ok: true, stones: [{ fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }] };
+      return { ok: true, mock: true, source: 'bot', stones: [{ fromPlanetId: 'FS-26·7C1E·MIST', at: Date.now() - 3600000 }] };
     }
   }
 

@@ -488,8 +488,8 @@ export function createRitualsUI(deps) {
       } else if (event.type === 'meteor' && Date.now() - meteorLock > 8000) {
         meteorLock = Date.now();
         getRenderer()?.spawnMeteorShower();
-      } else if (event.type === 'visit' && String(event.seed) === String(state.currentSeed)) {
-        loadVisitorStonesFor(state.currentSeed);
+      } else if (event.type === 'visit' && (String(event.seed) === String(state.currentSeed) || String(event.seed) === String(getHomeSeed()))) {
+        loadVisitorStonesFor(Number(event.seed) || state.currentSeed);
       } else if (event.type === 'twin' && event.fromPlanetId !== getPlanetId()) {
         const noteSuffix = event.note ? ` · 「${event.note}」` : '';
         if (event.pulseType === 'guqin') {
@@ -535,8 +535,8 @@ export function createRitualsUI(deps) {
         meteorLock = Date.now();
         getRenderer()?.spawnMeteorShower();
       }
-      if (event.type === 'visit' && String(event.seed) === String(state.currentSeed)) {
-        loadVisitorStonesFor(state.currentSeed);
+      if (event.type === 'visit' && (String(event.seed) === String(state.currentSeed) || String(event.seed) === String(getHomeSeed()))) {
+        loadVisitorStonesFor(Number(event.seed) || state.currentSeed);
       }
     }
   }, 4000);

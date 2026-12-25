@@ -6,7 +6,7 @@ import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
-import { activateCollectorCode, isCollectorUnlocked, setCollectorUnlocked } from './collector.js';
+import { activateCollectorCode, getCollectorStatus, isCollectorUnlocked } from './collector.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
 
 export function createSettingsUI(deps) {
@@ -45,6 +45,7 @@ export function createSettingsUI(deps) {
     openGenesisScreen,
     openDandelionInline,
     restoreByRecoveryKey,
+    checkShareReward,
     wakeHud
   } = deps;
 
@@ -207,6 +208,7 @@ export function createSettingsUI(deps) {
           <div class="pill-row">
             <button class="btn small glass ${state.autoOrbit ? 'active' : ''}" id="autoOrbitBtn">${state.autoOrbit ? t('autoOrbitOn') : t('autoOrbitOff')}</button>
             <button class="btn small glass ${!audio.muted ? 'active' : ''}" id="modalMuteBtn">${audio.muted ? t('modalSoundOff') : t('modalSoundOn')}</button>
+            <button class="btn small glass ${audio.spatialEnabled !== false ? 'active' : ''}" id="spatialAudioBtn">${audio.spatialEnabled !== false ? t('spatialAudioOn') : t('spatialAudioOff')}</button>
           </div>
           <div class="muted" style="margin:8px 0 4px">${t('soundscapeLabel')}</div>
           <div class="pill-row">
@@ -388,6 +390,16 @@ export function createSettingsUI(deps) {
         refreshMuteBtn();
         renderDrawerBody();
       };
+      const spatialBtn = document.getElementById('spatialAudioBtn');
+      if (spatialBtn) {
+        spatialBtn.onclick = () => {
+          audio.unlock();
+          const next = audio.spatialEnabled === false;
+          audio.setSpatialEnabled?.(next);
+          showToast(next ? t('toastSpatialOn') : t('toastSpatialOff'));
+          renderDrawerBody();
+        };
+      }
       drawerBodyEl.querySelectorAll('.soundscape-btn').forEach((btn) => {
         btn.onclick = () => {
           const presetId = btn.dataset.preset;
@@ -504,13 +516,21 @@ export function createSettingsUI(deps) {
       return;
     }
 
-    // activeTab === 'key' (灵魂星匙 + 典藏通行证 + 矩阵 + 测试入口)
+    // activeTab === 'key' (灵魂星匙 + 典藏通行证 + 测试入口)
     const recoveryKey = getOrCreateRecoveryKey();
     const homeSeed = getHomeSeed();
     const planetId = getPlanetId();
     const customUrl = localStorage.getItem('fushan_custom_api_url') || '';
     const forceMock = localStorage.getItem('fushan_force_mock') === '1';
     const testUnlocked = isTestEntryUnlocked();
+    const cStatus = getCollectorStatus();
+    const collectorBadgeText = cStatus.mode === 'permanent'
+      ? t('collectorStatusOn')
+      : (cStatus.mode === 'trial'
+        ? (cStatus.remainingHours <= 24
+          ? t('collectorStatusTrialHours', { h: cStatus.remainingHours })
+          : t('collectorStatusTrialDays', { d: cStatus.remainingDays }))
+        : t('collectorStatusExpired'));
 
     drawerBodyEl.innerHTML = `
       <div class="section-title">${t('keyModalTitle')}</div>
@@ -536,29 +556,23 @@ export function createSettingsUI(deps) {
       <div class="card-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
           <strong style="color:var(--ley-stroke)">${t('collectorTitle')}</strong>
-          <span class="season-tag">${isCollectorUnlocked() ? t('collectorStatusOn') : t('collectorStatusOff')}</span>
+          <span class="season-tag">${collectorBadgeText}</span>
         </div>
         <div class="muted" style="line-height:1.65;margin-bottom:8px">${t('collectorPerksDesc')}</div>
-        ${isCollectorUnlocked() ? `
-          <div class="actions">
-            <button class="btn small glass" id="toggleCollectorPreviewBtn">${t('collectorDisableBtn')}</button>
+        ${cStatus.mode === 'permanent' ? `
+          <div class="muted" style="line-height:1.6;color:var(--cyan)">
+            ${cStatus.source === 'share'
+              ? t('collectorShareGrantedNote', { code: escapeHtml(cStatus.code || 'FUSHAN-VIP') })
+              : t('collectorCodeGrantedNote')}
           </div>
         ` : `
+          <div class="muted" style="line-height:1.6;margin-bottom:8px;color:var(--gold)">${t('collectorTrialHint')}</div>
           <input id="collectorCodeInput" type="text" placeholder="${escapeHtml(t('collectorCodePh'))}" />
           <div class="actions">
             <button class="btn small glass active" id="activateCollectorBtn">${t('collectorActivateBtn')}</button>
-            <button class="btn small glass" id="toggleCollectorPreviewBtn">${t('collectorPreviewBtn')}</button>
+            <button class="btn small glass" id="shareCollectorLinkBtn">${t('collectorShareUnlockBtn')}</button>
           </div>
         `}
-      </div>
-
-      <div class="section-title">${t('secMatrix')}</div>
-      <div class="card-box">
-        <div class="pill-row">
-          <a class="btn small glass" href="https://flowupx.io/" target="_blank" rel="noopener">${t('matrixPortal')}</a>
-          <a class="btn small glass" href="https://leaves.flowupx.io/" target="_blank" rel="noopener">${t('matrixLeaves')}</a>
-          <a class="btn small glass" href="https://bird.flowupx.io/" target="_blank" rel="noopener">${t('matrixBird')}</a>
-        </div>
       </div>
 
       ${testUnlocked ? `
@@ -613,15 +627,16 @@ export function createSettingsUI(deps) {
         }
       };
     }
-    const toggleCollectorPreviewBtn = document.getElementById('toggleCollectorPreviewBtn');
-    if (toggleCollectorPreviewBtn) {
-      toggleCollectorPreviewBtn.onclick = () => {
-        const next = !isCollectorUnlocked();
-        setCollectorUnlocked(next);
-        if (next) audio.playGuqinChord();
-        showToast(next ? t('toastCollectorUnlocked') : t('toastCollectorDisabled'));
-        renderDrawerBody();
+    const shareCollectorLinkBtn = document.getElementById('shareCollectorLinkBtn');
+    if (shareCollectorLinkBtn) {
+      shareCollectorLinkBtn.onclick = () => {
+        const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
+        navigator.clipboard?.writeText(shareUrl);
+        showToast(t('toastCollectorShareCopied'));
       };
+    }
+    if (cStatus.mode !== 'permanent') {
+      checkShareReward?.().catch(() => {});
     }
     if (testUnlocked) {
       document.getElementById('lockTestBtn').onclick = () => {

@@ -396,9 +396,9 @@ export class VolumetricCloudSystem {
           float rWarp = r
             + (gapField - 0.5) * mix(2.35, 6.8, uIsRange)
             + (macroBillow - 0.5) * mix(1.35, 3.8, uIsRange);
-          float outerFade = 1.0 - smoothstep(uOuterRadius * 0.34, uOuterRadius * 0.96, rWarp);
-          // 物理圆柱外沿安全护边（极柔和，防止噪声把云顶出圆柱壁）
-          outerFade *= 1.0 - smoothstep(uOuterRadius * 0.86, uOuterRadius * 0.99, r);
+          float outerFade = 1.0 - smoothstep(uOuterRadius * 0.32, uOuterRadius * 0.92, rWarp);
+          // 物理圆柱外沿柔和幂次衰减（彻底消灭极夜深空下的外圈淡灰椭圆轮廓）
+          outerFade = pow(max(0.0, outerFade), 1.45) * (1.0 - smoothstep(uOuterRadius * 0.78, uOuterRadius * 0.97, r));
           if (outerFade <= 0.001) return 0.0;
 
           // 统一的 3D 起伏云顶/云底包络（消除双层扁饼间隙与圆圈轮廓）
@@ -503,10 +503,10 @@ export class VolumetricCloudSystem {
 
           vec3 sunDir = normalize(uSunDir);
           float cosTheta = dot(rd, sunDir);
-          float hg = clamp(hgPhase(cosTheta, 0.48) * 1.20, 0.0, 1.10);
+          float hg = clamp(hgPhase(cosTheta, 0.54) * 1.48, 0.0, 1.35);
 
-          vec3 shadowTint = mix(uColorShadow, uColorLit, 0.30);
-          vec3 litTint = mix(uColorLit, vec3(1.0, 0.99, 0.97), 0.30);
+          vec3 shadowTint = mix(uColorShadow, uColorLit, 0.18);
+          vec3 litTint = mix(uColorLit, vec3(1.0, 0.99, 0.97), 0.22);
           if (uStyleMode > 0.5 && uStyleMode < 1.5) {
             litTint = mix(litTint, vec3(0.95, 0.94, 0.90), 0.35);
             shadowTint = mix(shadowTint, vec3(0.56, 0.64, 0.70), 0.35);
@@ -539,9 +539,9 @@ export class VolumetricCloudSystem {
               float powder = 1.0 - exp(-dens * 2.8);
               float heightGrad = clamp((wy - uMinY) / max(0.01, uMaxY - uMinY), 0.0, 1.0);
 
-              float lightEnergy = clamp(beer * (0.50 + 0.50 * powder) * (0.58 + 0.42 * heightGrad) + 0.16 * heightGrad, 0.0, 1.0);
+              float lightEnergy = clamp(beer * (0.48 + 0.52 * powder) * (0.56 + 0.44 * heightGrad) + 0.14 * heightGrad, 0.0, 1.0);
               vec3 stepCol = mix(shadowTint, litTint, lightEnergy);
-              stepCol += uSunGlowCol * hg * beer * (0.24 + 0.36 * heightGrad);
+              stepCol += uSunGlowCol * hg * beer * (0.32 + 0.44 * heightGrad);
 
               float stepAlpha = 1.0 - exp(-dens * sigmaT * dt);
               accumCol += transmittance * stepCol * stepAlpha;
@@ -555,10 +555,13 @@ export class VolumetricCloudSystem {
             t += dt;
           }
 
-          float finalAlpha = clamp((1.0 - transmittance) * uVis, 0.0, 0.94);
+          float rawAlpha = 1.0 - transmittance;
+          // 极薄云裙平滑归零，杜绝夜空深色背景下出现发灰外边界
+          float skirtFeather = smoothstep(0.015, 0.125, rawAlpha);
+          float finalAlpha = clamp(rawAlpha * skirtFeather * uVis, 0.0, 0.94);
           if (finalAlpha < 0.008) discard;
 
-          vec3 outCol = accumCol / max(0.008, 1.0 - transmittance);
+          vec3 outCol = accumCol / max(0.008, rawAlpha);
           gl_FragColor = vec4(outCol, finalAlpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

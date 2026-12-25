@@ -940,10 +940,10 @@ export class ThreeWebGLRenderer {
     }
     const rand = mulberry32((Math.abs(Number(seed) || 102) * 977 + 131) >>> 0);
     const AURORA_PALETTES = [
-      { low: 0x34f5c5, mid: 0x22d3ee, high: 0x7c3aed },
-      { low: 0x4ade80, mid: 0x2dd4bf, high: 0x6366f1 },
-      { low: 0x5eead4, mid: 0xf472b6, high: 0x8b5cf6 },
-      { low: 0x67e8f9, mid: 0x38bdf8, high: 0xc084fc }
+      { low: 0x34f5b8, mid: 0x22d3ee, high: 0x9333ea },
+      { low: 0x4ade80, mid: 0x2dd4bf, high: 0x7c3aed },
+      { low: 0x5eead4, mid: 0x38bdf8, high: 0xc026d3 },
+      { low: 0x34d399, mid: 0x38bdf8, high: 0xa855f7 }
     ];
     const pal = AURORA_PALETTES[Math.floor(rand() * AURORA_PALETTES.length)];
     const curtainCount = this.isMobile ? 2 : 3;
@@ -951,21 +951,22 @@ export class ThreeWebGLRenderer {
     const group = new THREE.Group();
     this._auroraUniformsList = [];
     for (let c = 0; c < curtainCount; c++) {
-      const span = 26 + rand() * 14;
-      const height = 4.6 + rand() * 3.0;
-      const geo = new THREE.PlaneGeometry(span, height, this.isMobile ? 42 : 72, 10);
+      const span = 28 + rand() * 12;
+      const height = 5.4 + rand() * 2.4;
+      const geo = new THREE.PlaneGeometry(span, height, this.isMobile ? 48 : 84, 14);
       const pos = geo.attributes.position;
-      const freq1 = 0.16 + rand() * 0.18;
-      const freq2 = 0.34 + rand() * 0.24;
+      const freq1 = 0.14 + rand() * 0.14;
+      const freq2 = 0.30 + rand() * 0.20;
       const phase1 = rand() * Math.PI * 2;
       const phase2 = rand() * Math.PI * 2;
-      const amp1 = 2.2 + rand() * 2.4;
-      const amp2 = 0.9 + rand() * 1.4;
+      const amp1 = 2.4 + rand() * 2.2;
+      const amp2 = 1.0 + rand() * 1.2;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
         const y = pos.getY(i);
         const z = Math.sin(x * freq1 + phase1) * amp1 + Math.cos(x * freq2 + phase2) * amp2;
-        pos.setY(i, y - 0.012 * x * x);
+        // 优雅的弧形天穹垂幕，贴合主峰上方黄金构图，避免被屏幕上沿裁切
+        pos.setY(i, y - 0.0085 * x * x);
         pos.setZ(i, z);
       }
       geo.computeVertexNormals();
@@ -993,9 +994,9 @@ export class ThreeWebGLRenderer {
           void main() {
             vUv = uv;
             vec3 p = position;
-            float wave = sin(p.x * 0.26 + uTime * 0.45 + uSeed) * 0.55 + cos(p.x * 0.52 - uTime * 0.32 + uSeed * 1.3) * 0.28;
-            p.z += wave * (0.35 + uv.y * 0.9);
-            p.y += sin(p.x * 0.18 + uTime * 0.28 + uSeed) * 0.22;
+            float wave = sin(p.x * 0.24 + uTime * 0.42 + uSeed) * 0.62 + cos(p.x * 0.48 - uTime * 0.30 + uSeed * 1.3) * 0.32;
+            p.z += wave * (0.30 + uv.y * 0.95);
+            p.y += sin(p.x * 0.16 + uTime * 0.24 + uSeed) * 0.24;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
           }
         `,
@@ -1014,25 +1015,29 @@ export class ThreeWebGLRenderer {
             return mix(mix(aHash(i), aHash(i + vec2(1,0)), f.x), mix(aHash(i + vec2(0,1)), aHash(i + vec2(1,1)), f.x), f.y);
           }
           void main() {
-            float xEdge = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
-            float curtainFold = sin(vUv.x * 16.0 + uTime * 0.38 + uSeed) * 0.5 + 0.5;
-            float rays = aNoise(vec2(vUv.x * 28.0 + uTime * 0.18 + uSeed, vUv.y * 2.2 - uTime * 0.14)) * 0.65
-                       + aNoise(vec2(vUv.x * 58.0 - uTime * 0.26 + uSeed, vUv.y * 3.5)) * 0.35;
-            float rayMask = smoothstep(0.24, 0.86, rays * (0.68 + 0.45 * curtainFold));
-            float verticalProfile = smoothstep(0.02, 0.20, vUv.y) * pow(1.0 - smoothstep(0.18, 0.98, vUv.y), 1.45);
-            vec3 col = mix(uColLow, uColMid, smoothstep(0.08, 0.48, vUv.y));
-            col = mix(col, uColHigh, smoothstep(0.42, 0.92, vUv.y));
-            float shimmer = 0.78 + 0.35 * sin(vUv.x * 36.0 - uTime * 1.6 + uSeed);
-            float alpha = xEdge * verticalProfile * (0.35 + 0.95 * rayMask) * shimmer * uOpacity;
+            float xEdge = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
+            // 清晰跃动的竖向磁感线光柱 + 绸带褶皱
+            float fold = sin(vUv.x * 14.0 + uTime * 0.34 + uSeed) * 0.5 + 0.5;
+            float fineRays = aNoise(vec2(vUv.x * 46.0 + uTime * 0.16 + uSeed, vUv.y * 1.6 - uTime * 0.22)) * 0.58
+                           + aNoise(vec2(vUv.x * 96.0 - uTime * 0.24 + uSeed * 1.7, vUv.y * 2.4)) * 0.42;
+            float pillars = smoothstep(0.28, 0.84, fineRays * (0.62 + 0.52 * fold));
+            // 下缘锐利亮翠绿、上缘轻盈飘散紫罗兰
+            float lowRim = exp(-pow((vUv.y - 0.14) / 0.11, 2.0));
+            float verticalProfile = smoothstep(0.01, 0.15, vUv.y) * pow(1.0 - smoothstep(0.16, 0.98, vUv.y), 1.35);
+            vec3 col = mix(uColLow, uColMid, smoothstep(0.10, 0.46, vUv.y));
+            col = mix(col, uColHigh, smoothstep(0.44, 0.88, vUv.y));
+            col += uColLow * lowRim * 0.55;
+            float shimmer = 0.78 + 0.32 * sin(vUv.x * 42.0 - uTime * 1.8 + uSeed);
+            float alpha = xEdge * verticalProfile * (0.28 + 1.05 * pillars) * shimmer * uOpacity;
             if (alpha < 0.004) discard;
-            gl_FragColor = vec4(col * (1.15 + rayMask * 0.55), alpha);
+            gl_FragColor = vec4(col * (1.18 + pillars * 0.65), alpha);
           }
         `
       });
       const ribbon = new THREE.Mesh(geo, mat);
-      ribbon.position.set((rand() - 0.5) * 6.0, 4.6 + c * 1.15 + rand() * 1.2, -13.5 - c * 3.2 - rand() * 3.0);
-      ribbon.rotation.y = (rand() - 0.5) * 0.48;
-      ribbon.rotation.z = (rand() - 0.5) * 0.12;
+      ribbon.position.set((rand() - 0.5) * 4.5, 2.35 + c * 0.68 + rand() * 0.45, -11.8 - c * 2.6 - rand() * 1.8);
+      ribbon.rotation.y = (rand() - 0.5) * 0.36;
+      ribbon.rotation.z = (rand() - 0.5) * 0.08;
       group.add(ribbon);
     }
     this.auroraMat = { opacity: 0.0 };
@@ -1739,9 +1744,12 @@ export class ThreeWebGLRenderer {
     this.auroraMesh.position.x = Math.sin(s.time * 0.14) * 1.2;
 
     const showStarsOverride = effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night' || stargazeBlend > 0.12;
+    const isDaytimeSky = s.timeOfDayOverride === 'noon' || (s.timeOfDayOverride === 'dawn' && effectiveWeather !== 'aurora');
     const baseStarOp = showStarsOverride
-      ? Math.max(0.86, tod.starOpacity)
-      : (s.timeOfDayOverride === 'noon' ? Math.max(tod.starOpacity, deepSpaceBlend * 0.92) : Math.max(tod.starOpacity, 0.52 + deepSpaceBlend * 0.42));
+      ? Math.max(0.88, tod.starOpacity)
+      : (s.timeOfDayOverride === 'noon'
+        ? deepSpaceBlend * 0.94
+        : (isDaytimeSky ? Math.max(tod.starOpacity, deepSpaceBlend * 0.90) : Math.max(tod.starOpacity, 0.52 + deepSpaceBlend * 0.42)));
     const finalStarOp = (isCosmicSkyStyle || showStarsOverride)
       ? baseStarOp
       : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
@@ -1791,8 +1799,33 @@ export class ThreeWebGLRenderer {
 
     // 天气与声景粒子（山巅观星模式退去贴脸近景落樱/粒子，保持望远镜视野纯净）
     const windBoost = Math.max(0, Math.min(1, Number(s.windBoost || 0)));
-    const isBrightSky = (!isCosmicSkyStyle && s.timeOfDayOverride !== 'night' && effectiveWeather !== 'aurora' && stargazeBlend < 0.25) || (s.timeOfDayOverride === 'noon' && stargazeBlend < 0.25);
-    this.weatherSystem?.update({ effectiveWeather, soundscapePreset: s.soundscapePreset || 'wind', seasonA, mountainVis: mountainVis * (1 - stargazeBlend * 0.94), time: s.time, dir, windBoost, isBrightSky });
+    const isBrightSky = ((!isCosmicSkyStyle || Boolean(tod.isBright)) && s.timeOfDayOverride !== 'night' && effectiveWeather !== 'aurora' && stargazeBlend < 0.25 && deepSpaceBlend < 0.35);
+    const nextSkyBright = isBrightSky ? '1' : '0';
+    if (this._lastSkyBright !== nextSkyBright) {
+      this._lastSkyBright = nextSkyBright;
+      document.body.dataset.skyBright = nextSkyBright;
+    }
+    const skySunVec = this.activeBiome?.shaderUniforms?.uSkySunDir?.value || this.sunLight.position;
+    this.weatherSystem?.update({
+      effectiveWeather,
+      soundscapePreset: s.soundscapePreset || 'wind',
+      seasonA,
+      mountainVis: mountainVis * (1 - stargazeBlend * 0.94),
+      time: s.time,
+      dir,
+      windBoost,
+      isBrightSky,
+      timeOfDay: s.timeOfDayOverride || 'auto',
+      sunDir: skySunVec,
+      camera: this.camera
+    });
+    const lBoost = this.weatherSystem?.getLightningBoost?.() || 0;
+    if (this.activeBiome?.shaderUniforms?.uLightningFlash) {
+      this.activeBiome.shaderUniforms.uLightningFlash.value = lBoost;
+    }
+    if (lBoost > 0.01) {
+      this.hemiLight.intensity += lBoost * 0.42;
+    }
 
     const preset = s.soundscapePreset || 'wind';
     if (this.hearthEmbers) {

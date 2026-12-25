@@ -111,62 +111,74 @@ export function getOppositeSeasonProfile(day) {
 export function getTimeOfDayPalette(timeMode, season) {
   if (timeMode === 'dawn') {
     return {
-      skyTop: '#161b3a',
-      skyMid: '#5a3a5c',
-      skyBot: '#e39476',
-      sunHex: 0xffcfa0,
-      ambientHex: 0xf0b5a0,
-      cloudLitHex: 0xffe4d0,
-      cloudShadowHex: 0x5c476b,
-      cloudGlowHex: 0xffb380,
-      sunDir: [-0.76, 0.36, 0.54],
-      sunInt: 2.15,
-      starOpacity: 0.38
+      skyTop: '#141a3d',
+      skyMid: '#5a3a62',
+      skyBot: '#f09f74',
+      sunHex: 0xffd2a4,
+      ambientHex: 0xf2b59b,
+      cloudLitHex: 0xffe4cc,
+      cloudShadowHex: 0x4b3b62,
+      cloudGlowHex: 0xffaa6e,
+      sunDir: [-0.72, 0.34, 0.56],
+      skySunDir: [-0.62, 0.14, -0.77],
+      sunInt: 2.30,
+      starOpacity: 0.22,
+      cirrusOp: 0.42,
+      isBright: true
     };
   }
   if (timeMode === 'noon') {
     return {
-      skyTop: '#103b66',
-      skyMid: '#2870a0',
-      skyBot: '#73b2cc',
-      sunHex: 0xfffaf0,
-      ambientHex: 0xbfe4ff,
-      cloudLitHex: 0xf8fcff,
-      cloudShadowHex: 0x6b92b5,
+      skyTop: '#0d3e78',
+      skyMid: '#2a79bd',
+      skyBot: '#8cc7e8',
+      sunHex: 0xfffcf2,
+      ambientHex: 0xc2e6ff,
+      cloudLitHex: 0xfafdff,
+      cloudShadowHex: 0x5d84ab,
       cloudGlowHex: 0xfff6dc,
-      sunDir: [0.24, 0.94, 0.25],
-      sunInt: 2.85,
-      starOpacity: 0.10
+      sunDir: [0.28, 0.92, 0.28],
+      skySunDir: [0.30, 0.62, -0.72],
+      sunInt: 2.90,
+      starOpacity: 0.0,
+      cirrusOp: 0.38,
+      isBright: true
     };
   }
   if (timeMode === 'dusk') {
     return {
-      skyTop: '#1a102e',
-      skyMid: '#5c2644',
-      skyBot: '#c95e48',
-      sunHex: 0xff9352,
-      ambientHex: 0xd9846c,
-      cloudLitHex: 0xffcfb0,
-      cloudShadowHex: 0x4b2b4a,
-      cloudGlowHex: 0xff7b42,
-      sunDir: [0.80, 0.28, 0.53],
-      sunInt: 2.05,
-      starOpacity: 0.52
+      skyTop: '#160d2c',
+      skyMid: '#682848',
+      skyBot: '#df6b44',
+      sunHex: 0xff8f48,
+      ambientHex: 0xe08064,
+      cloudLitHex: 0xffc69a,
+      cloudShadowHex: 0x3b2244,
+      cloudGlowHex: 0xff7034,
+      sunDir: [0.76, 0.26, 0.55],
+      skySunDir: [0.64, 0.11, -0.76],
+      sunInt: 2.25,
+      starOpacity: 0.34,
+      cirrusOp: 0.46,
+      isBright: false
     };
   }
   if (timeMode === 'night') {
     return {
-      skyTop: '#030612',
-      skyMid: '#081329',
-      skyBot: '#13284a',
+      skyTop: '#020510',
+      skyMid: '#061024',
+      skyBot: '#0f2242',
       sunHex: 0x9ecaff,
-      ambientHex: 0x5a7db8,
-      cloudLitHex: 0xa4c4e8,
-      cloudShadowHex: 0x162642,
-      cloudGlowHex: 0x7cb8ff,
+      ambientHex: 0x567ab5,
+      cloudLitHex: 0x6f92bf,
+      cloudShadowHex: 0x0b172c,
+      cloudGlowHex: 0x6ba8ff,
       sunDir: [-0.36, 0.74, -0.56],
+      skySunDir: [-0.38, 0.48, -0.79],
       sunInt: 1.25,
-      starOpacity: 0.98
+      starOpacity: 0.98,
+      cirrusOp: 0.0,
+      isBright: false
     };
   }
   return {
@@ -176,10 +188,13 @@ export function getTimeOfDayPalette(timeMode, season) {
     sunHex: season.sunHex,
     ambientHex: season.ambientHex,
     cloudLitHex: 0xf4f8fc,
-    cloudShadowHex: 0x567798,
+    cloudShadowHex: 0x456384,
     cloudGlowHex: 0xfff1d6,
     sunDir: [0.52, 0.72, 0.45],
+    skySunDir: [0.44, 0.46, -0.77],
     sunInt: 2.25,
-    starOpacity: 0.78
+    starOpacity: 0.78,
+    cirrusOp: 0.12,
+    isBright: false
   };
 }

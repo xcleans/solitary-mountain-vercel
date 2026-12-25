@@ -507,14 +507,79 @@ body.on-exiled .star-dot {
   opacity: 1;
   pointer-events: auto;
 }
-/* 两颗卫星按钮沿左下象限弧线优雅展开，绝不超出屏幕右/上边界 */
+/* 三颗卫星按钮沿左下象限弧线对称展开（声音 / 分享 / 星幕抽屉），绝不超出屏幕右/上边界 */
 .orbit-compass.open .orbit-sat[data-slot="0"] {
-  transform: translate(-48px, 12px) scale(1);
+  transform: translate(-52px, 4px) scale(1);
   transition-delay: 0.02s;
 }
 .orbit-compass.open .orbit-sat[data-slot="1"] {
-  transform: translate(-12px, 48px) scale(1);
-  transition-delay: 0.07s;
+  transform: translate(-38px, 38px) scale(1);
+  transition-delay: 0.055s;
+}
+.orbit-compass.open .orbit-sat[data-slot="2"] {
+  transform: translate(-4px, 52px) scale(1);
+  transition-delay: 0.09s;
+}
+
+.quick-share-card {
+  position: fixed;
+  top: calc(max(14px, env(safe-area-inset-top, 14px)) + 56px);
+  right: max(14px, env(safe-area-inset-right, 14px));
+  width: min(304px, calc(100vw - 28px));
+  border-radius: 18px;
+  padding: 13px 15px 14px;
+  z-index: 30;
+  background: linear-gradient(180deg, rgba(11, 17, 30, 0.80) 0%, rgba(7, 11, 22, 0.90) 100%);
+  border: 1px solid rgba(246, 213, 142, 0.30);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(246, 213, 142, 0.22);
+}
+.quick-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.quick-share-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #fff4da;
+  letter-spacing: 0.04em;
+}
+.quick-share-hint {
+  margin: 7px 0 11px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: rgba(232, 240, 252, 0.78);
+}
+.quick-share-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quick-share-actions .btn {
+  flex: 1 1 120px;
+  justify-content: center;
+}
+
+/* 晨曦/正午浅色天空下：为底部星轨按钮和顶栏增加极轻暗影底衬，保证图标与文字始终清晰可读 */
+body[data-sky-bright="1"]:not(.in-galaxy):not(.in-stargaze) .starlight-dock .beacon-orb {
+  background: rgba(11, 20, 36, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 2px 12px rgba(8, 16, 30, 0.26);
+}
+body[data-sky-bright="1"]:not(.in-galaxy):not(.in-stargaze) .starlight-dock .beacon-svg {
+  stroke: #ffffff;
+  opacity: 0.95;
+  filter: drop-shadow(0 1px 4px rgba(8, 16, 30, 0.55));
+}
+body[data-sky-bright="1"]:not(.in-galaxy):not(.in-stargaze) .starlight-dock .beacon-text {
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(8, 16, 30, 0.85);
+}
+body[data-sky-bright="1"]:not(.in-galaxy):not(.in-stargaze) .orbit-core,
+body[data-sky-bright="1"]:not(.in-galaxy):not(.in-stargaze) .orbit-sat {
+  background: rgba(11, 20, 36, 0.42);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 .context-banners {

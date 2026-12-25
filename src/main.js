@@ -419,7 +419,7 @@ function isAnyOverlayOpen() {
   const drawerOpen = Boolean(settingsUI?.isDrawerOpen());
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
   const compassOpen = Boolean(orbitCompassEl?.classList.contains('open'));
-  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'companionReplyCard', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar', 'starInfoCard']
+  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'companionReplyCard', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar', 'starInfoCard', 'quickShareCard']
     .some((id) => {
       const el = document.getElementById(id);
       return Boolean(el && el.style.display !== 'none');
@@ -755,7 +755,7 @@ try {
 
   const FLOATING_DISMISS_IDS = [
     'lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionReplyCard',
-    'twinDock', 'companionReplyCard', 'morningMailCard', 'relicSlipCard'
+    'twinDock', 'companionReplyCard', 'morningMailCard', 'relicSlipCard', 'quickShareCard'
   ];
 
   setStarDissolveContextProvider(() => ({
@@ -807,7 +807,7 @@ try {
       if (el && el.style.display !== 'none') {
         dissolveElementToStars(el, { style: 'card' });
         el.style.display = 'none';
-        if (id !== 'companionReplyCard' && id !== 'relicSlipCard') hidDock = true;
+        if (id !== 'companionReplyCard' && id !== 'relicSlipCard' && id !== 'quickShareCard') hidDock = true;
       }
     });
     // 底栏输入面板被空白处收起后，必须复位仪式状态并把底部入口重新唤回

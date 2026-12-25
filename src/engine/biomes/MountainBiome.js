@@ -537,10 +537,18 @@ export class MountainBiome {
     u.uTime.value = state.time;
     u.uBreath.value = breathMain;
 
-    const cloudDensityTarget = isFogWeather ? 1.58 : (isRainWeather ? 1.24 : (isSnowWeather ? 1.12 : (effectiveWeather === 'clear' ? 0.74 : 0.96)));
+    const cloudDensityTarget = isFogWeather ? 1.72 : (isRainWeather ? 1.32 : (isSnowWeather ? 1.12 : (effectiveWeather === 'clear' ? 0.72 : 0.96)));
     if (u.uCloudDensityMul) u.uCloudDensityMul.value = cloudDensityTarget;
     if (u.uCloudGlowCol) {
-      u.uCloudGlowCol.value.setHex(isAuroraWeather ? 0x6fffe0 : (tod.cloudGlowHex ?? 0xfff1d6));
+      u.uCloudGlowCol.value.setHex(isAuroraWeather ? 0x4ef7c8 : (tod.cloudGlowHex ?? 0xfff1d6));
+    }
+    if (u.uSkySunDir) {
+      const ssd = tod.skySunDir || [0.44, 0.46, -0.77];
+      u.uSkySunDir.value.set(ssd[0], ssd[1], ssd[2]).normalize();
+    }
+    if (u.uSkyCirrusOp) {
+      const baseCirrus = isAuroraWeather ? 0.0 : (isRainWeather ? 0.24 : (isFogWeather ? 0.22 : (tod.cirrusOp ?? 0.12)));
+      u.uSkyCirrusOp.value += (baseCirrus - u.uSkyCirrusOp.value) * 0.08;
     }
 
     if (isCosmicSkyStyle) {
@@ -564,14 +572,20 @@ export class MountainBiome {
       u.uWaterDeepCol.value.setHex(seasonA.id === 'winter' ? 0x1d4d73 : 0x0f5169);
       u.uWaterFoamCol.value.setHex(seasonA.id === 'winter' ? 0xe6f6ff : 0xc8f7ff);
 
-      tmpAux.setHex(hasExplicitTod ? (tod.cloudLitHex ?? 0xf4f8fc) : seasonA.topHex).lerp(tmpAux3.setHex(0xf4f8fc), 0.35);
-      tmpAux2.set(hasExplicitTod ? (tod.cloudShadowHex ?? 0x567798) : tod.skyBot);
+      const isNightCloud = todMode === 'night' || isAuroraWeather;
+      tmpAux.setHex(hasExplicitTod ? (tod.cloudLitHex ?? 0xf4f8fc) : seasonA.topHex);
+      if (!isNightCloud) {
+        tmpAux.lerp(tmpAux3.setHex(0xf4f8fc), todMode === 'dusk' || todMode === 'dawn' ? 0.14 : 0.28);
+      }
+      tmpAux2.set(hasExplicitTod ? (tod.cloudShadowHex ?? 0x456384) : tod.skyBot);
       if (isRainWeather) {
-        tmpAux.lerp(tmpAux3.setHex(0x9fb4c7), 0.48);
-        tmpAux2.lerp(tmpAux3.setHex(0x283a4d), 0.52);
+        tmpAux.lerp(tmpAux3.setHex(0x8fa6ba), 0.52);
+        tmpAux2.lerp(tmpAux3.setHex(0x1e2e40), 0.58);
       } else if (isAuroraWeather) {
-        tmpAux.lerp(tmpAux3.setHex(0x9ef5e2), 0.24);
-        tmpAux2.lerp(tmpAux3.setHex(0x162a42), 0.48);
+        tmpAux.lerp(tmpAux3.setHex(0x52e8c4), 0.36);
+        tmpAux2.lerp(tmpAux3.setHex(0x09182c), 0.62);
+      } else if (todMode === 'night') {
+        tmpAux2.lerp(tmpAux3.setHex(0x091529), 0.55);
       }
       u.uMistColA.value.copy(tmpAux);
       u.uMistColB.value.copy(tmpAux2);
@@ -693,9 +707,14 @@ export class MountainBiome {
       if (gtaoPass) gtaoPass.enabled = !this.isMobile && deepSpaceBlend < 0.35;
 
       sunLight.intensity = Math.max(1.05, tod.sunInt * 1.18) * weatherDim * (0.95 + breathMain * 0.06);
-      hemiLight.color.setHex(isNight ? 0x5878b5 : (isDuskOrDawn ? (tod.ambientHex ?? 0xe0a28c) : (todMode === 'noon' ? 0xd2edff : 0xb4d8f5)));
-      hemiLight.groundColor.setHex(isNight ? 0x101828 : (isDuskOrDawn ? 0x3b2a2c : 0x364730));
-      hemiLight.intensity = isNight ? 0.46 : (todMode === 'noon' ? 0.84 : 0.70);
+      // 极光天气给雪山和云顶叠加细腻的极光青绿环境反光
+      hemiLight.color.setHex(
+        isAuroraWeather
+          ? 0x42cfa8
+          : (isNight ? 0x5878b5 : (isDuskOrDawn ? (tod.ambientHex ?? 0xe0a28c) : (todMode === 'noon' ? 0xd2edff : 0xb4d8f5)))
+      );
+      hemiLight.groundColor.setHex(isAuroraWeather ? 0x0d2638 : (isNight ? 0x101828 : (isDuskOrDawn ? 0x3b2a2c : 0x364730)));
+      hemiLight.intensity = isAuroraWeather ? 0.62 : (isNight ? 0.46 : (todMode === 'noon' ? 0.84 : 0.70));
     } else {
       if (this.scene.environment) this.scene.environment = null;
       if (this.mountainMesh && this.mountainMesh.material !== this.mountainMaterial) {

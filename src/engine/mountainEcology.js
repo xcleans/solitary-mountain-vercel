@@ -186,6 +186,9 @@ export function createSharedEcologyUniforms() {
     uMountainVis: { value: 1.0 },
     uDeepSpaceBlend: { value: 0.0 },
     uSunDir: { value: new THREE.Vector3(0.52, 0.72, 0.45).normalize() },
+    uSkySunDir: { value: new THREE.Vector3(0.44, 0.46, -0.77).normalize() },
+    uSkyCirrusOp: { value: 0.12 },
+    uLightningFlash: { value: 0.0 },
     uSkyZenith: { value: new THREE.Color(0x050b18) },
     uSkyMid: { value: new THREE.Color(0x0a162b) },
     uSkyHorizon: { value: new THREE.Color(0x10223e) },
@@ -226,6 +229,10 @@ export function createStyleSkyDome(sharedUniforms) {
       uStyleMode: sharedUniforms.uStyleMode,
       uDeepSpaceBlend: sharedUniforms.uDeepSpaceBlend,
       uSunDir: sharedUniforms.uSunDir,
+      uSkySunDir: sharedUniforms.uSkySunDir,
+      uSkyCirrusOp: sharedUniforms.uSkyCirrusOp,
+      uLightningFlash: sharedUniforms.uLightningFlash,
+      uCloudGlowCol: sharedUniforms.uCloudGlowCol,
       uZenith: sharedUniforms.uSkyZenith,
       uMid: sharedUniforms.uSkyMid,
       uHorizon: sharedUniforms.uSkyHorizon
@@ -243,6 +250,10 @@ export function createStyleSkyDome(sharedUniforms) {
       uniform float uStyleMode;
       uniform float uDeepSpaceBlend;
       uniform vec3 uSunDir;
+      uniform vec3 uSkySunDir;
+      uniform float uSkyCirrusOp;
+      uniform float uLightningFlash;
+      uniform vec3 uCloudGlowCol;
       uniform vec3 uZenith;
       uniform vec3 uMid;
       uniform vec3 uHorizon;
@@ -267,15 +278,41 @@ export function createStyleSkyDome(sharedUniforms) {
       void main() {
         vec3 dir = normalize(vDir);
         float y = clamp(dir.y, -1.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(-0.48, -0.06, y));
-        col = mix(col, uZenith, smoothstep(-0.06, 0.34, y));
+        float atmoVis = 1.0 - clamp(uDeepSpaceBlend, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uMid, smoothstep(-0.46, -0.02, y));
+        col = mix(col, uZenith, smoothstep(-0.02, 0.42, y));
 
-        // 太阳方向柔和大气散射（让晨曦/正午/薄暮/极夜在所有画风的天空都有真实光感）
-        vec3 sDir = normalize(uSunDir);
+        // 3A 物理瑞利 + 米氏大气前向散射（晨曦玫瑰金霞带 / 薄暮熔金晚霞 / 正午清透日晕）
+        vec3 sDir = normalize(uSkySunDir);
         float sunDot = max(0.0, dot(dir, sDir));
-        float sunHalo = pow(sunDot, 5.0) * 0.16 + pow(sunDot, 24.0) * 0.22;
-        vec3 sunTint = mix(uHorizon, vec3(1.0, 0.94, 0.84), 0.62);
-        col += sunTint * sunHalo * (1.0 - clamp(uDeepSpaceBlend, 0.0, 1.0));
+        float lowSun = 1.0 - smoothstep(0.08, 0.55, sDir.y);
+        // 宽广地平霞光带 + 柔和太阳核心辉光（绝无生硬几何圆盘）
+        float horBelt = exp(-pow((y + 0.03) / 0.24, 2.0)) * (0.32 + 0.68 * pow(sunDot, 2.2));
+        float mieWide = pow(sunDot, 4.0) * (0.20 + 0.24 * lowSun);
+        float mieCore = pow(sunDot, 28.0) * (0.28 + 0.34 * lowSun) + pow(sunDot, 160.0) * (0.22 + 0.26 * lowSun);
+        vec3 glowCol = mix(uCloudGlowCol, vec3(1.0, 0.95, 0.86), 0.35);
+        col += glowCol * (mieWide + mieCore) * atmoVis * (0.35 + 0.65 * clamp(uSkyCirrusOp * 2.2 + lowSun, 0.0, 1.0));
+        col += mix(uHorizon, glowCol, 0.62) * horBelt * 0.26 * lowSun * atmoVis;
+
+        // 3A 高空丝绸卷云（全画风晨曦/正午/薄暮自适应染霞，极夜自动退隐）
+        if (uSkyCirrusOp > 0.02 && atmoVis > 0.05) {
+          vec2 skyPlane = dir.xz / (abs(y) + 0.56);
+          vec2 drift = vec2(uTime * 0.007, -uTime * 0.0035);
+          float warp = fbm(skyPlane * 0.72 + drift);
+          float wisp = fbm(skyPlane * 1.48 + vec2(warp * 0.92, -warp * 0.62) + drift * 1.35);
+          float band = smoothstep(-0.12, 0.14, y) * (1.0 - smoothstep(0.38, 0.90, y));
+          float cirrus = smoothstep(0.47, 0.86, wisp) * band * uSkyCirrusOp * atmoVis;
+          // 靠近太阳方向的卷云被霞光染亮成金红银边
+          vec3 cirrusBase = mix(uHorizon * 1.08, vec3(1.0, 0.97, 0.94), 0.52);
+          vec3 cirrusLit = mix(cirrusBase, glowCol * 1.18, clamp(pow(sunDot, 2.5) * 0.82 + lowSun * 0.45, 0.0, 1.0));
+          col = mix(col, cirrusLit, cirrus * 0.62);
+        }
+
+        // 山谷细雨远雷云中微闪（柔和照亮低空云际，绝不刺眼）
+        if (uLightningFlash > 0.01) {
+          float flashBand = exp(-pow((y - 0.04) / 0.34, 2.0));
+          col += vec3(0.46, 0.60, 0.78) * uLightningFlash * flashBand * 0.55 * atmoVis;
+        }
 
         if (uStyleMode > 0.5 && uStyleMode < 1.5) {
           // 水墨宣纸纤维 + 无缝方向投影远山淡墨剪影（移除 atan 极点拼缝）
@@ -292,17 +329,8 @@ export function createStyleSkyDome(sharedUniforms) {
           col = mix(col, inkFar1, m1 * 0.34);
           col = mix(col, inkFar2, m2 * 0.40);
         } else if (uStyleMode > 1.5 && uStyleMode < 2.5) {
-          // 唯美日漫无缝天空：彻底移除 atan 极点硬缝与块状云形状，改为丝绸域扭曲高空薄卷云 + 柔和地平霞光（立体云层交由真 3D 体积云承载）
-          vec2 skyPlane = dir.xz / (abs(y) + 0.58);
-          vec2 drift = vec2(uTime * 0.008, -uTime * 0.004);
-          float warp = fbm(skyPlane * 0.75 + drift);
-          float wisp = fbm(skyPlane * 1.35 + vec2(warp * 0.95, -warp * 0.65) + drift * 1.4);
-          float highBand = smoothstep(-0.18, 0.12, y) * (1.0 - smoothstep(0.32, 0.88, y));
-          float cirrus = smoothstep(0.48, 0.86, wisp) * highBand * 0.34;
-          vec3 wispCol = mix(uHorizon * 1.12, vec3(1.0, 0.97, 0.94), 0.62);
-          col = mix(col, wispCol, cirrus);
-          // 地平柔雾微光带（无任何硬边几何轮廓）
-          float horMist = exp(-pow((y + 0.12) / 0.26, 2.0)) * 0.28;
+          // 唯美日漫地平柔雾微光带（高空丝绸卷云已由通用大气层承载）
+          float horMist = exp(-pow((y + 0.12) / 0.26, 2.0)) * 0.24;
           col = mix(col, mix(uHorizon, vec3(1.0, 0.96, 0.92), 0.38), horMist);
         }
 

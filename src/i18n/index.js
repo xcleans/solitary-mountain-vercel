@@ -453,6 +453,12 @@ const DICTS = {
     secShare: '访客登山分享 & 创世重塑',
     seedLabel: '创世种子：#{seed}',
     shareVisitBtn: '🔗 复制登山邀请链接',
+    quickShareTitle: '寄出我的浮山 · 分享链接或明信片',
+    quickShareCardTitle: '✦ 寄出一座浮山',
+    quickShareRewardHint: '好友打开链接后，你将自动获赠永久典藏通行证，并可在山肩为你留下访客石。',
+    quickShareVisitedHint: '好友打开链接后，可登临你的浮山并留下一颗微光访客石。',
+    quickShareCopyBtn: '🔗 复制拜访链接',
+    quickSharePostcardBtn: '🖼 生成此刻明信片',
     rerollSeedBtn: '🌱 重回创世界面',
 
     // Archive Modal
@@ -969,6 +975,12 @@ const DICTS = {
     secShare: 'Visitor Invite & New Mountain',
     seedLabel: 'Genesis Seed: #{seed}',
     shareVisitBtn: '🔗 Copy Visitor Link',
+    quickShareTitle: 'Share your floating mountain',
+    quickShareCardTitle: '✦ Share This Mountain',
+    quickShareRewardHint: 'When a friend opens your link, you automatically unlock the permanent Collector Pass.',
+    quickShareVisitedHint: 'Friends can visit your floating peak and leave a glowing stone on the ridge.',
+    quickShareCopyBtn: '🔗 Copy Invite Link',
+    quickSharePostcardBtn: '🖼 Save Postcard',
     rerollSeedBtn: '🌱 Return to Genesis',
 
     archiveTitle: '📖 Cosmic Archive & Memories',
@@ -1479,6 +1491,12 @@ const DICTS = {
     secShare: '訪問リンク共有 & 創世やり直し',
     seedLabel: '創世シード：#{seed}',
     shareVisitBtn: '🔗 訪問リンクをコピー',
+    quickShareTitle: '浮山を共有する',
+    quickShareCardTitle: '✦ この浮山を贈る',
+    quickShareRewardHint: '友人がリンクを開くと、永久コレクターパスが自動で贈られます。',
+    quickShareVisitedHint: '友人が山頂を訪れ、光の訪問石を残すことができます。',
+    quickShareCopyBtn: '🔗 招待リンクをコピー',
+    quickSharePostcardBtn: '🖼 ポストカード生成',
     rerollSeedBtn: '🌱 創世画面へ戻る',
 
     archiveTitle: '📖 歳物図鑑と星海の記憶',

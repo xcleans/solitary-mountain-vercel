@@ -153,12 +153,32 @@
         <span class="orbit-glyph">✦</span>
       </button>
       <button class="orbit-sat" id="muteBtn" data-slot="0" data-i18n-title="muteTitle" title="开关山风环境声与音效" aria-label="声音"></button>
-      <button class="orbit-sat" id="settingsBtn" data-slot="1" data-i18n-title="settingsTitle" title="天象、图鉴与灵魂星匙" aria-label="星幕抽屉">
+      <button class="orbit-sat" id="quickShareBtn" data-slot="1" data-i18n-title="quickShareTitle" title="寄出我的浮山 · 分享" aria-label="分享浮山">
+        <svg class="sat-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="18" cy="5.5" r="2.4" />
+          <circle cx="6" cy="12" r="2.4" />
+          <circle cx="18" cy="18.5" r="2.4" />
+          <path d="M8.1 10.9l7.7-4.3M8.1 13.1l7.7 4.3" />
+        </svg>
+      </button>
+      <button class="orbit-sat" id="settingsBtn" data-slot="2" data-i18n-title="settingsTitle" title="天象、图鉴与灵魂星匙" aria-label="星幕抽屉">
         <svg class="sat-svg" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="3.2" />
           <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
         </svg>
       </button>
+    </div>
+  </div>
+
+  <div id="quickShareCard" class="quick-share-card glass" style="display:none" role="dialog" aria-label="Share Mountain">
+    <div class="quick-share-head">
+      <strong class="quick-share-title" data-i18n="quickShareCardTitle">✦ 寄出一座浮山</strong>
+      <button id="quickShareCloseBtn" class="star-card-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="quickShareHint" class="quick-share-hint" data-i18n="quickShareRewardHint">好友打开链接后，你将自动获赠永久典藏通行证</p>
+    <div class="quick-share-actions">
+      <button id="quickShareLinkBtn" class="btn small glass active" type="button" data-i18n="quickShareCopyBtn">🔗 复制拜访链接</button>
+      <button id="quickSharePostcardBtn" class="btn small glass" type="button" data-i18n="quickSharePostcardBtn">🖼 生成此刻明信片</button>
     </div>
   </div>
 

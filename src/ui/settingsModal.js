@@ -719,9 +719,9 @@ export function createSettingsUI(deps) {
       if (!willOpen) dissolveOrbitSats();
       orbitCompassEl.classList.toggle('open', willOpen);
       if (willOpen) {
-        // 按最终展开弧位计算目标矩形，让汇聚星尘准确飞向两颗卫星按钮落点
+        // 按最终展开三瓣星弧计算目标矩形，让汇聚星尘准确飞向三颗卫星按钮落点
         const coreRect = orbitCoreBtn.getBoundingClientRect();
-        const offsets = [[-48, 12], [-12, 48]];
+        const offsets = [[-52, 4], [-38, 38], [-4, 52]];
         orbitCompassEl.querySelectorAll('.orbit-sat').forEach((sat, idx) => {
           const [ox, oy] = offsets[idx] || [0, 0];
           const w = sat.offsetWidth || 32;
@@ -747,12 +747,80 @@ export function createSettingsUI(deps) {
     });
   }
 
+  const quickShareBtnEl = document.getElementById('quickShareBtn');
+  const quickShareCardEl = document.getElementById('quickShareCard');
+  const quickShareCloseBtn = document.getElementById('quickShareCloseBtn');
+  const quickShareLinkBtn = document.getElementById('quickShareLinkBtn');
+  const quickSharePostcardBtn = document.getElementById('quickSharePostcardBtn');
+  const quickShareHintEl = document.getElementById('quickShareHint');
+
+  function closeQuickShareCard() {
+    if (!quickShareCardEl || quickShareCardEl.style.display === 'none') return;
+    dissolveElementToStars(quickShareCardEl, { style: 'card' });
+    quickShareCardEl.style.display = 'none';
+  }
+
+  if (quickShareBtnEl && quickShareCardEl) {
+    quickShareBtnEl.onclick = (e) => {
+      e.stopPropagation();
+      dissolveOrbitSats();
+      orbitCompassEl?.classList.remove('open');
+      if (isDrawerOpen()) closeDrawer();
+      if (quickShareCardEl.style.display !== 'none') {
+        closeQuickShareCard();
+        return;
+      }
+      const cStatus = getCollectorStatus();
+      if (quickShareHintEl) {
+        quickShareHintEl.textContent = cStatus.permanent
+          ? t('quickShareVisitedHint')
+          : t('quickShareRewardHint');
+      }
+      quickShareCardEl.style.display = 'block';
+      audio.playChime(587.33);
+      wakeHud();
+    };
+  }
+  if (quickShareCloseBtn) {
+    quickShareCloseBtn.onclick = (e) => {
+      e.stopPropagation();
+      closeQuickShareCard();
+    };
+  }
+  if (quickShareLinkBtn) {
+    quickShareLinkBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const homeSeed = getHomeSeed();
+      const planetId = getPlanetId();
+      const shareUrl = `${window.location.origin}${window.location.pathname}?visitSeed=${homeSeed}&visitId=${encodeURIComponent(planetId)}`;
+      try {
+        await navigator.clipboard?.writeText(shareUrl);
+      } catch { /* noop */ }
+      audio.playChime(659.25);
+      const cStatus = getCollectorStatus();
+      showToast(cStatus.permanent ? t('toastShareCopied') : t('toastCollectorShareCopied'));
+      trackFunnelEvent('quick_share_link');
+      checkShareReward?.().catch(() => {});
+      closeQuickShareCard();
+    };
+  }
+  if (quickSharePostcardBtn) {
+    quickSharePostcardBtn.onclick = (e) => {
+      e.stopPropagation();
+      closeQuickShareCard();
+      audio.playChime(528);
+      trackFunnelEvent('quick_share_postcard');
+      exportSpecimenCard?.();
+    };
+  }
+
   const settingsBtnEl = document.getElementById('settingsBtn');
   if (settingsBtnEl) {
     settingsBtnEl.onclick = (e) => {
       e.stopPropagation();
       dissolveOrbitSats();
       orbitCompassEl?.classList.remove('open');
+      closeQuickShareCard();
       if (isDrawerOpen()) closeDrawer();
       else openSettingsModal('sky');
     };

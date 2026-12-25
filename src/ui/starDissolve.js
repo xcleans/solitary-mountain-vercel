@@ -58,6 +58,8 @@ function injectStyle() {
   transform: none !important;
   animation: none !important;
   transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
   will-change: filter, opacity;
@@ -66,6 +68,8 @@ function injectStyle() {
 .sd-forming {
   animation: none !important;
   transition: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   will-change: filter, opacity;
 }
 `;
@@ -169,14 +173,14 @@ function createStarNodes(rect, style) {
     cols = 2;
     rows = 2;
   } else if (style === 'drawer') {
-    cols = 3;
-    rows = 6; // 18 个星核遍布整条侧抽屉
+    cols = 2;
+    rows = 4; // 8 个大跨度星核遍布整条侧抽屉（合成器开销降 2.5x，视觉更通透）
   } else if (rect.width > rect.height * 2.4) {
-    cols = 6;
-    rows = 2; // 12 个星核遍布宽底栏
-  } else {
     cols = 4;
-    rows = 3; // 12 个星核遍布常规卡片/弹窗
+    rows = 2; // 8 个星核遍布宽底栏
+  } else {
+    cols = 3;
+    rows = 2; // 6 个星核遍布常规卡片/弹窗
   }
 
   const cellW = rect.width / cols;
@@ -378,8 +382,9 @@ function stepFissionJob(job, dt) {
     return true;
   }
 
-  // 2) 全域同步星孔裂变：用多中心反向 radial-gradient 交集，让整块菜单从各处同时蚀穿碎裂
-  const holeLayers = [];
+  // 2) 全域同步星孔裂变：用多中心反向 radial-gradient 交集（约 30Hz 更新遮罩字符串，60fps 绘制星尘与余烬环）
+  const shouldUpdateMask = (job.t - (job.lastMaskT || -1)) >= 0.032 || p >= 0.96;
+  const holeLayers = shouldUpdateMask ? [] : null;
   for (let i = 0; i < nodes.length; i++) {
     const nd = nodes[i];
     const np = Math.min(1, Math.max(0, (p - nd.delayFrac) / nd.spanFrac));
@@ -387,7 +392,7 @@ function stepFissionJob(job, dt) {
     const pxR = nEase * nd.maxR * 1.18;
     const featherPx = Math.max(10, nd.maxR * 0.28);
 
-    if (pxR > 0.5) {
+    if (holeLayers && pxR > 0.5) {
       const inner = Math.max(0, pxR - featherPx * 0.55).toFixed(1);
       const outer = (pxR + featherPx * 0.55).toFixed(1);
       holeLayers.push(
@@ -398,10 +403,10 @@ function stepFissionJob(job, dt) {
     // 裂孔刚炸开瞬间：爆发一簇菱形微晶星片
     if (!nd.burstDone && np > 0.04) {
       nd.burstDone = true;
-      const burstN = style === 'sat' ? 5 : (style === 'drawer' ? 7 : 6);
+      const burstN = style === 'sat' ? 5 : (style === 'drawer' ? 14 : 11);
       for (let b = 0; b < burstN; b++) {
         const ang = (b / burstN) * Math.PI * 2 + Math.random() * 0.5;
-        const rr = 3 + Math.random() * 14;
+        const rr = 4 + Math.random() * 20;
         spawnFissionStar(nd.x + Math.cos(ang) * rr, nd.y + Math.sin(ang) * rr, style, palette, cx, cy, b % 2 === 0);
       }
     }
@@ -418,24 +423,25 @@ function stepFissionJob(job, dt) {
       ctx.stroke();
       ctx.restore();
 
-      const rimPts = style === 'sat' ? 2 : 3;
+      const rimPts = style === 'sat' ? 2 : 4;
       for (let k = 0; k < rimPts; k++) {
         const ang = Math.random() * Math.PI * 2;
         const rx = nd.x + Math.cos(ang) * pxR * 0.85;
         const ry = nd.y + Math.sin(ang) * pxR * 0.85;
         if (rx >= rect.left - 8 && rx <= rect.right + 8 && ry >= rect.top - 8 && ry <= rect.bottom + 8) {
-          const puffR = 11 + (1 - np) * 9;
+          const puffR = 12 + (1 - np) * 10;
           ctx.globalAlpha = ringAlpha * 0.72;
           ctx.drawImage(hotSprite, rx - puffR, ry - puffR, puffR * 2, puffR * 2);
           if (Math.random() < job.rimEmitChance) {
-            spawnFissionStar(rx, ry, style, palette, cx, cy, Math.random() < 0.3);
+            spawnFissionStar(rx, ry, style, palette, cx, cy, Math.random() < 0.34);
           }
         }
       }
     }
   }
 
-  if (holeLayers.length > 0) {
+  if (holeLayers && holeLayers.length > 0) {
+    job.lastMaskT = job.t;
     setMask(el, holeLayers.join(', '), 'intersect');
   }
 
@@ -481,8 +487,9 @@ function stepAssembleJob(job, dt) {
     return true;
   }
 
-  // 3) 随星星组合逐渐漏出：每个星核随对应星尘抵达依次绽开多中心径向遮罩（并集融合，0 滑动！）
-  const revealLayers = [];
+  // 3) 随星星组合逐渐漏出：约 30Hz 更新多核径向遮罩，60fps 绘制星核高光
+  const shouldUpdateMask = (job.t - (job.lastMaskT || -1)) >= 0.032 || p >= 0.96;
+  const revealLayers = shouldUpdateMask ? [] : null;
   for (let i = 0; i < nodes.length; i++) {
     const nd = nodes[i];
     const np = Math.min(1, Math.max(0, (p - nd.delayFrac) / nd.spanFrac));
@@ -490,22 +497,24 @@ function stepAssembleJob(job, dt) {
     const nEase = easeOutCubic(np);
     const pxR = nEase * nd.maxR * 1.28;
     const featherPx = Math.max(12, nd.maxR * 0.34);
-    const inner = Math.max(0, pxR - featherPx * 0.55).toFixed(1);
-    const outer = (pxR + featherPx * 0.55).toFixed(1);
-    revealLayers.push(
-      `radial-gradient(circle at ${(nd.u * 100).toFixed(1)}% ${(nd.v * 100).toFixed(1)}%, black ${inner}px, transparent ${outer}px)`
-    );
+    if (revealLayers) {
+      const inner = Math.max(0, pxR - featherPx * 0.55).toFixed(1);
+      const outer = (pxR + featherPx * 0.55).toFixed(1);
+      revealLayers.push(
+        `radial-gradient(circle at ${(nd.u * 100).toFixed(1)}% ${(nd.v * 100).toFixed(1)}%, black ${inner}px, transparent ${outer}px)`
+      );
+    }
 
     // 星星落定、菜单刚漏出的瞬间在星核处闪耀一团灼亮星辉，随后柔和冷却
     if (np < 0.85) {
       const flare = Math.sin(np * Math.PI);
-      const r = 12 + flare * 20;
-      ctx.globalAlpha = flare * 0.58;
+      const r = 14 + flare * 22;
+      ctx.globalAlpha = flare * 0.60;
       ctx.drawImage(np < 0.45 ? hotSprite : coolSprite, nd.x - r, nd.y - r, r * 2, r * 2);
       if (np < 0.55) {
-        const arm = 6 + flare * 14;
+        const arm = 6 + flare * 16;
         ctx.strokeStyle = EMBER_CORE;
-        ctx.globalAlpha = flare * 0.65;
+        ctx.globalAlpha = flare * 0.68;
         ctx.lineWidth = 0.9;
         ctx.beginPath();
         ctx.moveTo(nd.x - arm, nd.y); ctx.lineTo(nd.x + arm, nd.y);
@@ -515,10 +524,13 @@ function stepAssembleJob(job, dt) {
     }
   }
 
-  if (revealLayers.length > 0) {
-    setMask(el, revealLayers.join(', '), 'add');
-  } else {
-    setMask(el, 'radial-gradient(circle at 50% 50%, black 0px, transparent 1px)', 'add');
+  if (revealLayers) {
+    job.lastMaskT = job.t;
+    if (revealLayers.length > 0) {
+      setMask(el, revealLayers.join(', '), 'add');
+    } else {
+      setMask(el, 'radial-gradient(circle at 50% 50%, black 0px, transparent 1px)', 'add');
+    }
   }
 
   // 刚漏出的星块带暖亮发热微光，随整块融合逐渐冷却为清晰通透玻璃
@@ -780,8 +792,8 @@ export function materializeElementFromStars(el, { style = 'card', count, targetR
 
   // 将大量星尘精准分配飞向这 12~18 个星核（确保视觉上「星星飞到哪，菜单就在哪逐渐漏出」）
   const perNode = count
-    ? Math.max(4, Math.round(count / nodes.length))
-    : (style === 'drawer' ? 11 : (style === 'sat' ? 5 : 10));
+    ? Math.max(6, Math.round(count / nodes.length))
+    : (style === 'drawer' ? 22 : (style === 'sat' ? 6 : 18));
   const cx = rect.left + rect.width * 0.5;
   const cy = rect.top + rect.height * 0.5;
 

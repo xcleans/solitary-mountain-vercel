@@ -222,6 +222,10 @@ export function createGestureController(deps) {
       const dx = curr.x - prev.x;
       const dy = curr.y - prev.y;
       const rImm = getRenderer();
+      if (rImm?.isStargazeActive?.()) {
+        rImm.panStargaze(-dx * 0.0046, dy * 0.0042);
+        return;
+      }
       if (rImm?.isIslandImmersionActive?.()) {
         rImm.panIslandImmersion(-dx * 0.0055, -dy * 0.0046);
         return;
@@ -241,7 +245,9 @@ export function createGestureController(deps) {
       if (lastPinchDist > 0) {
         const ratio = dist / lastPinchDist;
         const deltaLog = Math.log(ratio) * 0.85;
-        if (getRenderer()?.isIslandImmersionActive?.() && deltaLog < -0.06) {
+        if (getRenderer()?.isStargazeActive?.()) {
+          getRenderer().zoomStargazeFov((1 - ratio) * 44);
+        } else if (getRenderer()?.isIslandImmersionActive?.() && deltaLog < -0.06) {
           getRenderer()?.exitIslandImmersion?.();
         } else {
           setScaleLog(state.targetScaleLog + deltaLog);
@@ -300,6 +306,11 @@ export function createGestureController(deps) {
   window.addEventListener('wheel', (e) => {
     if (document.getElementById('modalMask').classList.contains('open') || isGenesisOpen() || e.target?.closest?.('#starDrawer')) return;
     e.preventDefault();
+    if (getRenderer()?.isStargazeActive?.()) {
+      const fovDelta = e.ctrlKey ? e.deltaY * 0.09 : Math.sign(e.deltaY) * 3.2;
+      getRenderer().zoomStargazeFov(fovDelta);
+      return;
+    }
     const delta = e.ctrlKey ? -e.deltaY * 0.009 : -Math.sign(e.deltaY) * 0.11;
     if (getRenderer()?.isIslandImmersionActive?.() && delta < -0.08) {
       getRenderer()?.exitIslandImmersion?.();
@@ -319,10 +330,14 @@ export function createGestureController(deps) {
       hidePlanetLockDock();
       hudBottomEl.style.display = 'flex';
       enterPlanetFromGalaxy(target, 0.0);
+    } else if (e.key === 'Escape' && getRenderer()?.isStargazeActive?.()) {
+      getRenderer()?.exitStargazeMode?.();
     } else if (e.key === 'Escape' && getRenderer()?.isIslandImmersionActive?.()) {
       getRenderer()?.exitIslandImmersion?.();
     } else if (e.key === '0') {
-      if (getRenderer()?.isIslandImmersionActive?.()) {
+      if (getRenderer()?.isStargazeActive?.()) {
+        getRenderer()?.exitStargazeMode?.();
+      } else if (getRenderer()?.isIslandImmersionActive?.()) {
         getRenderer()?.exitIslandImmersion?.();
       } else if (state.expeditionTarget || state.gazingTarget) {
         returnToHomeMountain('toastReturnedHomeSmooth');

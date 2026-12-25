@@ -19,7 +19,7 @@ function walk(dir, base = '') {
     const rel = base ? `${base}/${e.name}` : e.name;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...walk(full, rel));
-    else if (e.isFile() && (e.name.endsWith('.glb') || e.name.endsWith('.ktx2'))) out.push({ rel, full });
+    else if (e.isFile() && (e.name.endsWith('.glb') || e.name.endsWith('.ktx2') || e.name.endsWith('.fstar'))) out.push({ rel, full });
   }
   return out;
 }

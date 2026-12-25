@@ -66,7 +66,7 @@ async function resolveAllowedAssetSet(env, { ownerHash, planetId }) {
       .bind(planetId)
       .first()
       .catch(() => null);
-    const rangeStarterRefs = DEFAULT_STARTER_ASSETS.filter((r) => r.startsWith('range.') || r.startsWith('companion.'));
+    const rangeStarterRefs = DEFAULT_STARTER_ASSETS.filter((r) => r.startsWith('range.') || r.startsWith('companion.') || r.startsWith('cosmos.'));
     if (bpRow?.blueprint_json) {
       try {
         const bp = JSON.parse(bpRow.blueprint_json);

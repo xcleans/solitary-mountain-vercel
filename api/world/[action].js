@@ -154,7 +154,7 @@ export default async function handler(req, res) {
           resolvedPlanetId = boundId;
           const bp = await redis.get(KEYS.worldBlueprint(boundId));
           if (bp) {
-            allowedSet = new Set([...(bp.unlockedAssetRefs || DEFAULT_STARTER_ASSETS), ...collectMountedAssetRefs(bp)]);
+            allowedSet = new Set([...DEFAULT_STARTER_ASSETS, ...(bp.unlockedAssetRefs || []), ...collectMountedAssetRefs(bp)]);
           }
         }
       } else if (requestedPlanetId) {

@@ -26,14 +26,76 @@
   <title>浮山 · Solitary Mountain</title>
 </head>
 <body>
-  <!-- 首屏零延迟星尘开场幕（在 WebGL 着色器编译期间瞬间呈现，首帧就绪后丝滑消融） -->
+  <!-- 首屏零延迟星海拨云开场幕（0 KB 外链，与 WebGL 深空 #050811 与浮山一镜融合） -->
   <div id="cosmicBootVeil" class="cosmic-boot-veil" aria-hidden="true">
-    <div class="boot-orb">
-      <span class="boot-ring"></span>
-      <span class="boot-core"></span>
+    <div class="boot-stage">
+      <div class="boot-milkyway"></div>
+      <svg class="boot-sky-svg" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" focusable="false">
+        <defs>
+          <linearGradient id="bootRidgeGlowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#7be3f6" stop-opacity="0" />
+            <stop offset="32%" stop-color="#7be3f6" stop-opacity="0.72" />
+            <stop offset="56%" stop-color="#f6d58e" stop-opacity="0.96" />
+            <stop offset="82%" stop-color="#cfe8ff" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#f6d58e" stop-opacity="0" />
+          </linearGradient>
+          <radialGradient id="bootMistGrad" cx="50%" cy="35%" r="55%">
+            <stop offset="0%" stop-color="#9cc6ec" stop-opacity="0.16" />
+            <stop offset="52%" stop-color="#4e75a8" stop-opacity="0.06" />
+            <stop offset="100%" stop-color="#050811" stop-opacity="0" />
+          </radialGradient>
+          <filter id="bootSoftGlow" x="-20%" y="-40%" width="140%" height="180%">
+            <feGaussianBlur stdDeviation="2.6" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <!-- 11 颗真实黑体色温微光星点（O/B 冷蓝白 · A/F 银白 · G/K 暖金白） -->
+        <g class="boot-stars">
+          <circle class="boot-star s1" cx="192" cy="148" r="1.45" fill="#bfd9ff" />
+          <circle class="boot-star s2" cx="286" cy="212" r="1.15" fill="#f7f9ff" />
+          <circle class="boot-star s3" cx="378" cy="116" r="1.75" fill="#ffe7be" />
+          <circle class="boot-star s4" cx="468" cy="186" r="1.1" fill="#cfe2ff" />
+          <circle class="boot-star s5" cx="556" cy="134" r="1.95" fill="#d4e6ff" />
+          <circle class="boot-star s6" cx="642" cy="204" r="1.25" fill="#fff3dc" />
+          <circle class="boot-star s7" cx="734" cy="112" r="1.5" fill="#ffd9a0" />
+          <circle class="boot-star s8" cx="818" cy="176" r="1.2" fill="#e9f2ff" />
+          <circle class="boot-star s9" cx="904" cy="142" r="1.65" fill="#bdd7ff" />
+          <circle class="boot-star s10" cx="988" cy="226" r="1.15" fill="#ffe9c8" />
+          <circle class="boot-star s11" cx="430" cy="264" r="1.3" fill="#e6f0ff" />
+        </g>
+
+        <!-- 山脊下极淡云海微雾 -->
+        <ellipse class="boot-mist" cx="600" cy="542" rx="460" ry="96" fill="url(#bootMistGrad)" />
+
+        <!-- 浮山远峰 1px 剪影轮廓 + 金青呼吸光流勾勒 -->
+        <path class="boot-ridge-base" d="M 150 518 Q 258 514 338 486 T 462 454 Q 528 424 584 374 Q 604 356 622 378 Q 668 430 738 458 T 876 490 Q 958 512 1050 518" />
+        <path class="boot-ridge-glow" filter="url(#bootSoftGlow)" d="M 150 518 Q 258 514 338 486 T 462 454 Q 528 424 584 374 Q 604 356 622 378 Q 668 430 738 458 T 876 490 Q 958 512 1050 518" />
+      </svg>
+
+      <div class="boot-typography">
+        <div id="bootTitleMain" class="boot-title-main">浮 山</div>
+        <div id="bootTitleSub" class="boot-title-sub">观 星 · 见 山</div>
+      </div>
     </div>
-    <div class="boot-caption">SOLITARY MOUNTAIN · 浮山星海</div>
   </div>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('fushan_lang');
+        var isEn = saved ? saved === 'en' : /^en/i.test(navigator.language || '');
+        if (isEn) {
+          var m = document.getElementById('bootTitleMain');
+          var s = document.getElementById('bootTitleSub');
+          if (m) { m.textContent = 'SOLITARY MOUNTAIN'; m.classList.add('is-en'); }
+          if (s) s.textContent = 'STARS · MOUNTAIN';
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <div id="stage-container"></div>
   <div id="galaxyLabels" class="galaxy-labels"></div>

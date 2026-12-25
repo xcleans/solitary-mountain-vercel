@@ -17,6 +17,7 @@
     "test:range": "node scripts/test-range-m1.mjs",
     "test:p0": "node scripts/test-p0-env.mjs",
     "test:wasm": "node scripts/test-wasm-kernel.mjs",
+    "test:stars": "node scripts/test-stars-stage1.mjs",
     "build:wasm": "cargo build --manifest-path wasm/fushan-kernel/Cargo.toml --target wasm32-unknown-unknown --release && mkdir -p public/wasm && cp wasm/fushan-kernel/target/wasm32-unknown-unknown/release/fushan_kernel.wasm public/wasm/fushan_kernel.wasm",
     "assets:build": "node scripts/build-private-assets.mjs",
     "assets:build:3a": "node scripts/blender-3a/pipeline.mjs",

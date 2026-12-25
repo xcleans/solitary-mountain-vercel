@@ -221,8 +221,14 @@ export class ThreeWebGLRenderer {
     this._lastRangeVisible = null;
     this._biomeReady = false;
     this._firstFrameFired = false;
+    this.realStarfield = null;
+    this._homeAnchorPoint = null;
+    this._tmpAnchorVec = new THREE.Vector3();
 
     this._buildSkyAndStars();
+    if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
+      this._initRealStarfieldAsync();
+    }
     this._buildAuroraRibbon(this.state.currentSeed);
     this._buildSummitSpores();
     this._buildWeatherParticles();
@@ -243,6 +249,119 @@ export class ThreeWebGLRenderer {
     };
     window.addEventListener('resize', this._onResize);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  async _initRealStarfieldAsync() {
+    try {
+      const { RealStarfieldSystem } = await import('./systems/RealStarfieldSystem.js');
+      if (this.disposed) return;
+      this.realStarfield = new RealStarfieldSystem({ scene: this.scene, isMobile: this.isMobile });
+      this.realStarfield.loadAsync({
+        assetVault: this.assetVault,
+        planetId: this.state.planetId || ''
+      });
+      // 远景缩小山体化作微光尘埃时的母山锚点微光
+      const aMat = new THREE.SpriteMaterial({
+        map: this.particleTex,
+        color: 0xf6d58e,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      this._homeAnchorPoint = new THREE.Sprite(aMat);
+      this._homeAnchorPoint.scale.setScalar(1.4);
+      this._homeAnchorPoint.visible = false;
+      this.scene.add(this._homeAnchorPoint);
+    } catch (err) {
+      console.warn('[FuShan] RealStarfieldSystem load skipped:', err?.message || err);
+    }
+  }
+
+  enterStargazeMode() {
+    if (!FEATURE_FLAGS.ENABLE_REAL_STARFIELD) return false;
+    const py = this.peakY || 1.95;
+    this.cameraRig.enterStargaze({
+      x: 0.24,
+      y: py,
+      z: 0.34,
+      yaw: this.state.yaw + Math.PI
+    });
+    this.callbacks.onStargazeChange?.(true);
+    return true;
+  }
+
+  exitStargazeMode() {
+    if (!this.cameraRig.isStargazeActive()) return false;
+    this.cameraRig.exitStargaze();
+    this.realStarfield?.clearSelection?.();
+    this.callbacks.onStarPicked?.(null);
+    this.callbacks.onStargazeChange?.(false);
+    return true;
+  }
+
+  toggleStargazeMode() {
+    if (this.cameraRig.isStargazeTargetOn()) {
+      this.exitStargazeMode();
+      return false;
+    }
+    return this.enterStargazeMode();
+  }
+
+  isStargazeActive() {
+    return this.cameraRig.isStargazeActive();
+  }
+
+  isStargazeTargetOn() {
+    return this.cameraRig.isStargazeTargetOn();
+  }
+
+  panStargaze(dYaw, dPitch) {
+    this.cameraRig.panStargaze(dYaw, dPitch);
+  }
+
+  zoomStargazeFov(deltaFov) {
+    const fov = this.cameraRig.zoomStargazeFov(deltaFov);
+    this.callbacks.onStargazeFovChange?.(fov);
+    return fov;
+  }
+
+  getStargazeFov() {
+    return this.cameraRig.getStargazeFov();
+  }
+
+  setConstellationMode(mode) {
+    this.realStarfield?.setConstellationMode?.(mode);
+    return this.realStarfield?.getConstellationMode?.() || 'none';
+  }
+
+  getConstellationMode() {
+    return this.realStarfield?.getConstellationMode?.() || 'none';
+  }
+
+  cycleConstellationMode() {
+    return this.realStarfield?.cycleConstellationMode?.() || 'none';
+  }
+
+  clearSelectedStar() {
+    this.realStarfield?.clearSelection?.();
+  }
+
+  getRealStarfieldStats() {
+    return this.realStarfield?.getStats?.() || { ready: false, gaiaReady: false, hygCount: 0, namedCount: 0, gaiaCount: 0, constellationMode: 'none' };
+  }
+
+  getHomeAnchorScreenPos() {
+    if (!FEATURE_FLAGS.ENABLE_REAL_STARFIELD || this.state.scaleLog > -1.35 || this.isStargazeActive()) {
+      return null;
+    }
+    this._tmpAnchorVec.set(0, 0, 0).project(this.camera);
+    if (this._tmpAnchorVec.z < -1 || this._tmpAnchorVec.z > 1) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + (this._tmpAnchorVec.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-this._tmpAnchorVec.y * 0.5 + 0.5) * rect.height
+    };
   }
 
   get galaxyNodes() {
@@ -1281,6 +1400,14 @@ export class ThreeWebGLRenderer {
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+
+    // 姿势 2（山巅仰望观星模式）：优先屏幕空间近角距离拾取真实亮星
+    if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD && this.isStargazeActive()) {
+      const picked = this.realStarfield?.pickStarAt(clientX, clientY, this.camera, this.renderer.domElement) || null;
+      if (!picked) this.realStarfield?.clearSelection?.();
+      this.callbacks.onStarPicked?.(picked);
+      return Boolean(picked);
+    }
     if (this._isRangeContextActive() && this.hexRange) {
       const gateHover = this.hexRange.handleHover(this.raycaster);
       if (gateHover) {
@@ -1301,6 +1428,14 @@ export class ThreeWebGLRenderer {
     this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+
+    // 姿势 2（山巅仰望观星模式）：优先屏幕空间近角距离拾取真实亮星
+    if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD && this.isStargazeActive()) {
+      const picked = this.realStarfield?.pickStarAt(clientX, clientY, this.camera, this.renderer.domElement) || null;
+      if (!picked) this.realStarfield?.clearSelection?.();
+      this.callbacks.onStarPicked?.(picked);
+      return Boolean(picked);
+    }
 
     if (this._isRangeContextActive() && this.hexRange && this.state.scaleLog > -0.75) {
       if (this.hexRange.handleTap(this.raycaster)) {
@@ -1407,7 +1542,20 @@ export class ThreeWebGLRenderer {
       }
     }
 
-    return this.galaxyCosmos.handleTap(clientX, clientY, isDouble, this.camera, this.raycaster, this.renderer.domElement, this.callbacks);
+    const galaxyHit = this.galaxyCosmos.handleTap(clientX, clientY, isDouble, this.camera, this.raycaster, this.renderer.domElement, this.callbacks);
+    if (galaxyHit) return true;
+
+    // 姿势 1（缩小山体进入真实星空）或点击开阔夜空 → 拾取真实亮星浮现天文签
+    if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD && this.realStarfield?.ready) {
+      const picked = this.realStarfield.pickStarAt(clientX, clientY, this.camera, this.renderer.domElement);
+      if (picked) {
+        this.callbacks.onStarPicked?.(picked);
+        return true;
+      }
+      this.realStarfield.clearSelection?.();
+      this.callbacks.onStarPicked?.(null);
+    }
+    return false;
   }
 
   getProjectedLabels() {
@@ -1498,14 +1646,15 @@ export class ThreeWebGLRenderer {
     this.callbacks.onBreathTick?.(breathMain);
 
     const sl = s.scaleLog;
-    const microVis = smoothstep(0.55, 1.35, sl);
-    const mountainVis = 1 - smoothstep(-1.15, -2.05, sl);
-    const clusterVis = smoothstep(-0.85, -1.55, sl) * (1 - smoothstep(-2.85, -3.55, sl));
-    const starPointVis = smoothstep(-1.35, -2.15, sl) * (1 - smoothstep(-4.45, -5.25, sl));
-    const nebulaVis = smoothstep(-2.65, -3.65, sl) * (1 - smoothstep(-5.45, -6.25, sl));
-    const superClusterVis = smoothstep(-4.55, -5.55, sl) * (1 - smoothstep(-6.55, -7.25, sl));
-    const cosmicWebVis = smoothstep(-5.85, -6.75, sl);
-    const deepSpaceBlend = smoothstep(-0.75, -2.25, sl);
+    const stargazeBlend = this.cameraRig.stargazeBlend || 0;
+    const microVis = smoothstep(0.55, 1.35, sl) * (1 - stargazeBlend);
+    const mountainVis = Math.max(stargazeBlend, 1 - smoothstep(-1.15, -2.05, sl));
+    const clusterVis = smoothstep(-0.85, -1.55, sl) * (1 - smoothstep(-2.85, -3.55, sl)) * (1 - stargazeBlend);
+    const starPointVis = smoothstep(-1.35, -2.15, sl) * (1 - smoothstep(-4.45, -5.25, sl)) * (1 - stargazeBlend);
+    const nebulaVis = smoothstep(-2.65, -3.65, sl) * (1 - smoothstep(-5.45, -6.25, sl)) * (1 - stargazeBlend);
+    const superClusterVis = smoothstep(-4.55, -5.55, sl) * (1 - smoothstep(-6.55, -7.25, sl)) * (1 - stargazeBlend);
+    const cosmicWebVis = smoothstep(-5.85, -6.75, sl) * (1 - stargazeBlend);
+    const deepSpaceBlend = smoothstep(-0.75, -2.25, sl) * (1 - stargazeBlend);
 
     // 1) 轨道相机 / 「降落岛心」沉浸相机更新
     this.cameraRig.update({
@@ -1540,14 +1689,26 @@ export class ThreeWebGLRenderer {
     };
 
     const { styleKey, stylePreset, isCosmicSkyStyle } = biomeRes;
-    const effectiveHudStyle = deepSpaceBlend > 0.55 ? 'ethereal' : styleKey;
+    if (stargazeBlend > 0.01) {
+      if (this.scene.fog) {
+        this.scene.fog.density *= (1 - stargazeBlend * 0.86);
+      }
+      const skyU = this.activeBiome?.ecologySystem?.styleSkyUniforms;
+      if (skyU?.uOpacity) {
+        skyU.uOpacity.value *= (1 - stargazeBlend);
+      }
+      if (this.activeBiome?.ecologySystem?.styleSkyMesh && stargazeBlend > 0.88) {
+        this.activeBiome.ecologySystem.styleSkyMesh.visible = false;
+      }
+    }
+    const effectiveHudStyle = (deepSpaceBlend > 0.55 || stargazeBlend > 0.45) ? 'ethereal' : styleKey;
     if (this._lastHudArtStyle !== effectiveHudStyle) {
       this._lastHudArtStyle = effectiveHudStyle;
       document.body.dataset.artStyle = effectiveHudStyle;
     }
 
-    const nextBg = deepSpaceBlend > 0.65
-      ? 'radial-gradient(circle at 50% 42%, #0c162b 0%, #050914 55%, #020308 100%)'
+    const nextBg = (deepSpaceBlend > 0.65 || stargazeBlend > 0.35)
+      ? 'radial-gradient(circle at 50% 42%, #0a1326 0%, #050811 58%, #020308 100%)'
       : `radial-gradient(circle at 50% 35%, ${tod.skyBot} 0%, ${tod.skyMid} 45%, ${tod.skyTop} 100%)`;
     if (nextBg !== this._lastBodyBg) {
       this._lastBodyBg = nextBg;
@@ -1559,7 +1720,7 @@ export class ThreeWebGLRenderer {
     const auroraStrength = effectiveWeather === 'aurora'
       ? (isCosmicSkyStyle ? 0.72 : 0.58)
       : (s.timeOfDayOverride === 'night' ? (isCosmicSkyStyle ? 0.36 : 0.28) : 0.0);
-    const auroraTarget = (wantAurora ? auroraStrength : 0.0) * mountainVis;
+    const auroraTarget = (wantAurora ? auroraStrength : 0.0) * mountainVis * (1 - stargazeBlend * 0.55);
     this.auroraMat.opacity += (auroraTarget - this.auroraMat.opacity) * 0.06;
     if (this._auroraUniformsList) {
       for (let i = 0; i < this._auroraUniformsList.length; i++) {
@@ -1569,15 +1730,42 @@ export class ThreeWebGLRenderer {
     this.auroraMesh.visible = this.auroraMat.opacity > 0.005;
     this.auroraMesh.position.x = Math.sin(s.time * 0.14) * 1.2;
 
-    const showStarsOverride = effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night';
+    const showStarsOverride = effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night' || stargazeBlend > 0.12;
     const baseStarOp = showStarsOverride
-      ? Math.max(0.82, tod.starOpacity)
+      ? Math.max(0.86, tod.starOpacity)
       : (s.timeOfDayOverride === 'noon' ? Math.max(tod.starOpacity, deepSpaceBlend * 0.92) : Math.max(tod.starOpacity, 0.52 + deepSpaceBlend * 0.42));
+    const finalStarOp = (isCosmicSkyStyle || showStarsOverride)
+      ? baseStarOp
+      : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
+
+    // Stage 1 真实星表异步就绪后 0.8s 交叉淡入替换旧程序化星空
+    let legacyStarFade = 1.0;
+    if (this.realStarfield) {
+      this.realStarfield.update({
+        dt,
+        time: s.time,
+        dir,
+        baseStarOpacity: finalStarOp,
+        deepSpaceBlend,
+        stargazeBlend,
+        pixelRatio: this._currentDpr,
+        camera: this.camera
+      });
+      legacyStarFade = 1.0 - this.realStarfield.getFadeProgress();
+      if (this._homeAnchorPoint) {
+        const anchorVis = smoothstep(-1.35, -2.0, sl) * (1 - stargazeBlend);
+        this._homeAnchorPoint.visible = anchorVis > 0.02;
+        if (this._homeAnchorPoint.visible) {
+          this._homeAnchorPoint.material.opacity = anchorVis * (0.65 + breathMain * 0.3);
+          const sc = (0.7 + Math.exp(-sl * 0.55) * 0.35) * (0.9 + breathMain * 0.2);
+          this._homeAnchorPoint.scale.setScalar(sc);
+        }
+      }
+    }
     if (this.starUniforms) {
-      this.starUniforms.uOpacity.value = (isCosmicSkyStyle || showStarsOverride)
-        ? baseStarOp
-        : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
+      this.starUniforms.uOpacity.value = finalStarOp * legacyStarFade;
       this.starUniforms.uPixelRatio.value = this._currentDpr;
+      this.starField.visible = this.starUniforms.uOpacity.value > 0.005;
     }
 
     // 日月天体轨道
@@ -1816,6 +2004,7 @@ export class ThreeWebGLRenderer {
     this.travelerAI?.dispose();
     this.vaultMount?.dispose();
     this.hexRange?.dispose();
+    this.realStarfield?.dispose();
     this.assetVault?.clear();
     this.galaxyCosmos?.dispose();
     this.ritualVfx?.dispose();

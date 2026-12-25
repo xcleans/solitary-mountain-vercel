@@ -41,7 +41,9 @@ export const DEFAULT_STARTER_ASSETS = [
   'range.poi.cliff_pavilion_v1',
   'range.poi.tripo_pavilion_v1',
   'range.poi.cloud_bridge_v1',
-  'range.poi.living_vine_bridge_v1'
+  'range.poi.living_vine_bridge_v1',
+  'cosmos.hyg_naked_eye_v1',
+  'cosmos.gaia_milkyway_v1'
 ];
 
 // 服务端权威「心境生境」映射算法（创世或心境重塑时由服务端隐式凝结最契合的地貌与稀有奇观标记）

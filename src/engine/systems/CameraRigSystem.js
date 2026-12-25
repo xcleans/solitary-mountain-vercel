@@ -20,10 +20,21 @@ export class CameraRigSystem {
     this.immersionYaw = 0.45;
     this.immersionPitch = 0.22;
 
+    // 「山巅仰望观星」模式平滑插值态（与 immersionBlend 平行，~1.0s 丝滑落位山巅抬头仰望）
+    this.stargazeTarget = 0.0;
+    this.stargazeBlend = 0.0;
+    this.stargazeAnchor = new THREE.Vector3(0.28, 2.25, 0.36);
+    this.stargazeYaw = 0.42;
+    this.stargazePitch = 0.56; // 默认仰角 ~32°，底部 1/5 留出山巅与云海剪影，上方 4/5 完整天穹
+    this.stargazeFovTarget = 54;
+    this.stargazeFov = 54;
+
     this._orbitPos = new THREE.Vector3();
     this._orbitLook = new THREE.Vector3();
     this._eyePos = new THREE.Vector3();
     this._eyeLook = new THREE.Vector3();
+    this._starPos = new THREE.Vector3();
+    this._starLook = new THREE.Vector3();
     this._finalPos = new THREE.Vector3();
     this._finalLook = new THREE.Vector3();
   }
@@ -63,24 +74,67 @@ export class CameraRigSystem {
     this.immersionPitch = Math.max(-0.38, Math.min(1.18, this.immersionPitch + dPitch));
   }
 
+  // 姿势 2：山巅仰望观星模式
+  enterStargaze({ x = 0.26, y = 1.95, z = 0.34, yaw = null } = {}) {
+    this.immersionTarget = 0.0;
+    this.stargazeAnchor.set(x, y + 0.32, z);
+    if (Number.isFinite(yaw)) this.stargazeYaw = yaw;
+    this.stargazePitch = 0.54;
+    this.stargazeFovTarget = 54;
+    this.stargazeTarget = 1.0;
+  }
+
+  exitStargaze() {
+    this.stargazeTarget = 0.0;
+  }
+
+  isStargazeActive() {
+    return this.stargazeTarget > 0.5 || this.stargazeBlend > 0.02;
+  }
+
+  isStargazeTargetOn() {
+    return this.stargazeTarget > 0.5;
+  }
+
+  panStargaze(dYaw, dPitch) {
+    const fovFactor = this.stargazeFov / 54;
+    this.stargazeYaw += dYaw * fovFactor;
+    this.stargazePitch = Math.max(-0.08, Math.min(1.48, this.stargazePitch + dPitch * fovFactor));
+  }
+
+  zoomStargazeFov(deltaFov) {
+    this.stargazeFovTarget = Math.max(24, Math.min(62, this.stargazeFovTarget + deltaFov));
+    return this.stargazeFovTarget;
+  }
+
+  getStargazeFov() {
+    return this.stargazeFov;
+  }
+
   resize(width = innerWidth, height = innerHeight) {
     const aspect = width / Math.max(1, height);
     const baseFov = aspect < 0.85 ? 56 : 42;
     const immFov = aspect < 0.85 ? 66 : 58;
-    const e = this.immersionBlend * this.immersionBlend * (3 - 2 * this.immersionBlend);
-    this.camera.fov = baseFov + (immFov - baseFov) * e;
+    const eImm = this.immersionBlend * this.immersionBlend * (3 - 2 * this.immersionBlend);
+    const eStar = this.stargazeBlend * this.stargazeBlend * (3 - 2 * this.stargazeBlend);
+    let fov = baseFov + (immFov - baseFov) * eImm;
+    fov = fov + (this.stargazeFov - fov) * eStar;
+    this.camera.fov = fov;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
   }
 
   update({ state, microVis, mountainVis, peakY, starMat, rootOffsetY = 0, dt = 0.016 }) {
     const sl = state.scaleLog;
+    // 一镜到底入场运镜：开场略偏向深空星幕，~1.05s 内按真实时间平滑推近浮山
     if (this.entryEase < 1) {
-      this.entryEase = Math.min(1, this.entryEase + 0.018);
+      this.entryEase = Math.min(1, this.entryEase + Math.min(0.06, Math.max(0.004, dt / 1.05)));
     }
     const easeOut = 1 - Math.pow(1 - this.entryEase, 3);
-    const entryDistBoost = (1 - easeOut) * 3.4;
-    const entryPitchBoost = (1 - easeOut) * 0.2;
+    const entryInv = 1 - easeOut;
+    const entryDistBoost = entryInv * 4.2;
+    const entryPitchOffset = -entryInv * 0.24;
+    const entrySkyLookY = entryInv * 1.15;
 
     const w = typeof innerWidth !== 'undefined' ? innerWidth : 1280;
     const h = typeof innerHeight !== 'undefined' ? innerHeight : 720;
@@ -89,11 +143,11 @@ export class CameraRigSystem {
     const zoomSlope = sl > 0 ? 1.14 : 0.96;
     const rawDist = 9.8 * portraitDistFactor * Math.exp(-sl * zoomSlope) + entryDistBoost;
     const dist = Math.max(1.2, rawDist);
-    const pitchClamped = Math.max(-0.52, Math.min(1.46, state.pitch + entryPitchBoost));
+    const pitchClamped = Math.max(-0.52, Math.min(1.46, state.pitch + entryPitchOffset));
     const panBlend = smoothstep(-0.85, -1.55, sl);
     const lookX = state.panX * panBlend;
     const lookZ = state.panZ * panBlend;
-    const lookY = (state.panY || 0) * panBlend + (-0.18 * (1 - microVis) + peakY * 0.62 * microVis) * mountainVis;
+    const lookY = (state.panY || 0) * panBlend + (-0.18 * (1 - microVis) + peakY * 0.62 * microVis) * mountainVis + entrySkyLookY;
 
     this._orbitPos.set(
       lookX + Math.sin(state.yaw) * Math.cos(pitchClamped) * dist,
@@ -111,9 +165,27 @@ export class CameraRigSystem {
       this.immersionBlend = Math.max(0, this.immersionBlend - blendSpeed * 1.1);
     }
 
+    // 「山巅仰望观星」过渡插值（~1.0s 丝滑落位山巅抬头）
+    const prevStarBlend = this.stargazeBlend;
+    const prevStarFov = this.stargazeFov;
+    const starSpeed = Math.min(1, dt * 1.05);
+    if (this.stargazeTarget > this.stargazeBlend) {
+      this.stargazeBlend = Math.min(1, this.stargazeBlend + starSpeed);
+    } else if (this.stargazeTarget < this.stargazeBlend) {
+      this.stargazeBlend = Math.max(0, this.stargazeBlend - starSpeed * 1.15);
+    }
+    this.stargazeFov += (this.stargazeFovTarget - this.stargazeFov) * Math.min(1, dt * 8.0);
+
+    const baseFov = aspect < 0.85 ? 56 : 42;
+    const immFov = aspect < 0.85 ? 66 : 58;
+    const eImm = this.immersionBlend * this.immersionBlend * (3 - 2 * this.immersionBlend);
+    const eStar = this.stargazeBlend * this.stargazeBlend * (3 - 2 * this.stargazeBlend);
+
+    this._finalPos.copy(this._orbitPos);
+    this._finalLook.copy(this._orbitLook);
+
     if (this.immersionBlend > 0.0005) {
       this.immersionAnchor.lerp(this.immersionTargetAnchor, Math.min(1, dt * 3.5));
-      const e = this.immersionBlend * this.immersionBlend * (3 - 2 * this.immersionBlend);
       this._eyePos.set(
         this.immersionAnchor.x,
         this.immersionAnchor.y + rootOffsetY,
@@ -126,27 +198,45 @@ export class CameraRigSystem {
         this._eyePos.y + sp * 4.5,
         this._eyePos.z + Math.cos(this.immersionYaw) * cp * 4.5
       );
-      this._finalPos.lerpVectors(this._orbitPos, this._eyePos, e);
-      this._finalLook.lerpVectors(this._orbitLook, this._eyeLook, e);
-      this.camera.position.copy(this._finalPos);
-      this.camera.lookAt(this._finalLook);
+      this._finalPos.lerp(this._eyePos, eImm);
+      this._finalLook.lerp(this._eyeLook, eImm);
+    }
 
-      if (Math.abs(this.immersionBlend - prevBlend) > 0.0001) {
-        const baseFov = aspect < 0.85 ? 56 : 42;
-        const immFov = aspect < 0.85 ? 66 : 58;
-        this.camera.fov = baseFov + (immFov - baseFov) * e;
-        this.camera.near = 0.15 - 0.11 * e;
-        this.camera.updateProjectionMatrix();
-      }
-    } else {
-      this.camera.position.copy(this._orbitPos);
-      this.camera.lookAt(this._orbitLook);
-      if (Math.abs(this.camera.near - 0.15) > 0.005) {
-        const baseFov = aspect < 0.85 ? 56 : 42;
-        this.camera.fov = baseFov;
-        this.camera.near = 0.15;
-        this.camera.updateProjectionMatrix();
-      }
+    if (this.stargazeBlend > 0.0005) {
+      this._starPos.set(
+        this.stargazeAnchor.x,
+        this.stargazeAnchor.y + rootOffsetY,
+        this.stargazeAnchor.z
+      );
+      const cp = Math.cos(this.stargazePitch);
+      const sp = Math.sin(this.stargazePitch);
+      this._starLook.set(
+        this._starPos.x + Math.sin(this.stargazeYaw) * cp * 12.0,
+        this._starPos.y + sp * 12.0,
+        this._starPos.z + Math.cos(this.stargazeYaw) * cp * 12.0
+      );
+      this._finalPos.lerp(this._starPos, eStar);
+      this._finalLook.lerp(this._starLook, eStar);
+    }
+
+    this.camera.position.copy(this._finalPos);
+    this.camera.lookAt(this._finalLook);
+
+    const needsProjUpdate =
+      Math.abs(this.immersionBlend - prevBlend) > 0.0001 ||
+      Math.abs(this.stargazeBlend - prevStarBlend) > 0.0001 ||
+      (this.stargazeBlend > 0.0005 && Math.abs(this.stargazeFov - prevStarFov) > 0.01);
+
+    if (needsProjUpdate) {
+      let targetFov = baseFov + (immFov - baseFov) * eImm;
+      targetFov = targetFov + (this.stargazeFov - targetFov) * eStar;
+      this.camera.fov = targetFov;
+      this.camera.near = 0.15 - 0.10 * Math.max(eImm, eStar);
+      this.camera.updateProjectionMatrix();
+    } else if (this.immersionBlend <= 0.0005 && this.stargazeBlend <= 0.0005 && Math.abs(this.camera.near - 0.15) > 0.005) {
+      this.camera.fov = baseFov;
+      this.camera.near = 0.15;
+      this.camera.updateProjectionMatrix();
     }
 
     if (starMat) {

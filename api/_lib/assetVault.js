@@ -176,6 +176,19 @@ const PRIVATE_ASSET_CATALOG = Object.freeze({
     format: 'glb-draco',
     contentType: 'model/gltf-binary',
     tier: 'range'
+  },
+  // Stage 1: 真实星表（HYG 肉眼/近邻恒星 + Gaia 银河盘/银核采样，紧凑二进制 .fstar v1 + FSAV 混淆流）
+  'cosmos.hyg_naked_eye_v1': {
+    r2Key: 'cosmos/hyg_naked_eye_v1.fstar',
+    format: 'fstar-v1',
+    contentType: 'application/octet-stream',
+    tier: 'cosmos'
+  },
+  'cosmos.gaia_milkyway_v1': {
+    r2Key: 'cosmos/gaia_milkyway_v1.fstar',
+    format: 'fstar-v1',
+    contentType: 'application/octet-stream',
+    tier: 'cosmos'
   }
 });
 

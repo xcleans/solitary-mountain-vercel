@@ -20,60 +20,162 @@
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none;
   -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
-  background: #060a14; color: var(--text);
+  background: #050811; color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
 }
-/* 首屏零延迟星尘开场幕 */
+/* 首屏零延迟「星海拨云 · 一镜见山」电影级开场幕 */
 .cosmic-boot-veil {
   position: fixed;
   inset: 0;
   z-index: 60;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: radial-gradient(circle at 50% 42%, #10203a 0%, #060a14 70%);
+  overflow: hidden;
+  background: #050811;
   pointer-events: none;
   opacity: 1;
-  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease;
+  transition: opacity 0.92s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.92s ease;
 }
 .cosmic-boot-veil.dissolved {
   opacity: 0;
   visibility: hidden;
 }
-.boot-orb {
-  position: relative;
-  width: 56px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.boot-ring {
+.boot-stage {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(246, 213, 142, 0.35);
-  border-top-color: rgba(123, 227, 246, 0.8);
-  animation: orbitSpin 3.6s linear infinite;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: scale(1);
+  filter: blur(0px);
+  opacity: 1;
+  transition:
+    transform 0.95s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.95s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.88s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.boot-core {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 22px rgba(246, 213, 142, 0.9), 0 0 44px rgba(123, 227, 246, 0.45);
-  animation: bootPulse 2.4s ease-in-out infinite;
+.cosmic-boot-veil.dissolved .boot-stage {
+  transform: scale(1.06);
+  filter: blur(8px);
+  opacity: 0;
 }
-.boot-caption {
+.boot-milkyway {
+  position: absolute;
+  left: -25%;
+  right: -25%;
+  top: 24%;
+  height: 36vh;
+  transform: rotate(-42deg);
+  background: linear-gradient(
+    90deg,
+    rgba(130, 172, 232, 0) 0%,
+    rgba(165, 198, 245, 0.045) 28%,
+    rgba(246, 224, 185, 0.068) 52%,
+    rgba(150, 188, 242, 0.04) 76%,
+    rgba(130, 172, 232, 0) 100%
+  );
+  filter: blur(28px);
+  opacity: 0.92;
+  animation: bootMilkyBreath 6.4s ease-in-out infinite;
+}
+.boot-sky-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.boot-star {
+  opacity: 0.72;
+  animation: bootStarTwinkle 3.8s ease-in-out infinite;
+}
+.boot-star.s2, .boot-star.s6, .boot-star.s10 { animation-duration: 4.6s; animation-delay: -1.1s; }
+.boot-star.s3, .boot-star.s7, .boot-star.s11 { animation-duration: 5.2s; animation-delay: -2.4s; }
+.boot-star.s4, .boot-star.s8 { animation-duration: 4.1s; animation-delay: -0.6s; }
+.boot-star.s5, .boot-star.s9 { animation-duration: 4.9s; animation-delay: -1.9s; }
+
+.boot-ridge-base {
+  fill: none;
+  stroke: rgba(214, 228, 248, 0.22);
+  stroke-width: 1;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.boot-ridge-glow {
+  fill: none;
+  stroke: url(#bootRidgeGlowGrad);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-dasharray: 220 980;
+  stroke-dashoffset: 980;
+  vector-effect: non-scaling-stroke;
+  animation: bootRidgeTrace 3.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+.boot-mist {
+  animation: bootMistBreath 5.6s ease-in-out infinite;
+}
+.boot-typography {
+  position: relative;
+  z-index: 2;
+  margin-top: -10vh;
+  text-align: center;
+  animation: bootTextBreath 4.2s ease-in-out infinite;
+}
+.boot-title-main {
+  font-size: clamp(22px, 3.2vw, 30px);
+  font-weight: 200;
+  letter-spacing: 0.42em;
+  padding-left: 0.42em;
+  color: rgba(244, 248, 255, 0.9);
+  text-shadow: 0 0 24px rgba(123, 227, 246, 0.22);
+}
+.boot-title-main.is-en {
+  font-size: clamp(14px, 2vw, 18px);
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+}
+.boot-title-sub {
+  margin-top: 10px;
   font-size: 11px;
-  letter-spacing: 3px;
-  color: rgba(238, 243, 251, 0.62);
+  font-weight: 300;
+  letter-spacing: 0.38em;
+  padding-left: 0.38em;
+  color: rgba(238, 243, 251, 0.52);
 }
-@keyframes bootPulse {
-  0%, 100% { transform: scale(0.88); opacity: 0.72; }
-  50% { transform: scale(1.22); opacity: 1; }
+@keyframes bootRidgeTrace {
+  0% { stroke-dashoffset: 1040; opacity: 0.25; }
+  35% { opacity: 0.95; }
+  75% { opacity: 0.85; }
+  100% { stroke-dashoffset: -240; opacity: 0.2; }
+}
+@keyframes bootStarTwinkle {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.98; }
+}
+@keyframes bootMilkyBreath {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+@keyframes bootMistBreath {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+@keyframes bootTextBreath {
+  0%, 100% { opacity: 0.74; }
+  50% { opacity: 0.98; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-milkyway, .boot-star, .boot-ridge-glow, .boot-mist, .boot-typography {
+    animation: none !important;
+  }
+  .boot-ridge-glow {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+    opacity: 0.65;
+  }
+  .cosmic-boot-veil.dissolved .boot-stage {
+    transform: none;
+    filter: none;
+  }
 }
 
 #stage-container {
@@ -2215,4 +2317,233 @@ body.in-immersion-mode .hud-bottom {
   }
   .range-hud-status { font-size: 11px; }
   .range-hud-btn { padding: 4px 8px; font-size: 11px; }
+}
+
+/* Stage 1 真实星表双姿势观星极简 HUD（?preview=stars） */
+body.in-stargaze .hud-top,
+body.in-stargaze #starlightDock,
+body.in-stargaze #firstVisitGuide,
+body.in-stargaze #galaxyLabels,
+body.in-stargaze #galaxyOriginPill,
+body.in-stargaze #zoomGuideHalo,
+body.in-stargaze .context-banners {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.45s ease;
+}
+
+.stargaze-enter-btn {
+  position: fixed;
+  left: 18px;
+  bottom: max(22px, env(safe-area-inset-bottom, 16px));
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: rgba(244, 248, 255, 0.92);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: opacity 0.35s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+.stargaze-enter-btn:hover {
+  border-color: rgba(246, 213, 142, 0.55);
+  transform: translateY(-1px);
+}
+body.in-genesis .stargaze-enter-btn,
+body.in-genesis .stargaze-constellation-bar,
+body.in-genesis .star-info-card {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.stargaze-exit-btn {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top, 14px));
+  right: 18px;
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  color: #fff6dc;
+  border-color: rgba(246, 213, 142, 0.38);
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.stargaze-exit-btn:hover {
+  background: rgba(246, 213, 142, 0.16);
+  border-color: rgba(246, 213, 142, 0.7);
+}
+
+.stargaze-constellation-bar {
+  position: fixed;
+  left: 18px;
+  bottom: max(22px, env(safe-area-inset-bottom, 16px));
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+}
+.sg-mode-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(235, 243, 255, 0.72);
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.sg-mode-btn:hover {
+  color: #fff;
+}
+.sg-mode-btn.active {
+  background: rgba(123, 227, 246, 0.18);
+  border-color: rgba(123, 227, 246, 0.45);
+  color: #eef8ff;
+}
+.sg-mode-btn[data-cmode="eastern"].active {
+  background: rgba(246, 213, 142, 0.2);
+  border-color: rgba(246, 213, 142, 0.48);
+  color: #fff3d2;
+}
+.sg-fov-chip {
+  font-size: 10.5px;
+  color: rgba(235, 243, 255, 0.56);
+  padding: 0 7px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-anchor-tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 24;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 213, 142, 0.28);
+  background: rgba(5, 8, 17, 0.52);
+  color: rgba(246, 213, 142, 0.86);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.home-anchor-tag:hover {
+  border-color: rgba(246, 213, 142, 0.65);
+  background: rgba(12, 18, 34, 0.76);
+}
+.home-anchor-tag .anchor-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f6d58e;
+  box-shadow: 0 0 10px rgba(246, 213, 142, 0.9);
+}
+
+.star-info-card {
+  position: fixed;
+  left: 50%;
+  bottom: max(74px, calc(env(safe-area-inset-bottom, 16px) + 56px));
+  transform: translateX(-50%);
+  z-index: 42;
+  width: min(340px, calc(100vw - 28px));
+  padding: 13px 15px;
+  border-radius: 16px;
+  border: 1px solid rgba(246, 213, 142, 0.26);
+  background: rgba(6, 10, 22, 0.72);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  color: #eef4ff;
+  animation: starCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes starCardIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.star-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.star-card-name {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #fff5db;
+  letter-spacing: 0.04em;
+}
+.star-card-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(238, 243, 251, 0.75);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 11px;
+}
+.star-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.star-tag {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(123, 227, 246, 0.14);
+  border: 1px solid rgba(123, 227, 246, 0.28);
+  color: #cceeff;
+}
+.star-card-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 9px;
+  font-size: 11.5px;
+  color: rgba(235, 243, 255, 0.72);
+}
+.star-card-metrics b {
+  color: #f4f8ff;
+  font-weight: 500;
+}
+.star-card-poem {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(246, 213, 142, 0.9);
+  letter-spacing: 0.03em;
+}
+
+@media (max-width: 680px) {
+  .stargaze-enter-btn {
+    left: 14px;
+    bottom: max(76px, calc(env(safe-area-inset-bottom, 12px) + 64px));
+    padding: 7px 12px;
+    font-size: 11.5px;
+  }
+  .stargaze-constellation-bar {
+    left: 12px;
+    bottom: max(18px, env(safe-area-inset-bottom, 12px));
+  }
+  .sg-mode-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
 }

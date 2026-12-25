@@ -40,6 +40,11 @@ export class AmbientSoundscape {
     this.whaleBedGain = null;
     this.whalePanner = null;
 
+    // 观星模式深空泛音垫音
+    this.stargazePadGain = null;
+    this.stargazePanner = null;
+    this._stargazeMode = false;
+
     this._noiseBrown = null;
     this._noisePink = null;
     this._noiseCrisp = null;
@@ -414,6 +419,26 @@ export class AmbientSoundscape {
     whaleBedLP.connect(this.whaleBedGain);
     this._connectSpatialOutput(this.whaleBedGain, this.whalePanner, 0.52);
     whaleBedSrc.start();
+
+    // 5) 观星模式：高空深空五度泛音垫音（进入仰望星空时柔和切入）
+    this.stargazePanner = this._createSpatialPanner(0, 3.2, -2.5, { refDistance: 2.8, rolloff: 0.4 });
+    const sgRoot = this.ctx.createOscillator();
+    const sgFifth = this.ctx.createOscillator();
+    sgRoot.type = 'sine';
+    sgFifth.type = 'sine';
+    sgRoot.frequency.value = 130.81;  // C3
+    sgFifth.frequency.value = 196.0;  // G3 纯五度空灵深空和声
+    const sgLP = this.ctx.createBiquadFilter();
+    sgLP.type = 'lowpass';
+    sgLP.frequency.value = 380;
+    this.stargazePadGain = this.ctx.createGain();
+    this.stargazePadGain.gain.value = 0.0;
+    sgRoot.connect(sgLP);
+    sgFifth.connect(sgLP);
+    sgLP.connect(this.stargazePadGain);
+    this._connectSpatialOutput(this.stargazePadGain, this.stargazePanner, 0.85);
+    sgRoot.start();
+    sgFifth.start();
 
     this.started = true;
     this._applyPresetGains();
@@ -955,6 +980,14 @@ export class AmbientSoundscape {
     this.weatherMode = weatherMode;
     if (!this.ctx) return;
     this._applyPresetGains();
+  }
+
+  // 观星模式声景联动：柔和切入高空深空五度泛音与微风，退出时平滑淡出
+  setStargazeMode(active) {
+    this._stargazeMode = Boolean(active);
+    if (!this.ctx || !this.stargazePadGain) return;
+    const now = this.ctx.currentTime;
+    this.stargazePadGain.gain.setTargetAtTime(this._stargazeMode ? 0.036 : 0.0, now, 0.85);
   }
 
   // 与 12 秒非对称呼吸曲线实时同频（吸气谷风起、松针拂动；呼气渐静）

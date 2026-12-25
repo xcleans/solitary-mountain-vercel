@@ -719,7 +719,20 @@ export function createSettingsUI(deps) {
       if (!willOpen) dissolveOrbitSats();
       orbitCompassEl.classList.toggle('open', willOpen);
       if (willOpen) {
-        orbitCompassEl.querySelectorAll('.orbit-sat').forEach((sat) => materializeElementFromStars(sat, { style: 'sat' }));
+        // 按最终展开弧位计算目标矩形，让汇聚星尘准确飞向两颗卫星按钮落点
+        const coreRect = orbitCoreBtn.getBoundingClientRect();
+        const offsets = [[-48, 12], [-12, 48]];
+        orbitCompassEl.querySelectorAll('.orbit-sat').forEach((sat, idx) => {
+          const [ox, oy] = offsets[idx] || [0, 0];
+          const w = sat.offsetWidth || 32;
+          const h = sat.offsetHeight || 32;
+          const cx = coreRect.left + coreRect.width * 0.5 + ox;
+          const cy = coreRect.top + coreRect.height * 0.5 + oy;
+          materializeElementFromStars(sat, {
+            style: 'sat',
+            targetRect: { left: cx - w * 0.5, top: cy - h * 0.5, width: w, height: h }
+          });
+        });
       }
       pulseOrbitRingFX(orbitCoreBtn, willOpen);
       audio.playChime(willOpen ? 528 : 392);

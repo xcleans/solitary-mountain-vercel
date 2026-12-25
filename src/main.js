@@ -782,15 +782,41 @@ try {
     }
   }
 
+  const EXCLUSIVE_BOTTOM_DOCK_IDS = [
+    'lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint',
+    'dandelionReplyCard', 'twinDock', 'morningMailCard', 'focusBreathBar'
+  ];
+
+  function ensureBottomDockVisible() {
+    if (!hudBottomEl) return;
+    const anyExclusiveOpen = EXCLUSIVE_BOTTOM_DOCK_IDS.some((id) => {
+      const el = document.getElementById(id);
+      return el && el.style.display !== 'none';
+    });
+    if (!anyExclusiveOpen && hudBottomEl.style.display === 'none') {
+      hudBottomEl.style.display = 'flex';
+      wakeHud();
+    }
+  }
+
   function dismissFloatingCards(exceptId = null) {
+    let hidDock = false;
     FLOATING_DISMISS_IDS.forEach((id) => {
       if (id === exceptId) return;
       const el = document.getElementById(id);
       if (el && el.style.display !== 'none') {
         dissolveElementToStars(el, { style: 'card' });
         el.style.display = 'none';
+        if (id !== 'companionReplyCard' && id !== 'relicSlipCard') hidDock = true;
       }
     });
+    // 底栏输入面板被空白处收起后，必须复位仪式状态并把底部入口重新唤回
+    if (hidDock && !exceptId) {
+      ritualsUI?.closeAllInlineDocks?.();
+      ensureBottomDockVisible();
+    } else if (!exceptId) {
+      ensureBottomDockVisible();
+    }
   }
 
   // 点击非菜单空白画布区域时，自动将打开的抽屉、星环菜单与底部浮条化星消散，避免重叠遮挡

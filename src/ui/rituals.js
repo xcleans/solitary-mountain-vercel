@@ -76,6 +76,7 @@ export function createRitualsUI(deps) {
     dandelionHoldBtn.classList.remove('holding');
     getRenderer()?.setDandelionState('idle');
     dandelionLocked = false;
+    wakeHud();
   }
 
   function closeAllInlineDocks() {
@@ -193,6 +194,7 @@ export function createRitualsUI(deps) {
       state.targetPanZ = 0;
       setScaleLog(0);
     }
+    closeAllInlineDocks();
     dandelionLocked = false;
     dandelionReplyCard.style.display = 'none';
     dandelionListenHint.style.display = 'none';
@@ -203,6 +205,7 @@ export function createRitualsUI(deps) {
     dandelionDockEl.style.display = 'block';
     getRenderer()?.setDandelionState('ready');
     audio.playChime(440);
+    wakeHud();
   }
 
   async function triggerInlineBlow() {

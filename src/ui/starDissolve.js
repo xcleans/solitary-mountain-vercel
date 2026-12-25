@@ -1,7 +1,7 @@
-// 全站二级交互「星尘合成 · 化星消散」轻量 2D Canvas + CSS Mask 引擎
-// 消散：原位残影 → 微热泛光 → 噪声烧蚀溶解（余烬发光边缘）→ 每个蚀去的碎片化作星尘随山风飘散
-// 合成：四周星尘汇聚飞入 → 元素沿噪声纹理由内向外凝结显形（冷辉合成边缘）
-// 性能策略：仅在动效存活的 ~0.8s 内运行 rAF，归零即休眠（平时 0% CPU / 0% GPU）；遮罩为 ≤56×96 的小图
+// 全站二级交互「星尘聚合 · 灼光溶蚀 · 化星消散」GPU 同步遮罩 + 2D Canvas 粒子引擎
+// 消散：原位残影发热泛金 → GPU 原生线性/径向渐进溶蚀（0 异步 PNG 解码卡顿）→ 活体灼光前沿持续剥离余烬星尘，冷却为季节星色随风飘散
+// 出现：四周星海微光弧线奔涌汇聚 → 灼亮星轨光框点亮 → 菜单由内向外发热凝结显形并逐渐冷却为通透星幕
+// 性能策略：仅在动效存活期运行 rAF，粒子与任务归零立即彻底休眠（平时 0% CPU / 0% GPU）
 
 const SEASON_PALETTES = {
   spring: ['#ffd8ea', '#fff4e2', '#f6d58e', '#c6f6e4'],
@@ -10,8 +10,9 @@ const SEASON_PALETTES = {
   winter: ['#dff2ff', '#ffffff', '#9ed4ff', '#f5e7c8'],
   stargaze: ['#b8d4ff', '#f2f6ff', '#ffe8be', '#7be3f6']
 };
-const EMBER_HOT = '#ffcf8a';
-const EMBER_CORE = '#fff3dc';
+
+const EMBER_HOT = '#ffca78';
+const EMBER_CORE = '#fff5dc';
 
 let canvas = null;
 let ctx = null;
@@ -46,14 +47,27 @@ function injectStyle() {
   if (styleInjected || typeof document === 'undefined') return;
   styleInjected = true;
   const st = document.createElement('style');
+  st.id = 'starDissolveRuntimeStyle';
   st.textContent = `
 .sd-ghosted { visibility: hidden !important; transition: none !important; animation: none !important; }
-.sd-ghost { position: fixed !important; margin: 0 !important; pointer-events: none !important; z-index: 94 !important;
-  transform: none !important; animation: none !important; box-sizing: border-box !important; overflow: hidden !important;
-  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-  transition: filter 0.14s ease-out !important; }
+.sd-ghost {
+  position: fixed !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  z-index: 94 !important;
+  transform: none !important;
+  animation: none !important;
+  transition: none !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  will-change: transform, filter, opacity;
+}
 .sd-ghost * { pointer-events: none !important; animation-play-state: paused !important; }
-.sd-forming { -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.sd-forming {
+  animation: none !important;
+  transition: none !important;
+  will-change: filter, opacity;
+}
 `;
   document.head.appendChild(st);
 }
@@ -83,7 +97,7 @@ function ensureCanvas() {
   return Boolean(ctx);
 }
 
-// 预渲染柔光精灵（按颜色缓存），drawImage 远比逐个径向渐变便宜
+// 预渲染柔光精灵（按色值缓存），单帧数百粒子 drawImage 仍稳 60fps
 function getGlowSprite(color) {
   let sp = spriteCache.get(color);
   if (sp) return sp;
@@ -92,8 +106,8 @@ function getGlowSprite(color) {
   const g = sp.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.18, color);
-  grad.addColorStop(0.5, `${color}55`);
+  grad.addColorStop(0.2, color);
+  grad.addColorStop(0.55, `${color}55`);
   grad.addColorStop(1, `${color}00`);
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
@@ -101,85 +115,17 @@ function getGlowSprite(color) {
   return sp;
 }
 
-// ---------- 噪声场 ----------
-function hash2(x, y, seed) {
-  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-}
-function valueNoise(x, y, seed) {
-  const xi = Math.floor(x);
-  const yi = Math.floor(y);
-  const xf = x - xi;
-  const yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf);
-  const v = yf * yf * (3 - 2 * yf);
-  const a = hash2(xi, yi, seed);
-  const b = hash2(xi + 1, yi, seed);
-  const c = hash2(xi, yi + 1, seed);
-  const d = hash2(xi + 1, yi + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function buildField(cols, rows, style) {
-  const seed = (Math.random() * 1e6) | 0;
-  const field = new Float32Array(cols * rows);
-  const aspect = rows / Math.max(1, cols);
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const nx = (i / cols) * 4.2;
-      const ny = (j / rows) * 4.2 * aspect;
-      const n = valueNoise(nx, ny, seed) * 0.62 + valueNoise(nx * 2.3, ny * 2.3, seed + 7) * 0.28 + hash2(i, j, seed + 3) * 0.1;
-      const u = i / Math.max(1, cols - 1);
-      const vv = j / Math.max(1, rows - 1);
-      let bias;
-      if (style === 'drawer') bias = u; // 从靠近画面的左缘先被蚀去，向右收尽
-      else if (style === 'ascend') bias = 1 - vv; // 自下而上，宛如被放飞
-      else if (style === 'sat') bias = 0.5;
-      else bias = vv * 0.55 + Math.abs(u - 0.5) * 0.45; // 卡片：自上沿与两侧先散
-      field[j * cols + i] = n * 0.58 + bias * 0.42;
-    }
-  }
-  // 归一化到 [0,1]，保证进度条全程有效
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let k = 0; k < field.length; k++) { lo = Math.min(lo, field[k]); hi = Math.max(hi, field[k]); }
-  const span = Math.max(1e-4, hi - lo);
-  for (let k = 0; k < field.length; k++) field[k] = (field[k] - lo) / span;
-  return field;
-}
-
-function smoothstep(a, b, x) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-function easeInOut(t) {
+function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function createMaskSurface(rect) {
-  const cols = Math.max(14, Math.min(56, Math.round(rect.width / 8)));
-  const rows = Math.max(10, Math.min(96, Math.round(rect.height / 8)));
-  const mc = document.createElement('canvas');
-  mc.width = cols;
-  mc.height = rows;
-  const mctx = mc.getContext('2d');
-  const img = mctx.createImageData(cols, rows);
-  return { cols, rows, mc, mctx, img };
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
 }
 
-function applyMask(job, alphaFn) {
-  const { cols, rows, img, mctx, mc, el } = job;
-  const d = img.data;
-  for (let k = 0, n = cols * rows; k < n; k++) {
-    const o = k * 4;
-    d[o] = 255; d[o + 1] = 255; d[o + 2] = 255;
-    d[o + 3] = Math.round(alphaFn(k) * 255);
-  }
-  mctx.putImageData(img, 0, 0);
-  const url = `url(${mc.toDataURL()})`;
-  el.style.webkitMaskImage = url;
-  el.style.maskImage = url;
+function setGradientMask(el, gradientCss) {
+  el.style.webkitMaskImage = gradientCss;
+  el.style.maskImage = gradientCss;
 }
 
 function clearMask(el) {
@@ -187,141 +133,364 @@ function clearMask(el) {
   el.style.maskImage = '';
 }
 
-// ---------- 粒子 ----------
-function spawnDrift(x, y, style, palette, cx, rectW, warm) {
+function drawRoundedRectPath(c, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  c.beginPath();
+  if (typeof c.roundRect === 'function') {
+    c.roundRect(x, y, w, h, rr);
+  } else {
+    c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr);
+    c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr);
+    c.arcTo(x, y, x + w, y, rr);
+    c.closePath();
+  }
+}
+
+// ---------- 粒子生成 ----------
+function spawnDissolveEmber(x, y, style, palette, cx, rectW) {
   let vx;
   let vy;
   let ax;
   let ay;
   if (style === 'drawer') {
-    vx = -0.7 - Math.random() * 1.6; vy = -0.5 - Math.random() * 1.1; ax = -0.3; ay = -0.5;
+    // 抽屉从左向右溶蚀，剥离出的余烬星尘向左上方星海轻扬飘散
+    vx = -0.85 - Math.random() * 1.95;
+    vy = -0.45 - Math.random() * 1.35;
+    ax = -0.38;
+    ay = -0.52;
   } else if (style === 'ascend') {
+    // 放灯 / 问风发送：向中轴微聚并轻盈升入夜空
     const toC = (cx - x) / Math.max(80, rectW);
-    vx = toC * (0.8 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.5; vy = -1.4 - Math.random() * 1.8; ax = 0; ay = -0.9;
+    vx = toC * (0.9 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.6;
+    vy = -1.55 - Math.random() * 2.1;
+    ax = (Math.random() - 0.5) * 0.25;
+    ay = -0.95;
+  } else if (style === 'sat') {
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 0.65 + Math.random() * 1.35;
+    vx = Math.cos(ang) * sp;
+    vy = Math.sin(ang) * sp - 0.55;
+    ax = -0.15;
+    ay = -0.45;
   } else {
-    vx = (x - cx) / Math.max(60, rectW) * 0.7 + (Math.random() - 0.4) * 0.7; vy = -0.5 - Math.random() * 1.2; ax = 0.18; ay = -0.5;
+    // 底部浮条 / 浮卡 / 弹窗：随山风斜向上飘散化星
+    const outX = (x - cx) / Math.max(70, rectW);
+    vx = outX * 0.72 + (Math.random() - 0.38) * 1.15;
+    vy = -0.65 - Math.random() * 1.55;
+    ax = 0.28;
+    ay = -0.58;
   }
+
   particles.push({
-    x, y, prevX: x, prevY: y, vx, vy, ax, ay,
-    drag: 0.972,
-    size: 0.9 + Math.random() * 1.8,
-    alpha: 0.7 + Math.random() * 0.3,
-    color: warm && Math.random() < 0.45 ? EMBER_HOT : palette[(Math.random() * palette.length) | 0],
+    x,
+    y,
+    prevX: x,
+    prevY: y,
+    vx,
+    vy,
+    ax,
+    ay,
+    drag: 0.982,
+    size: 1.35 + Math.random() * 2.45,
+    alpha: 0.82 + Math.random() * 0.18,
+    coolColor: palette[(Math.random() * palette.length) | 0],
+    hot: true,
     age: 0,
-    life: 0.55 + Math.random() * 0.45,
+    life: 0.95 + Math.random() * 0.82,
     phase: Math.random() * Math.PI * 2,
-    freq: 3 + Math.random() * 4.5,
-    swayAmp: 0.5 + Math.random() * 1.2,
-    sparkle: Math.random() < 0.28
+    freq: 3.2 + Math.random() * 4.2,
+    swayAmp: 0.55 + Math.random() * 1.35,
+    sparkle: Math.random() < 0.34
   });
 }
 
-function spawnGather(sx, sy, tx, ty, color, delay, life) {
+function spawnGatherStar(sx, sy, tx, ty, color, delay, life) {
   particles.push({
-    gather: true, sx, sy, tx, ty,
-    x: sx, y: sy, prevX: sx, prevY: sy,
-    swirl: (Math.random() - 0.5) * 60,
-    size: 0.9 + Math.random() * 1.6,
-    alpha: 0.75 + Math.random() * 0.25,
-    color,
+    gather: true,
+    sx,
+    sy,
+    tx,
+    ty,
+    x: sx,
+    y: sy,
+    prevX: sx,
+    prevY: sy,
+    swirl: (Math.random() - 0.5) * 76,
+    size: 1.25 + Math.random() * 2.1,
+    alpha: 0.85 + Math.random() * 0.15,
+    coolColor: color,
     age: -delay,
     life,
     phase: Math.random() * Math.PI * 2,
-    sparkle: Math.random() < 0.3
+    sparkle: Math.random() < 0.36
   });
 }
 
-function drawParticle(p, alpha, sz) {
+function drawStarParticle(p, alpha, sz, useHot) {
+  const col = useHot ? EMBER_HOT : p.coolColor;
   const dx = p.x - p.prevX;
   const dy = p.y - p.prevY;
-  if (dx * dx + dy * dy > 0.35) {
-    ctx.strokeStyle = p.color;
-    ctx.globalAlpha = alpha * 0.38;
-    ctx.lineWidth = Math.max(0.7, sz * 0.55);
+  const distSq = dx * dx + dy * dy;
+
+  // 丝滑彗尾拖痕
+  if (distSq > 0.25) {
+    const tailScale = p.gather ? 3.1 : 2.5;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = alpha * (p.gather ? 0.52 : 0.42);
+    ctx.lineWidth = Math.max(0.8, sz * 0.62);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(p.x - dx * 2.2, p.y - dy * 2.2);
+    ctx.moveTo(p.x - dx * tailScale, p.y - dy * tailScale);
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
   }
-  const sprite = getGlowSprite(p.color);
-  const r = sz * 3.2;
-  ctx.globalAlpha = alpha * 0.55;
+
+  // 柔光外晕
+  const sprite = getGlowSprite(col);
+  const r = sz * (useHot ? 3.9 : 3.3);
+  ctx.globalAlpha = alpha * (useHot ? 0.72 : 0.58);
   ctx.drawImage(sprite, p.x - r, p.y - r, r * 2, r * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.globalAlpha = alpha * 0.9;
+
+  // 白炽星核
+  ctx.fillStyle = useHot ? EMBER_CORE : '#ffffff';
+  ctx.globalAlpha = alpha * 0.95;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, Math.max(0.55, sz * 0.62), 0, Math.PI * 2);
+  ctx.arc(p.x, p.y, Math.max(0.65, sz * 0.68), 0, Math.PI * 2);
   ctx.fill();
+
+  // 亮星十字星芒
   if (p.sparkle && sz > 1.2) {
-    const arm = sz * 3.4;
-    ctx.strokeStyle = p.color;
-    ctx.globalAlpha = alpha * 0.6;
-    ctx.lineWidth = 0.75;
+    const arm = sz * (useHot ? 4.2 : 3.6);
+    ctx.strokeStyle = useHot ? EMBER_CORE : col;
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.moveTo(p.x - arm, p.y); ctx.lineTo(p.x + arm, p.y);
-    ctx.moveTo(p.x, p.y - arm); ctx.lineTo(p.x, p.y + arm);
+    ctx.moveTo(p.x - arm, p.y);
+    ctx.lineTo(p.x + arm, p.y);
+    ctx.moveTo(p.x, p.y - arm);
+    ctx.lineTo(p.x, p.y + arm);
     ctx.stroke();
   }
 }
 
-// ---------- 溶解 / 合成任务推进 ----------
-const BAND = 0.11;
-
-function stepJob(job, dt) {
+// ---------- 任务步进（GPU 原生梯度遮罩 + 灼热溶蚀/凝结前沿） ----------
+function stepDissolveJob(job, dt) {
   job.t += dt;
-  const local = job.t - job.delay;
-  const p = Math.min(1, Math.max(0, local / job.dur));
-  const thr = -BAND + easeInOut(p) * (1 + BAND * 2);
-  const { field, cols, rows, rect, burned, isOut } = job;
-  const cw = rect.width / cols;
-  const ch = rect.height / rows;
+  const { el, rect, style, palette, delay, dur, borderRadius } = job;
+  const heatIn = Math.min(1, job.t / Math.max(0.06, delay));
+  const local = Math.max(0, job.t - delay);
+  const p = Math.min(1, local / dur);
+  const ep = easeInOutCubic(p);
 
-  // 1) 消散前的「发热」：残影微微泛光增亮
-  if (isOut && job.el) {
-    const heat = Math.min(1, job.t / 0.1) * (1 - p * 0.6);
-    job.el.style.filter = `brightness(${(1 + heat * 0.38).toFixed(3)}) saturate(${(1 + heat * 0.25).toFixed(3)})`;
+  // 1) 残影发热发光 + 轻盈风漂
+  const dx = style === 'drawer' ? ep * 12 : (style === 'sat' ? 0 : ep * 4);
+  const dy = style === 'drawer' ? -ep * 5 : (style === 'ascend' ? -ep * 28 : -ep * 12);
+  const left = rect.left + dx;
+  const top = rect.top + dy;
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+
+  // 灼热阶段亮度明显攀升，随后伴随溶蚀柔化
+  const glowBoost = heatIn * (1 - p * 0.25);
+  const blurPx = ep * 2.2;
+  el.style.filter = `brightness(${(1 + glowBoost * 0.62).toFixed(3)}) saturate(${(1 + glowBoost * 0.35).toFixed(3)}) blur(${blurPx.toFixed(2)}px)`;
+  el.style.boxShadow = `0 0 ${(18 + glowBoost * 24).toFixed(1)}px rgba(255, 206, 128, ${(glowBoost * 0.58).toFixed(3)}), inset 0 0 ${(14 + glowBoost * 20).toFixed(1)}px rgba(255, 232, 180, ${(glowBoost * 0.36).toFixed(3)})`;
+  el.style.borderColor = `rgba(255, 224, 162, ${(0.35 + glowBoost * 0.6).toFixed(3)})`;
+
+  // 2) 发热蓄能期：边缘先亮起余烬光框并冒出火星
+  if (local <= 0.001) {
+    ctx.save();
+    ctx.strokeStyle = EMBER_HOT;
+    ctx.globalAlpha = heatIn * 0.55;
+    ctx.lineWidth = 1.6 + heatIn * 1.4;
+    ctx.shadowColor = EMBER_HOT;
+    ctx.shadowBlur = 16;
+    drawRoundedRectPath(ctx, left, top, rect.width, rect.height, borderRadius);
+    ctx.stroke();
+    ctx.restore();
+
+    // 预热期在边缘零星蹦出火星
+    const warmSparks = style === 'sat' ? 1 : 3;
+    for (let s = 0; s < warmSparks; s++) {
+      const side = Math.random();
+      const sx = style === 'drawer'
+        ? left + Math.random() * Math.min(26, rect.width * 0.16)
+        : left + Math.random() * rect.width;
+      const sy = side < 0.5 ? top + Math.random() * rect.height : top + rect.height - Math.random() * 14;
+      spawnDissolveEmber(sx, sy, style, palette, left + rect.width * 0.5, rect.width);
+    }
+    return true;
   }
 
-  if (local >= 0) {
-    applyMask(job, (k) => {
-      const f = field[k];
-      return isOut ? smoothstep(thr, thr + BAND, f) : 1 - smoothstep(thr - BAND, thr, f);
-    });
+  // 3) GPU 原生同步遮罩扫过（0 异步解码，60fps 丝滑溶蚀）
+  const feather = style === 'sat' ? 32 : 22;
+  const frontPct = ep * (100 + feather) - feather * 0.5;
+  const a = Math.max(0, frontPct - feather * 0.65).toFixed(1);
+  const m = Math.max(0, Math.min(100, frontPct)).toFixed(1);
+  const b = Math.min(100, frontPct + feather * 0.65).toFixed(1);
 
-    // 2) 余烬 / 合成辉光边缘 + 新蚀去碎片化星
-    const glowColor = isOut ? EMBER_HOT : job.palette[0];
-    const sprite = getGlowSprite(glowColor);
-    const coreSprite = getGlowSprite(isOut ? EMBER_CORE : '#ffffff');
-    const flicker = 0.8 + 0.2 * Math.sin(job.t * 38);
-    const glowR = Math.max(cw, ch) * 1.35;
-    for (let k = 0, n = cols * rows; k < n; k++) {
-      const f = field[k];
-      const dist = isOut ? f - thr : thr - f;
-      const i = k % cols;
-      const j = (k / cols) | 0;
-      const x = rect.left + (i + 0.5) * cw;
-      const y = rect.top + (j + 0.5) * ch;
-      if (dist > -0.01 && dist < BAND * 0.9) {
-        const e = (1 - dist / (BAND * 0.9)) * flicker * (1 - p * 0.25);
-        ctx.globalAlpha = e * 0.5;
-        ctx.drawImage(sprite, x - glowR, y - glowR, glowR * 2, glowR * 2);
-        if (e > 0.62) {
-          const cr = glowR * 0.45;
-          ctx.globalAlpha = (e - 0.62) * 1.3;
-          ctx.drawImage(coreSprite, x - cr, y - cr, cr * 2, cr * 2);
-        }
-      }
-      if (!burned[k] && dist <= 0) {
-        burned[k] = 1;
-        if (isOut && Math.random() < job.spawnProb) {
-          spawnDrift(x + (Math.random() - 0.5) * cw, y + (Math.random() - 0.5) * ch, job.style, job.palette, job.cx, rect.width, true);
-        }
-      }
+  if (style === 'drawer') {
+    // 侧抽屉：从靠近山体的左缘向右侧渐进溶蚀
+    setGradientMask(el, `linear-gradient(90deg, transparent ${a}%, rgba(0,0,0,0.45) ${m}%, black ${b}%)`);
+  } else if (style === 'ascend') {
+    // 放灯/问风发送：从底部向上燃尽升腾
+    setGradientMask(el, `linear-gradient(0deg, transparent ${a}%, rgba(0,0,0,0.45) ${m}%, black ${b}%)`);
+  } else if (style === 'sat') {
+    // 卫星按钮：从外缘向核心坍缩溶散
+    const inner = Math.max(0, (1 - ep) * 115).toFixed(1);
+    setGradientMask(el, `radial-gradient(circle, black ${Math.max(0, inner - 26).toFixed(1)}%, transparent ${inner}%)`);
+  } else {
+    // 常规卡片/浮条：顺山风微斜扫过溶蚀
+    setGradientMask(el, `linear-gradient(15deg, transparent ${a}%, rgba(0,0,0,0.45) ${m}%, black ${b}%)`);
+  }
+
+  // 4) 在移动的溶蚀前沿绘制「灼热余烬丝带」+ 持续剥离星尘粒子
+  const hotSprite = getGlowSprite(EMBER_HOT);
+  const coreSprite = getGlowSprite(EMBER_CORE);
+  const fadeEdge = Math.sin(Math.min(1, p) * Math.PI);
+  const emitBudget = Math.max(1, Math.round(job.emitPerSec * dt));
+
+  if (style === 'drawer') {
+    const fxBase = left + (ep * 1.04 - 0.02) * rect.width;
+    const steps = Math.max(14, Math.round(rect.height / 20));
+    for (let s = 0; s <= steps; s++) {
+      const frac = s / steps;
+      const wave = Math.sin(frac * 9.5 + job.t * 8.5 + job.seed) * 10 + Math.cos(frac * 17 - job.t * 6) * 4;
+      const fx = Math.max(left, Math.min(left + rect.width, fxBase + wave));
+      const fy = top + frac * rect.height;
+      const puffR = 16 + Math.sin(frac * 13 + job.t * 14) * 5;
+      ctx.globalAlpha = 0.42 * (0.35 + 0.65 * fadeEdge);
+      ctx.drawImage(hotSprite, fx - puffR, fy - puffR, puffR * 2, puffR * 2);
+      ctx.globalAlpha = 0.34 * (0.35 + 0.65 * fadeEdge);
+      ctx.drawImage(coreSprite, fx - puffR * 0.45, fy - puffR * 0.45, puffR * 0.9, puffR * 0.9);
+    }
+    for (let k = 0; k < emitBudget; k++) {
+      const frac = Math.random();
+      const wave = Math.sin(frac * 9.5 + job.t * 8.5 + job.seed) * 11;
+      const fx = Math.max(left, Math.min(left + rect.width, fxBase + wave + (Math.random() - 0.5) * 18));
+      const fy = top + frac * rect.height;
+      spawnDissolveEmber(fx, fy, style, palette, left + rect.width * 0.5, rect.width);
+    }
+  } else if (style === 'sat') {
+    const cx = left + rect.width * 0.5;
+    const cy = top + rect.height * 0.5;
+    const rr = Math.max(4, (1 - ep) * rect.width * 0.65);
+    ctx.globalAlpha = 0.62 * (1 - ep * 0.5);
+    ctx.drawImage(hotSprite, cx - rr * 2.2, cy - rr * 2.2, rr * 4.4, rr * 4.4);
+    for (let k = 0; k < emitBudget; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      spawnDissolveEmber(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, style, palette, cx, rect.width);
+    }
+  } else {
+    // 卡片 / 底部条 / 弹窗：从下缘向上（略带斜风波纹）溶蚀前沿
+    const fyBase = top + rect.height * (1.02 - ep * 1.04);
+    const steps = Math.max(12, Math.round(rect.width / 22));
+    for (let s = 0; s <= steps; s++) {
+      const frac = s / steps;
+      const tilt = style === 'ascend' ? 0 : (frac - 0.5) * rect.height * 0.24;
+      const wave = Math.sin(frac * 10 + job.t * 9 + job.seed) * 7 + Math.cos(frac * 19 - job.t * 7) * 3;
+      const fx = left + frac * rect.width;
+      const fy = Math.max(top, Math.min(top + rect.height, fyBase + tilt + wave));
+      const puffR = 14 + Math.sin(frac * 11 + job.t * 15) * 4.5;
+      ctx.globalAlpha = 0.44 * (0.35 + 0.65 * fadeEdge);
+      ctx.drawImage(hotSprite, fx - puffR, fy - puffR, puffR * 2, puffR * 2);
+      ctx.globalAlpha = 0.35 * (0.35 + 0.65 * fadeEdge);
+      ctx.drawImage(coreSprite, fx - puffR * 0.42, fy - puffR * 0.42, puffR * 0.84, puffR * 0.84);
+    }
+    for (let k = 0; k < emitBudget; k++) {
+      const frac = Math.random();
+      const tilt = style === 'ascend' ? 0 : (frac - 0.5) * rect.height * 0.24;
+      const wave = Math.sin(frac * 10 + job.t * 9 + job.seed) * 8;
+      const fx = left + frac * rect.width;
+      const fy = Math.max(top, Math.min(top + rect.height, fyBase + tilt + wave + (Math.random() - 0.5) * 14));
+      spawnDissolveEmber(fx, fy, style, palette, left + rect.width * 0.5, rect.width);
     }
   }
 
-  if (job.t >= job.delay + job.dur) {
+  if (job.t >= delay + dur) {
+    job.finish();
+    return false;
+  }
+  return true;
+}
+
+function stepMaterializeJob(job, dt) {
+  job.t += dt;
+  const { el, rect, style, palette, delay, dur, borderRadius } = job;
+  const preP = Math.min(1, job.t / Math.max(0.05, delay));
+  const local = Math.max(0, job.t - delay);
+  const p = Math.min(1, local / dur);
+  const ep = easeOutCubic(p);
+
+  // 1) 星轨光框随星尘汇聚先灼亮，凝结完成后柔和退去
+  const frameGlow = local <= 0
+    ? Math.pow(preP, 1.4) * 0.78
+    : (1 - ep) * 0.85;
+  if (frameGlow > 0.02) {
+    ctx.save();
+    ctx.strokeStyle = p < 0.45 ? EMBER_HOT : palette[0];
+    ctx.globalAlpha = frameGlow * 0.75;
+    ctx.lineWidth = 1.4 + frameGlow * 2.0;
+    ctx.shadowColor = p < 0.45 ? EMBER_HOT : palette[0];
+    ctx.shadowBlur = 18 * frameGlow;
+    drawRoundedRectPath(ctx, rect.left, rect.top, rect.width, rect.height, borderRadius);
+    ctx.stroke();
+
+    // 四角星芒高光点
+    const starSprite = getGlowSprite(p < 0.4 ? EMBER_CORE : palette[0]);
+    const cr = 10 + frameGlow * 14;
+    ctx.globalAlpha = frameGlow * 0.65;
+    ctx.drawImage(starSprite, rect.left - cr, rect.top - cr, cr * 2, cr * 2);
+    ctx.drawImage(starSprite, rect.right - cr, rect.top - cr, cr * 2, cr * 2);
+    ctx.drawImage(starSprite, rect.left - cr, rect.bottom - cr, cr * 2, cr * 2);
+    ctx.drawImage(starSprite, rect.right - cr, rect.bottom - cr, cr * 2, cr * 2);
+    ctx.restore();
+  }
+
+  // 2) 星尘汇拢预热期：菜单本体先隐形蓄能，待星尘抵达再开始凝结
+  if (local <= 0.001) {
+    el.style.opacity = '0.02';
+    setGradientMask(el, 'radial-gradient(circle at 50% 50%, black 0%, transparent 1%)');
+    return true;
+  }
+
+  // 3) GPU 原生同步遮罩凝结显形 + 发热泛亮冷却过程
+  if (style === 'drawer') {
+    // 抽屉从右侧星幕向内凝结展开
+    const reach = ep * 128;
+    const edgeA = Math.max(0, reach - 24).toFixed(1);
+    const edgeB = Math.min(130, reach).toFixed(1);
+    setGradientMask(el, `linear-gradient(270deg, black ${edgeA}%, rgba(0,0,0,0.45) ${((+edgeA + +edgeB) * 0.5).toFixed(1)}%, transparent ${edgeB}%)`);
+
+    // 凝结前沿辉光丝带
+    if (p < 0.92) {
+      const fx = rect.right - Math.min(1, ep * 1.05) * rect.width;
+      const fuseSprite = getGlowSprite(p < 0.45 ? EMBER_HOT : palette[0]);
+      const steps = Math.max(12, Math.round(rect.height / 24));
+      for (let s = 0; s <= steps; s++) {
+        const fy = rect.top + (s / steps) * rect.height;
+        const r = 14 * (1 - p * 0.6);
+        ctx.globalAlpha = 0.42 * (1 - p);
+        ctx.drawImage(fuseSprite, fx - r, fy - r, r * 2, r * 2);
+      }
+    }
+  } else {
+    // 卡片 / 底部条 / 弹窗 / 卫星按钮：从灼亮中心向外凝结成实体
+    const radius = ep * 145;
+    const inner = Math.max(0, radius - 32).toFixed(1);
+    setGradientMask(el, `radial-gradient(circle at 50% 50%, black ${inner}%, rgba(0,0,0,0.4) ${Math.max(0, radius - 14).toFixed(1)}%, transparent ${radius.toFixed(1)}%)`);
+  }
+
+  // 凝结初期发热高亮（brightness 1.75 + blur 4.5px），随固化冷却到 1.0 / 0px
+  const heatRemain = Math.pow(1 - ep, 1.35);
+  el.style.opacity = Math.min(1, 0.12 + ep * 0.96).toFixed(3);
+  el.style.filter = heatRemain > 0.02
+    ? `brightness(${(1 + heatRemain * 0.78).toFixed(3)}) saturate(${(1 + heatRemain * 0.35).toFixed(3)}) blur(${(heatRemain * 4.5).toFixed(2)}px)`
+    : '';
+
+  if (job.t >= delay + dur) {
     job.finish();
     return false;
   }
@@ -336,28 +505,33 @@ function startLoop() {
     lastTs = now;
     ctx.clearRect(0, 0, width, height);
 
+    // 1) 星环涟漪
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i];
       rp.age += dt;
       const t = rp.age / rp.life;
       if (t >= 1) { ripples.splice(i, 1); continue; }
-      const ease = 1 - Math.pow(1 - t, 3);
+      const ease = easeOutCubic(t);
       const radius = rp.r0 + (rp.r1 - rp.r0) * ease;
       ctx.save();
       ctx.strokeStyle = rp.color;
       ctx.globalAlpha = (1 - t) * rp.alpha;
-      ctx.lineWidth = 1.2 * (1 - t * 0.5);
+      ctx.lineWidth = 1.4 * (1 - t * 0.45);
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, Math.max(1, radius), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
+    // 2) 叠光混合模式绘制溶蚀/凝结前沿 + 全部星尘微粒
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
     for (let i = jobs.length - 1; i >= 0; i--) {
-      if (!stepJob(jobs[i], dt)) jobs.splice(i, 1);
+      const alive = jobs[i].isOut
+        ? stepDissolveJob(jobs[i], dt)
+        : stepMaterializeJob(jobs[i], dt);
+      if (!alive) jobs.splice(i, 1);
     }
 
     for (let i = particles.length - 1; i >= 0; i--) {
@@ -368,32 +542,39 @@ function startLoop() {
       const t = p.age / p.life;
       p.prevX = p.x;
       p.prevY = p.y;
+
       if (p.gather) {
-        // 星尘汇聚：弧线飞入目标点，抵达瞬间轻闪
-        const e = easeInOut(t);
+        // 星尘汇聚：沿优雅弧线奔向菜单，撞击融合瞬间发亮变金
+        const e = easeInOutCubic(t);
         const ddx = p.tx - p.sx;
         const ddy = p.ty - p.sy;
         const len = Math.hypot(ddx, ddy) || 1;
         const arc = Math.sin(t * Math.PI) * p.swirl;
         p.x = p.sx + ddx * e + (-ddy / len) * arc;
         p.y = p.sy + ddy * e + (ddx / len) * arc;
-        const alpha = p.alpha * Math.min(1, t * 5) * (t > 0.85 ? (1 - t) / 0.15 : 1);
-        drawParticle(p, alpha, p.size * (1 + (t > 0.8 ? (t - 0.8) * 2.5 : 0)));
+        const alpha = p.alpha * Math.min(1, t * 4.5) * (t > 0.82 ? (1 - t) / 0.18 : 1);
+        const fusing = t > 0.68;
+        const sz = p.size * (fusing ? (1 + (t - 0.68) * 2.2) : 1);
+        drawStarParticle(p, alpha, sz, fusing);
         continue;
       }
+
+      // 飘散星尘：初生灼热金光 → 0.25s 后逐渐冷却为季节星色，随山风摇曳远去
       const sway = Math.sin(p.age * p.freq + p.phase) * p.swayAmp;
-      p.vx = p.vx * Math.pow(p.drag, dt * 60) + (p.ax + sway * 0.15) * dt;
+      p.vx = p.vx * Math.pow(p.drag, dt * 60) + (p.ax + sway * 0.16) * dt;
       p.vy = p.vy * Math.pow(p.drag, dt * 60) + p.ay * dt;
       p.x += p.vx * dt * 60;
       p.y += p.vy * dt * 60;
-      const fadeIn = Math.min(1, t * 7);
-      const fadeOut = Math.pow(1 - t, 1.55);
+
+      const fadeIn = Math.min(1, t * 8);
+      const fadeOut = Math.pow(1 - t, 1.45);
       const twinkle = 0.72 + 0.28 * Math.sin(p.age * 16 + p.phase);
       const alpha = p.alpha * fadeIn * fadeOut * twinkle;
       if (alpha < 0.01) continue;
-      // 暖色余烬随飘散逐渐冷却为季节星色
-      drawParticle(p, alpha, p.size * (1 - t * 0.35));
+      const stillHot = Boolean(p.hot) && t < 0.28;
+      drawStarParticle(p, alpha, p.size * (1 - t * 0.32), stillHot);
     }
+
     ctx.restore();
 
     if (particles.length > 0 || ripples.length > 0 || jobs.length > 0) {
@@ -423,8 +604,8 @@ function cancelJobsFor(el) {
 }
 
 /**
- * 将即将关闭/发送的二级界面元素「化星消散」：原位残影发热 → 噪声烧蚀 → 碎片化作星尘飘散
- * 需在元素被隐藏之前调用（调用方随后可立即隐藏原元素）
+ * 将即将关闭/发送的二级界面元素「灼光溶蚀 · 化星消散」
+ * 需在元素被隐藏之前调用（调用方随后可立即隐藏原元素，残影无缝接管溶解过程）
  * @param {HTMLElement|null} el
  * @param {{ style?: 'card' | 'drawer' | 'ascend' | 'sat', count?: number }} opts
  */
@@ -443,6 +624,10 @@ export function dissolveElementToStars(el, { style = 'card', count } = {}) {
     try { ghost.style[prop] = cs[prop]; } catch { /* noop */ }
   }
   if (cs.display === 'none') ghost.style.display = 'block';
+  // 确保透明玻璃面板在遮罩扫过时视觉饱满不闪烁
+  if (!cs.backgroundColor || cs.backgroundColor === 'rgba(0, 0, 0, 0)') {
+    ghost.style.backgroundColor = 'rgba(10, 16, 28, 0.84)';
+  }
   ghost.classList.add('sd-ghost');
   ghost.classList.remove('sd-forming', 'sd-ghosted');
   Object.assign(ghost.style, {
@@ -456,38 +641,37 @@ export function dissolveElementToStars(el, { style = 'card', count } = {}) {
     maxWidth: 'none',
     minHeight: '0',
     visibility: 'visible',
-    filter: 'none',
-    transition: 'filter 0.14s ease-out'
+    opacity: '1',
+    filter: 'none'
   });
 
-  const mask = createMaskSurface(rect);
+  const borderRadius = parseFloat(cs.borderRadius) || 18;
+  const dur = style === 'drawer' ? 0.92 : (style === 'sat' ? 0.48 : 0.78);
+  const delay = style === 'sat' ? 0.06 : 0.14;
+  const totalParticles = count || (style === 'drawer' ? 240 : (style === 'ascend' ? 170 : (style === 'sat' ? 28 : 155)));
+
   const job = {
     isOut: true,
     style,
     source: el,
     el: ghost,
     rect,
-    ...mask,
-    field: buildField(mask.cols, mask.rows, style),
-    burned: new Uint8Array(mask.cols * mask.rows),
+    borderRadius,
     palette: getActivePalette(),
-    cx: rect.left + rect.width / 2,
+    seed: Math.random() * 100,
     t: 0,
-    delay: 0.07,
-    dur: style === 'drawer' ? 0.72 : (style === 'sat' ? 0.42 : 0.6),
-    spawnProb: 0,
+    delay,
+    dur,
+    emitPerSec: totalParticles / dur,
     finish: () => {
       ghost.remove();
       el.classList.remove('sd-ghosted');
     }
   };
-  const budget = count || (style === 'drawer' ? 110 : (style === 'ascend' ? 70 : (style === 'sat' ? 12 : 60)));
-  job.spawnProb = Math.min(1, budget / (mask.cols * mask.rows));
 
-  applyMask(job, () => 1);
   document.body.appendChild(ghost);
 
-  // 保持内部滚动位置一致（例如抽屉正文）
+  // 保持内部滚动位置一致（如星幕抽屉正文）
   if (style === 'drawer' || el.scrollHeight > el.clientHeight) {
     const srcNodes = el.querySelectorAll('*');
     const dstNodes = ghost.querySelectorAll('*');
@@ -502,88 +686,114 @@ export function dissolveElementToStars(el, { style = 'card', count } = {}) {
 
   if (style !== 'drawer' && style !== 'sat') {
     ripples.push({
-      x: job.cx,
-      y: rect.top + rect.height / 2,
-      r0: Math.min(rect.width, rect.height) * 0.22,
-      r1: Math.max(rect.width, rect.height) * 0.56,
+      x: rect.left + rect.width * 0.5,
+      y: rect.top + rect.height * 0.5,
+      r0: Math.min(rect.width, rect.height) * 0.2,
+      r1: Math.max(rect.width, rect.height) * 0.62,
       age: 0,
-      life: 0.5,
-      alpha: 0.16,
-      color: job.palette[0]
+      life: 0.56,
+      alpha: 0.24,
+      color: EMBER_HOT
     });
   }
   startLoop();
 }
 
 /**
- * 元素刚变为可见时调用：四周星尘汇聚飞入，元素沿噪声纹理凝结显形
+ * 元素刚变为可见时调用：四周星海微光弧线汇聚 → 灼亮星框点亮 → 菜单发热凝结显形
  * @param {HTMLElement|null} el
- * @param {{ style?: 'card' | 'drawer' | 'sat', count?: number }} opts
+ * @param {{ style?: 'card' | 'drawer' | 'sat', count?: number, targetRect?: DOMRect | { left: number, top: number, width: number, height: number, right?: number, bottom?: number } }} opts
  */
-export function materializeElementFromStars(el, { style = 'card', count } = {}) {
+export function materializeElementFromStars(el, { style = 'card', count, targetRect } = {}) {
   if (!el || prefersReducedMotion()) return;
   if (!ensureCanvas()) return;
   el.classList.remove('sd-ghosted');
   cancelJobsFor(el);
-  const rect = el.getBoundingClientRect?.();
-  if (!rect || rect.width < 8 || rect.height < 8) return;
 
-  const palette = getActivePalette();
-  const mask = createMaskSurface(rect);
-  const field = buildField(mask.cols, mask.rows, style === 'drawer' ? 'drawer' : 'sat');
-  // 合成从中心向外凝结：叠加径向偏置
-  for (let j = 0; j < mask.rows; j++) {
-    for (let i = 0; i < mask.cols; i++) {
-      const u = i / Math.max(1, mask.cols - 1) - 0.5;
-      const v = j / Math.max(1, mask.rows - 1) - 0.5;
-      const k = j * mask.cols + i;
-      field[k] = field[k] * 0.55 + Math.min(1, Math.hypot(u, v) * 1.4) * 0.45;
-    }
+  // 先挂载 .sd-forming 禁用旧 CSS animation/transition，再测量最终精准几何位置
+  el.classList.add('sd-forming');
+  const rawRect = targetRect || el.getBoundingClientRect?.();
+  if (!rawRect || rawRect.width < 8 || rawRect.height < 8) {
+    el.classList.remove('sd-forming');
+    return;
   }
+  const rect = {
+    left: rawRect.left,
+    top: rawRect.top,
+    width: rawRect.width,
+    height: rawRect.height,
+    right: rawRect.right ?? (rawRect.left + rawRect.width),
+    bottom: rawRect.bottom ?? (rawRect.top + rawRect.height)
+  };
 
-  const gatherLife = style === 'sat' ? 0.26 : 0.34;
+  const cs = getComputedStyle(el);
+  const borderRadius = parseFloat(cs.borderRadius) || 18;
+  const palette = getActivePalette();
+  const gatherLife = style === 'sat' ? 0.34 : 0.44;
+  const delay = style === 'sat' ? 0.14 : 0.2;
+  const dur = style === 'drawer' ? 0.58 : (style === 'sat' ? 0.34 : 0.48);
+
   const job = {
     isOut: false,
     style,
     source: el,
     el,
     rect,
-    ...mask,
-    field,
-    burned: new Uint8Array(mask.cols * mask.rows),
+    borderRadius,
     palette,
-    cx: rect.left + rect.width / 2,
     t: 0,
-    delay: gatherLife * 0.55,
-    dur: style === 'drawer' ? 0.5 : (style === 'sat' ? 0.3 : 0.42),
-    spawnProb: 0,
+    delay,
+    dur,
     finish: () => {
       clearMask(el);
+      el.style.filter = '';
+      el.style.opacity = '';
       el.classList.remove('sd-forming');
     }
   };
+
   el.classList.add('sd-forming');
-  applyMask(job, () => 0);
+  el.style.opacity = '0.02';
+  setGradientMask(el, 'radial-gradient(circle at 50% 50%, black 0%, transparent 1%)');
   jobs.push(job);
 
-  const n = count || (style === 'drawer' ? 60 : (style === 'sat' ? 8 : 40));
-  const cx = job.cx;
-  const cy = rect.top + rect.height / 2;
+  // 汇聚星尘：60% 精准落在菜单四周边框（组成轮廓），40% 落在内部（凝结主体）
+  const n = count || (style === 'drawer' ? 165 : (style === 'sat' ? 20 : 115));
+  const cx = rect.left + rect.width * 0.5;
+  const cy = rect.top + rect.height * 0.5;
   for (let i = 0; i < n; i++) {
-    const tx = cx + (Math.random() - 0.5) * rect.width * 0.7;
-    const ty = cy + (Math.random() - 0.5) * rect.height * 0.7;
-    const ang = Math.random() * Math.PI * 2;
-    const dist = Math.max(rect.width, rect.height) * 0.5 + 30 + Math.random() * 90;
-    const sx = Math.min(width - 4, Math.max(4, cx + Math.cos(ang) * dist));
-    const sy = Math.min(height - 4, Math.max(4, cy + Math.sin(ang) * dist));
-    spawnGather(sx, sy, tx, ty, palette[i % palette.length], Math.random() * 0.08, gatherLife + Math.random() * 0.1);
+    let tx;
+    let ty;
+    if (Math.random() < 0.58) {
+      const edge = i % 4;
+      if (edge === 0) { tx = rect.left + Math.random() * rect.width; ty = rect.top; }
+      else if (edge === 1) { tx = rect.left + Math.random() * rect.width; ty = rect.bottom; }
+      else if (edge === 2) { tx = rect.left; ty = rect.top + Math.random() * rect.height; }
+      else { tx = rect.right; ty = rect.top + Math.random() * rect.height; }
+    } else {
+      tx = rect.left + (0.12 + Math.random() * 0.76) * rect.width;
+      ty = rect.top + (0.12 + Math.random() * 0.76) * rect.height;
+    }
+
+    const ang = Math.atan2(ty - cy, tx - cx) + (Math.random() - 0.5) * 0.9;
+    const dist = (style === 'sat' ? 42 : 72) + Math.random() * (style === 'sat' ? 70 : 165);
+    const sx = Math.min(width - 4, Math.max(4, tx + Math.cos(ang) * dist));
+    const sy = Math.min(height - 4, Math.max(4, ty + Math.sin(ang) * dist));
+    spawnGatherStar(
+      sx,
+      sy,
+      tx,
+      ty,
+      palette[i % palette.length],
+      Math.random() * (style === 'sat' ? 0.1 : 0.18),
+      gatherLife + Math.random() * 0.18
+    );
   }
   startLoop();
 }
 
 /**
- * 监听元素由隐藏变为可见（style/class 变化），自动触发星尘合成
- * MutationObserver 回调在绘制前执行，初始全透明遮罩可避免首帧闪现
+ * 监听元素由隐藏变为可见（style/class 变化），自动触发「星尘聚合凝结」
  */
 export function watchStarMaterialize(el, isVisible, opts = {}) {
   if (!el || typeof MutationObserver === 'undefined') return () => {};
@@ -591,7 +801,10 @@ export function watchStarMaterialize(el, isVisible, opts = {}) {
   let wasVisible = Boolean(isVisible(el));
   const mo = new MutationObserver(() => {
     const vis = Boolean(isVisible(el));
-    if (vis && !wasVisible) materializeElementFromStars((typeof target === 'function' ? target() : target) || el, fxOpts);
+    if (vis && !wasVisible) {
+      const targetEl = (typeof target === 'function' ? target() : target) || el;
+      materializeElementFromStars(targetEl, fxOpts);
+    }
     wasVisible = vis;
   });
   mo.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
@@ -612,31 +825,42 @@ export function pulseOrbitRingFX(el, opening = false) {
   const cy = rect.top + rect.height * 0.5;
 
   ripples.push({
-    x: cx, y: cy,
-    r0: opening ? 10 : 38,
-    r1: opening ? 48 : 8,
-    age: 0, life: 0.42,
-    alpha: opening ? 0.38 : 0.32,
-    color: opening ? '#7be3f6' : '#f6d58e'
+    x: cx,
+    y: cy,
+    r0: opening ? 10 : 42,
+    r1: opening ? 54 : 8,
+    age: 0,
+    life: 0.46,
+    alpha: opening ? 0.44 : 0.36,
+    color: opening ? '#7be3f6' : EMBER_HOT
   });
 
-  const n = opening ? 10 : 14;
+  const n = opening ? 14 : 18;
   for (let i = 0; i < n; i++) {
     const ang = (i / n) * Math.PI * 2 + Math.random() * 0.4;
-    const sp = opening ? (0.9 + Math.random() * 1.1) : (0.45 + Math.random() * 0.9);
+    const sp = opening ? (1.0 + Math.random() * 1.2) : (0.55 + Math.random() * 1.0);
     const rStart = opening ? 12 : (24 + Math.random() * 24);
     const x = cx + Math.cos(ang) * rStart;
     const y = cy + Math.sin(ang) * rStart;
     particles.push({
-      x, y, prevX: x, prevY: y,
-      vx: Math.cos(ang) * (opening ? sp : -sp * 0.5) + (opening ? 0 : -0.3),
-      vy: Math.sin(ang) * (opening ? sp : -sp * 0.5) - 0.35,
-      ax: 0, ay: -0.35, drag: 0.95,
-      size: 0.9 + Math.random() * 1.35,
-      alpha: 0.72,
-      color: palette[i % palette.length],
-      age: 0, life: 0.38 + Math.random() * 0.28,
-      phase: Math.random() * Math.PI * 2, freq: 5.0, swayAmp: 0.4,
+      x,
+      y,
+      prevX: x,
+      prevY: y,
+      vx: Math.cos(ang) * (opening ? sp : -sp * 0.45) + (opening ? 0 : -0.3),
+      vy: Math.sin(ang) * (opening ? sp : -sp * 0.45) - 0.35,
+      ax: 0,
+      ay: -0.38,
+      drag: 0.96,
+      size: 1.05 + Math.random() * 1.45,
+      alpha: 0.8,
+      coolColor: palette[i % palette.length],
+      hot: !opening,
+      age: 0,
+      life: 0.45 + Math.random() * 0.32,
+      phase: Math.random() * Math.PI * 2,
+      freq: 5.0,
+      swayAmp: 0.45,
       sparkle: i % 3 === 0
     });
   }

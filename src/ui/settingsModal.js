@@ -8,6 +8,7 @@ import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seas
 import { getLang, t } from '../i18n/index.js';
 import { activateCollectorCode, getCollectorStatus, isCollectorUnlocked } from './collector.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
+import { dissolveElementToStars, pulseOrbitRingFX } from './starDissolve.js';
 
 export function createSettingsUI(deps) {
   const {
@@ -71,6 +72,9 @@ export function createSettingsUI(deps) {
 
   function closeDrawer() {
     if (!drawerEl) return;
+    if (drawerEl.classList.contains('open')) {
+      dissolveElementToStars(drawerEl, { style: 'drawer' });
+    }
     drawerEl.classList.remove('open');
     drawerEl.setAttribute('aria-hidden', 'true');
     wakeHud();
@@ -707,12 +711,15 @@ export function createSettingsUI(deps) {
   if (orbitCoreBtn && orbitCompassEl) {
     orbitCoreBtn.onclick = (e) => {
       e.stopPropagation();
-      orbitCompassEl.classList.toggle('open');
-      audio.playChime(orbitCompassEl.classList.contains('open') ? 528 : 392);
+      const willOpen = !orbitCompassEl.classList.contains('open');
+      orbitCompassEl.classList.toggle('open', willOpen);
+      pulseOrbitRingFX(orbitCoreBtn, willOpen);
+      audio.playChime(willOpen ? 528 : 392);
       wakeHud();
     };
     document.addEventListener('pointerdown', (e) => {
-      if (!orbitCompassEl.contains(e.target)) {
+      if (!orbitCompassEl.contains(e.target) && orbitCompassEl.classList.contains('open')) {
+        pulseOrbitRingFX(orbitCoreBtn, false);
         orbitCompassEl.classList.remove('open');
       }
     });

@@ -1,5 +1,6 @@
 import { getRealCelestialInfo } from '../engine/celestial.js';
 import { getLang, t } from '../i18n/index.js';
+import { dissolveElementToStars } from './starDissolve.js';
 
 export function createMorningMailUI(deps) {
   const {
@@ -108,6 +109,9 @@ export function createMorningMailUI(deps) {
   }
 
   function closeMorningMail(markRead = true) {
+    if (cardEl && cardEl.style.display !== 'none') {
+      dissolveElementToStars(cardEl, { style: 'card' });
+    }
     if (cardEl) cardEl.style.display = 'none';
     if (hudBottomEl) hudBottomEl.style.display = 'flex';
     if (markRead) {

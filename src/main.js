@@ -29,6 +29,7 @@ import { createMorningMailUI } from './ui/morningMail.js';
 import { createRitualsUI } from './ui/rituals.js';
 import { createSculptToolbar } from './ui/sculptToolbar.js';
 import { createSettingsUI } from './ui/settingsModal.js';
+import { dissolveElementToStars, pulseOrbitRingFX, setStarDissolveContextProvider } from './ui/starDissolve.js';
 
 const api = new FuShanApiClient();
 const audio = new AmbientSoundscape();
@@ -246,7 +247,12 @@ function openModal(html) {
 }
 
 function closeModal() {
-  document.getElementById('modalMask').classList.remove('open');
+  const mask = document.getElementById('modalMask');
+  if (mask?.classList.contains('open')) {
+    const card = mask.querySelector('.modal-card') || mask;
+    dissolveElementToStars(card, { style: 'card', count: 38 });
+  }
+  mask?.classList.remove('open');
 }
 document.getElementById('modalMask').addEventListener('click', (e) => { if (e.target.id === 'modalMask') closeModal(); });
 
@@ -752,15 +758,24 @@ try {
     'twinDock', 'companionReplyCard', 'morningMailCard', 'relicSlipCard'
   ];
 
+  setStarDissolveContextProvider(() => ({
+    seasonId: getSeasonProfile(state.day).id,
+    isStargaze: Boolean(renderer?.isStargazeActive?.()),
+    artStyle: state.artStyle || 'natural'
+  }));
+
   function dismissFloatingCards(exceptId = null) {
     FLOATING_DISMISS_IDS.forEach((id) => {
       if (id === exceptId) return;
       const el = document.getElementById(id);
-      if (el && el.style.display !== 'none') el.style.display = 'none';
+      if (el && el.style.display !== 'none') {
+        dissolveElementToStars(el, { style: 'card' });
+        el.style.display = 'none';
+      }
     });
   }
 
-  // 点击非菜单空白画布区域时，自动收起打开的抽屉、星环菜单与底部浮条，避免重叠遮挡
+  // 点击非菜单空白画布区域时，自动将打开的抽屉、星环菜单与底部浮条化星消散，避免重叠遮挡
   document.addEventListener('pointerdown', (e) => {
     const target = e.target;
     if (!target || typeof target.closest !== 'function') return;
@@ -777,6 +792,7 @@ try {
       settingsUI.closeDrawer();
     }
     if (!inCompass && orbitCompassEl?.classList.contains('open')) {
+      pulseOrbitRingFX(document.getElementById('orbitCoreBtn'), false);
       orbitCompassEl.classList.remove('open');
     }
     if (!inFloating && !inStarDock && !inMorningBtn && !inDrawer && !inCompass) {
@@ -962,7 +978,10 @@ try {
   }
   if (companionDismissBtn) {
     companionDismissBtn.onclick = () => {
-      if (companionReplyCard) companionReplyCard.style.display = 'none';
+      if (companionReplyCard && companionReplyCard.style.display !== 'none') {
+        dissolveElementToStars(companionReplyCard, { style: 'card' });
+        companionReplyCard.style.display = 'none';
+      }
     };
   }
 
@@ -1246,6 +1265,9 @@ if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
   renderStarInfoCard = (star) => {
     lastPickedStar = star || null;
     if (!star) {
+      if (starCardEl.style.display !== 'none') {
+        dissolveElementToStars(starCardEl, { style: 'card' });
+      }
       starCardEl.style.display = 'none';
       return;
     }

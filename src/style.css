@@ -617,6 +617,16 @@ body.on-exiled .star-dot {
 .starlight-dock[data-mode="remote"] .starlight-group[data-for="remote"] {
   display: flex;
 }
+.starlight-group .star-beacon {
+  animation: beaconStarLightIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.starlight-group .star-beacon:nth-child(2) { animation-delay: 0.045s; }
+.starlight-group .star-beacon:nth-child(3) { animation-delay: 0.09s; }
+.starlight-group .star-beacon:nth-child(4) { animation-delay: 0.135s; }
+@keyframes beaconStarLightIn {
+  from { opacity: 0; filter: blur(4px); transform: translateY(6px) scale(0.86); }
+  to { opacity: 1; filter: blur(0px); }
+}
 .star-beacon.is-active .beacon-orb {
   background: rgba(123, 227, 246, 0.14);
   border: 1px solid rgba(123, 227, 246, 0.52);
@@ -893,7 +903,7 @@ body.hud-idle #starlightDock {
 }
 .zoom-pill button:hover { background: rgba(255,255,255,0.1); }
 
-/* 右侧半透星幕抽屉（无全屏黑罩，边调天象边实时观山） */
+/* 右侧半透星幕抽屉（星纱聚拢显现 · 关闭化星消散） */
 .star-drawer {
   position: fixed;
   top: calc(14px + env(safe-area-inset-top, 0px));
@@ -905,17 +915,23 @@ body.hud-idle #starlightDock {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--ley-glow);
-  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.45);
+  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.45), inset 1px 0 0 rgba(246, 213, 142, 0.18);
   display: flex;
   flex-direction: column;
   z-index: 28;
-  transform: translateX(calc(100% + 28px));
+  transform: translateX(28px) scale(0.975);
+  filter: blur(7px);
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, border-color 0.4s ease;
+  transition:
+    transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.30s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.24s ease,
+    border-color 0.4s ease;
 }
 .star-drawer.open {
-  transform: translateX(0);
+  transform: translateX(0) scale(1);
+  filter: blur(0px);
   opacity: 1;
   pointer-events: auto;
 }
@@ -1059,10 +1075,12 @@ body.hud-idle #starlightDock {
     width: auto;
     max-height: 74dvh;
     border-radius: 20px;
-    transform: translateY(calc(100% + 24px));
+    transform: translateY(24px) scale(0.975);
+    filter: blur(6px);
   }
   .star-drawer.open {
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
   }
   .star-drawer-head {
     padding: 10px 12px 9px;
@@ -1095,6 +1113,13 @@ body.hud-idle #starlightDock {
   z-index: 30; padding: 16px;
 }
 .modal-mask.open { display: flex; }
+.modal-mask.open .modal {
+  animation: modalStarIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes modalStarIn {
+  from { opacity: 0; filter: blur(6px); transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; filter: blur(0px); transform: translateY(0) scale(1); }
+}
 .modal {
   width: min(500px, 94vw); max-height: 86vh; overflow-y: auto;
   background: rgba(13, 20, 34, 0.96);
@@ -1235,12 +1260,24 @@ body.hud-idle #starlightDock {
   letter-spacing: 0.6px;
 }
 
-/* 无弹窗答案蒲公英：底部轻浮问风条 + 浮空回响签 */
+/* 无弹窗答案蒲公英：底部轻浮问风条 + 浮空回响签（星尘凝结浮现） */
+@keyframes starMaterializeIn {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateX(-50%) translateY(10px) scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
 .dandelion-dock {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
   width: min(640px, 94vw); border-radius: 20px; padding: 10px 12px;
-  z-index: 20; box-shadow: 0 18px 48px rgba(0,0,0,0.45);
-  animation: floatUpIn 0.35s ease;
+  z-index: 20; box-shadow: 0 18px 48px rgba(0,0,0,0.45), inset 0 1px 0 rgba(246, 213, 142, 0.22);
+  animation: starMaterializeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .dandelion-dock-row {
   display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
@@ -1271,8 +1308,8 @@ body.hud-idle #starlightDock {
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
   width: min(520px, 92vw); border-radius: 18px; padding: 14px 18px;
   z-index: 20; border-color: rgba(246, 213, 142, 0.42);
-  box-shadow: 0 20px 54px rgba(0,0,0,0.52);
-  animation: floatUpIn 0.45s ease;
+  box-shadow: 0 20px 54px rgba(0,0,0,0.52), inset 0 1px 0 rgba(246, 213, 142, 0.25);
+  animation: starMaterializeIn 0.30s cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: auto;
 }
 .memory-rewind-banner {
@@ -2404,8 +2441,8 @@ body.in-genesis .home-anchor-tag {
   animation: starCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes starCardIn {
-  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  from { opacity: 0; filter: blur(6px); transform: translateX(-50%) translateY(10px) scale(0.955); }
+  to { opacity: 1; filter: blur(0px); transform: translateX(-50%) translateY(0) scale(1); }
 }
 .star-card-head {
   display: flex;
@@ -2468,5 +2505,19 @@ body.in-genesis .home-anchor-tag {
 @media (max-width: 680px) {
   .starlight-group {
     gap: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-drawer,
+  .star-drawer.open,
+  .dandelion-dock,
+  .dandelion-reply-card,
+  .star-info-card,
+  .modal-mask.open .modal,
+  .starlight-group .star-beacon {
+    animation: none !important;
+    filter: none !important;
+    transition: opacity 0.15s ease !important;
   }
 }

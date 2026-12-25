@@ -2,6 +2,7 @@ import { trackFunnelEvent } from '../api/analytics.js';
 import { getSeasonProfile } from '../engine/seasons.js';
 import { getLang, t } from '../i18n/index.js';
 import { isCollectorUnlocked } from './collector.js';
+import { dissolveElementToStars } from './starDissolve.js';
 
 const DANDELION_HOLD_MS = 800;
 
@@ -65,6 +66,8 @@ export function createRitualsUI(deps) {
   function closeDandelionInline() {
     dandelionHolding = false;
     cancelAnimationFrame(dandelionHoldRaf);
+    if (dandelionDockEl.style.display !== 'none') dissolveElementToStars(dandelionDockEl, { style: 'card' });
+    if (dandelionReplyCard.style.display !== 'none') dissolveElementToStars(dandelionReplyCard, { style: 'card' });
     dandelionDockEl.style.display = 'none';
     dandelionListenHint.style.display = 'none';
     dandelionReplyCard.style.display = 'none';
@@ -76,11 +79,15 @@ export function createRitualsUI(deps) {
   }
 
   function closeAllInlineDocks() {
+    if (lanternDockEl.style.display !== 'none') dissolveElementToStars(lanternDockEl, { style: 'card' });
+    if (lanternReplyCard.style.display !== 'none') dissolveElementToStars(lanternReplyCard, { style: 'card' });
+    if (twinDockEl.style.display !== 'none') dissolveElementToStars(twinDockEl, { style: 'card' });
     lanternDockEl.style.display = 'none';
     lanternReplyCard.style.display = 'none';
     twinDockEl.style.display = 'none';
     const mrb = document.getElementById('memoryRewindBanner');
     if (mrb && mrb.style.display !== 'none') {
+      dissolveElementToStars(mrb, { style: 'card' });
       mrb.style.display = 'none';
       state.memoryRewindTarget = null;
       state.reverseEntropy = false;
@@ -111,6 +118,7 @@ export function createRitualsUI(deps) {
   document.getElementById('lanternSendInlineBtn').onclick = async () => {
     const text = lanternInputEl.value.trim();
     if (!text) return showToast(t('toastLanternEmpty'));
+    dissolveElementToStars(lanternDockEl, { style: 'ascend' });
     lanternDockEl.style.display = 'none';
     audio.playChime(528);
     getRenderer()?.spawnLantern();
@@ -214,6 +222,7 @@ export function createRitualsUI(deps) {
     const isSilent = rawQ.length === 0;
     const displayQ = isSilent ? t('dandelionSilentLabel') : rawQ;
 
+    dissolveElementToStars(dandelionDockEl, { style: 'ascend' });
     dandelionDockEl.style.display = 'none';
     dandelionListenHint.style.display = 'block';
     audio.playChime(620);

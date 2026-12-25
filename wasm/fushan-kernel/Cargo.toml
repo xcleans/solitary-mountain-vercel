@@ -1,0 +1,15 @@
+[package]
+name = "fushan-kernel"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust WASM compute kernel for Solitary Mountain (Range hex mesh, 3D C2 cloud atlas, terrain envelope & FSAV codec)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

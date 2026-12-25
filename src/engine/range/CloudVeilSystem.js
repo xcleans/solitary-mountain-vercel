@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeKernel } from '../core/ComputeKernel.js';
 import { disposeObject } from '../dispose.js';
 import { VolumetricCloudSystem } from '../systems/VolumetricCloudSystem.js';
 
@@ -107,22 +108,59 @@ export class CloudVeilSystem {
     const ox = floatingOrigin?.offset?.x || 0;
     const oz = floatingOrigin?.offset?.z || 0;
     const originField = worldField.originField || null;
+    const epoch = (this._envBakeEpoch = (this._envBakeEpoch || 0) + 1);
+    const extent = 15.5;
+    const size = 128;
 
-    this.volumetricClouds.rebakeTerrainEnvelope((lx, lz) => {
-      const wx = lx + ox;
-      const wz = lz + oz;
-      const sdf = worldField.sampleOrganicSdf(wx, wz);
-      if (sdf > 0.32) return { inside: 0 };
+    const fallbackSync = () => {
+      if (epoch !== this._envBakeEpoch) return;
+      this.volumetricClouds?.rebakeTerrainEnvelope((lx, lz) => {
+        const wx = lx + ox;
+        const wz = lz + oz;
+        const sdf = worldField.sampleOrganicSdf(wx, wz);
+        if (sdf > 0.32) return { inside: 0 };
 
-      let topY = worldField.sampleHeight(wx, wz);
-      const rOrigin = Math.hypot(wx, wz);
-      if (originField?.sampleSurfaceY && rOrigin < 1.94) {
-        topY = Math.max(topY, originField.sampleSurfaceY(wx, wz, 3));
+        let topY = worldField.sampleHeight(wx, wz);
+        const rOrigin = Math.hypot(wx, wz);
+        if (originField?.sampleSurfaceY && rOrigin < 1.94) {
+          topY = Math.max(topY, originField.sampleSurfaceY(wx, wz, 3));
+        }
+        const edgeSoft = sdf < -0.18 ? 1.0 : Math.max(0, (0.32 - sdf) / 0.50);
+        const botY = -2.85 * Math.pow(edgeSoft, 0.72) - 0.16;
+        return { topY: topY + 0.04, botY, inside: edgeSoft };
+      }, extent);
+    };
+
+    // 优先在 Rust WASM Web Worker 后台离屏烘焙 128x128 真实群峰高度场（主线程 0 卡顿），失败或无 Worker 环境自动降级 JS
+    computeKernel.bakeRangeTerrainEnvelopeAsync({ worldField, floatingOrigin, extent, size }).then((res) => {
+      if (epoch !== this._envBakeEpoch || !this.volumetricClouds) return;
+      if (res?.rgba) {
+        // 原点核心区域（r < 1.94，仅占 ~140 像素）与主山实测表面取 max，确保主山顶峰高度精确无缝
+        if (originField?.sampleSurfaceY) {
+          const rgba = res.rgba;
+          const inv = 1 / (size - 1);
+          const minPx = Math.max(0, Math.floor((( -1.96 - ox) / extent * 0.5 + 0.5) * (size - 1)));
+          const maxPx = Math.min(size - 1, Math.ceil((( 1.96 - ox) / extent * 0.5 + 0.5) * (size - 1)));
+          const minPy = Math.max(0, Math.floor((( -1.96 - oz) / extent * 0.5 + 0.5) * (size - 1)));
+          const maxPy = Math.min(size - 1, Math.ceil((( 1.96 - oz) / extent * 0.5 + 0.5) * (size - 1)));
+          for (let py = minPy; py <= maxPy; py++) {
+            const wz = (py * inv * 2 - 1) * extent + oz;
+            for (let px = minPx; px <= maxPx; px++) {
+              const wx = (px * inv * 2 - 1) * extent + ox;
+              if (Math.hypot(wx, wz) >= 1.94) continue;
+              const oy = originField.sampleSurfaceY(wx, wz, 3) + 0.04;
+              const byteOy = Math.round(Math.max(0, Math.min(1, (oy - (-3.8)) / (3.0 - (-3.8)))) * 255);
+              const idx = (py * size + px) * 4;
+              if (byteOy > rgba[idx]) rgba[idx] = byteOy;
+              if (rgba[idx + 2] < 255) rgba[idx + 2] = 255;
+            }
+          }
+        }
+        this.volumetricClouds.applyTerrainEnvelopeBytes(res.rgba, res.size, extent);
+      } else {
+        fallbackSync();
       }
-      const edgeSoft = sdf < -0.18 ? 1.0 : Math.max(0, (0.32 - sdf) / 0.50);
-      const botY = -2.85 * Math.pow(edgeSoft, 0.72) - 0.16;
-      return { topY: topY + 0.04, botY, inside: edgeSoft };
-    }, 15.5);
+    }).catch(() => fallbackSync());
   }
 
   syncPalette({ mistLight, mistShadow, horizonCol, sunDir } = {}) {

@@ -1,3 +1,4 @@
+import { computeKernel } from '../core/ComputeKernel.js';
 import { decodeFsavBuffer } from './fsavCodec.js';
 
 // 私有资产鉴权加载器：短期签名请求 → 流式拉取 → 内存 FSAV 解密 → Draco/GLB 懒解码 → 字节级 LRU 缓存
@@ -16,6 +17,8 @@ export class AssetVaultClient {
     this._inFlight = new Map();
     this._gltfLoaderPromise = null;
     this._ktx2Loader = null;
+    // 静默预热 Rust WASM + Web Worker 内核，确保大资产 FSAV 解码与地形算力就绪且不阻塞首屏
+    computeKernel.warmUp?.().catch?.(() => {});
   }
 
   setRenderer(renderer) {
@@ -151,7 +154,8 @@ export class AssetVaultClient {
       throw new Error(`Asset stream rejected (${res.status}) for ${assetRef}`);
     }
     const encryptedBuf = await res.arrayBuffer();
-    const rawBuffer = decodeFsavBuffer(encryptedBuf, grant.decodeKey);
+    const rawBuffer = (await computeKernel.decodeFsavAsync(encryptedBuf, grant.decodeKey))
+      || decodeFsavBuffer(encryptedBuf, grant.decodeKey);
     const bytes = rawBuffer.byteLength;
 
     let value = rawBuffer;

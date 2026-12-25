@@ -2,6 +2,7 @@ node_modules/
 dist/
 .vercel/
 .assets-build/
+wasm/fushan-kernel/target/
 .env
 .env.local
 .env.*.local

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeKernel } from '../core/ComputeKernel.js';
 
 // =========================================================================
 // VolumetricCloudSystem：3A 单通道真 3D 体积云射线步进（预烘焙硬件三线性 3D 噪声图集版）
@@ -76,16 +77,11 @@ function periodicNoise3(x, y, z, period, seed) {
 }
 
 let sharedCloudAtlasTex = null;
-function getSharedCloudNoiseAtlas() {
-  if (sharedCloudAtlasTex) return sharedCloudAtlasTex;
-
-  // 256x128 图集：8 列 x 4 行 = 32 层 Z 切片；每片 32x32（内芯 30x30 周期 + 四周 1px 无缝循环护边）
+function fillCloudAtlasSync(data) {
   const atlasW = 256;
-  const atlasH = 128;
   const tile = 32;
   const inner = 30;
   const slices = 32;
-  const data = new Uint8Array(atlasW * atlasH * 4);
 
   for (let zi = 0; zi < slices; zi++) {
     const col = zi & 7;
@@ -99,15 +95,12 @@ function getSharedCloudNoiseAtlas() {
         const ix = ((tx - 1) % inner + inner) % inner;
         const xNorm = ix / inner;
 
-        // R: 柔和蓬松宏观积云团（2 八度周期 C2 噪声）
         const nMacro =
           periodicNoise3(xNorm * 3, yNorm * 3, zNorm * 3, 3, 11) * 0.64 +
           periodicNoise3(xNorm * 6, yNorm * 6, zNorm * 6, 6, 23) * 0.36;
-        // G: 绵密次级云瓣细节（低频防混叠）
         const nDetail =
           periodicNoise3(xNorm * 5, yNorm * 5, zNorm * 5, 5, 37) * 0.68 +
           periodicNoise3(xNorm * 10, yNorm * 10, zNorm * 10, 10, 53) * 0.32;
-        // B: 大尺度疏密云隙调制
         const nGap = periodicNoise3(xNorm * 2, yNorm * 2, zNorm * 2, 2, 71);
 
         const px = col * tile + tx;
@@ -120,6 +113,28 @@ function getSharedCloudNoiseAtlas() {
       }
     }
   }
+}
+
+function getSharedCloudNoiseAtlas() {
+  if (sharedCloudAtlasTex) return sharedCloudAtlasTex;
+
+  // 256x128 图集：8 列 x 4 行 = 32 层 Z 切片；每片 32x32（内芯 30x30 周期 + 四周 1px 无缝循环护边）
+  const atlasW = 256;
+  const atlasH = 128;
+  const data = new Uint8Array(atlasW * atlasH * 4);
+  const canUseWorker = typeof window !== 'undefined' && typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined';
+
+  if (canUseWorker) {
+    // 浏览器端零阻塞启动：先填入极轻柔雾初始态（<0.1ms），同时在 Rust WASM Worker 中离屏烘焙完整 3D C2 噪声图集并热替换
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 136;
+      data[i + 1] = 128;
+      data[i + 2] = 132;
+      data[i + 3] = 255;
+    }
+  } else {
+    fillCloudAtlasSync(data);
+  }
 
   const tex = new THREE.DataTexture(data, atlasW, atlasH, THREE.RGBAFormat);
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -128,6 +143,22 @@ function getSharedCloudNoiseAtlas() {
   tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   sharedCloudAtlasTex = tex;
+
+  if (canUseWorker) {
+    computeKernel.bakeCloudAtlasAsync().then((rgba) => {
+      if (rgba && rgba.byteLength === data.byteLength) {
+        data.set(rgba);
+        tex.needsUpdate = true;
+      } else {
+        fillCloudAtlasSync(data);
+        tex.needsUpdate = true;
+      }
+    }).catch(() => {
+      fillCloudAtlasSync(data);
+      tex.needsUpdate = true;
+    });
+  }
+
   return tex;
 }
 
@@ -548,6 +579,24 @@ export class VolumetricCloudSystem {
     };
     this.group.add(mesh);
     this._volumeMesh = mesh;
+  }
+
+  applyTerrainEnvelopeBytes(rgba, size = 128, terrainExtent = null) {
+    if (!rgba || rgba.byteLength !== size * size * 4) return;
+    const nextExtent = Number.isFinite(terrainExtent) && terrainExtent > 1.0
+      ? terrainExtent
+      : this.uniforms.uTerrainExtent.value;
+    const nextTex = new THREE.DataTexture(rgba, size, size, THREE.RGBAFormat);
+    nextTex.wrapS = THREE.ClampToEdgeWrapping;
+    nextTex.wrapT = THREE.ClampToEdgeWrapping;
+    nextTex.magFilter = THREE.LinearFilter;
+    nextTex.minFilter = THREE.LinearFilter;
+    nextTex.needsUpdate = true;
+    const prevTex = this._terrainMap;
+    this._terrainMap = nextTex;
+    this.uniforms.uTerrainMap.value = nextTex;
+    this.uniforms.uTerrainExtent.value = nextExtent;
+    prevTex?.dispose?.();
   }
 
   rebakeTerrainEnvelope(sampleTerrainBounds, terrainExtent = null) {

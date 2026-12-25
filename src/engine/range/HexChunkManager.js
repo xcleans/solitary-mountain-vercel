@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeKernel } from '../core/ComputeKernel.js';
 import { disposeObject } from '../dispose.js';
 import { applyMountainHarmonizedShader, buildNaturalVineBridge } from '../mountainTrail.js';
 import { CloudVeilSystem } from './CloudVeilSystem.js';
@@ -345,11 +346,32 @@ export class HexChunkManager {
       }
     }
 
-    // 4) 动态内外双态边界重缝合：构建新解锁块并同步更新已挂载块的无缝邻边网格（由悬崖外边实时融合成连绵山梁）
+    // 4) 动态内外双态边界重缝合：优先由 Rust WASM Web Worker 批量离屏计算并 Transferable 零拷贝直出几何体（主线程 0 掉帧），自动降级 JS
     const subdiv = this.isMobile ? 12 : 16;
-    for (const chunk of unlockedList) {
-      if (chunk.q === 0 && chunk.r === 0) continue;
-      const geo = buildWeldedHexChunkGeometry(chunk.q, chunk.r, this.worldField, { subdiv });
+    const targetChunks = unlockedList.filter((c) => !(c.q === 0 && c.r === 0));
+    const wasmChunkList = await computeKernel.buildRangeChunksAsync({
+      worldField: this.worldField,
+      chunkCoords: targetChunks,
+      subdiv
+    });
+    if (this._disposed || epoch !== this._initEpoch) return;
+
+    const wasmGeoByKey = new Map();
+    if (Array.isArray(wasmChunkList)) {
+      for (const wc of wasmChunkList) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(wc.positions, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(wc.normals, 3));
+        g.setAttribute('aHeight', new THREE.BufferAttribute(wc.heights, 1));
+        g.setAttribute('uv', new THREE.BufferAttribute(wc.uvs, 2));
+        g.setIndex(new THREE.BufferAttribute(wc.indices, 1));
+        g.computeBoundingSphere();
+        wasmGeoByKey.set(wc.key, g);
+      }
+    }
+
+    for (const chunk of targetChunks) {
+      const geo = wasmGeoByKey.get(chunk.key) || buildWeldedHexChunkGeometry(chunk.q, chunk.r, this.worldField, { subdiv });
       const wp = hexToWorld(chunk.q, chunk.r);
       const px = wp.x - this.floatingOrigin.offset.x;
       const pz = wp.z - this.floatingOrigin.offset.z;

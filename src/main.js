@@ -390,8 +390,86 @@ function isAnyOverlayOpen() {
   return modalOpen || drawerOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
 }
 
+// 首次 3 步极简微光引导（无遮罩、不挡山、自动感知真实交互推进，完成或关闭后永不打扰）
+const GUIDE_DONE_KEY = 'fushan_guide_v1_done';
+const GUIDE_KEYS = ['guideStep1', 'guideStep2', 'guideStep3'];
+let guideStepIdx = 0;
+let guideActive = false;
+let guideAutoHideTimer = 0;
+
+function finishFirstVisitGuide() {
+  guideActive = false;
+  clearTimeout(guideAutoHideTimer);
+  localStorage.setItem(GUIDE_DONE_KEY, '1');
+  const el = document.getElementById('firstVisitGuide');
+  if (el) el.style.display = 'none';
+}
+
+function renderFirstVisitGuide() {
+  const el = document.getElementById('firstVisitGuide');
+  if (!el) return;
+  if (!guideActive || localStorage.getItem(GUIDE_DONE_KEY) === '1' || isAnyOverlayOpen() || state.scaleLog > 0.35) {
+    el.style.display = 'none';
+    return;
+  }
+  const textEl = document.getElementById('firstVisitGuideText');
+  const stepEl = document.getElementById('firstVisitGuideStep');
+  const nextEl = document.getElementById('firstVisitGuideNext');
+  if (textEl) textEl.textContent = t(GUIDE_KEYS[guideStepIdx] || GUIDE_KEYS[0]);
+  if (stepEl) stepEl.textContent = `${guideStepIdx + 1}/${GUIDE_KEYS.length}`;
+  if (nextEl) nextEl.textContent = guideStepIdx >= GUIDE_KEYS.length - 1 ? t('guideDone') : t('guideNext');
+  el.style.display = 'inline-flex';
+}
+
+function syncFirstVisitGuide() {
+  if (guideActive && guideStepIdx === 2 && state.scaleLog > 0.35) {
+    finishFirstVisitGuide();
+    return;
+  }
+  renderFirstVisitGuide();
+}
+
+function advanceFirstVisitGuide(fromStep = null) {
+  if (!guideActive || localStorage.getItem(GUIDE_DONE_KEY) === '1') return;
+  if (fromStep !== null && guideStepIdx !== fromStep) return;
+  if (guideStepIdx >= GUIDE_KEYS.length - 1) {
+    finishFirstVisitGuide();
+    return;
+  }
+  guideStepIdx++;
+  clearTimeout(guideAutoHideTimer);
+  if (guideStepIdx === GUIDE_KEYS.length - 1) {
+    guideAutoHideTimer = setTimeout(() => finishFirstVisitGuide(), 14000);
+  }
+  renderFirstVisitGuide();
+}
+
+function startFirstVisitGuide(delayMs = 1500) {
+  if (localStorage.getItem(GUIDE_DONE_KEY) === '1' || state.visitingTarget) return;
+  setTimeout(() => {
+    if (localStorage.getItem(GUIDE_DONE_KEY) === '1' || state.visitingTarget) return;
+    guideActive = true;
+    guideStepIdx = 0;
+    renderFirstVisitGuide();
+  }, delayMs);
+}
+
+document.getElementById('firstVisitGuideNext')?.addEventListener('click', () => {
+  audio.unlock();
+  audio.playChime(587);
+  advanceFirstVisitGuide();
+});
+document.getElementById('firstVisitGuideSkip')?.addEventListener('click', () => {
+  finishFirstVisitGuide();
+});
+document.getElementById('orbitCoreBtn')?.addEventListener('click', () => {
+  advanceFirstVisitGuide(1);
+});
+onLangChange(() => renderFirstVisitGuide());
+
 function wakeHud() {
   document.body.classList.remove('hud-idle');
+  syncFirstVisitGuide();
   clearTimeout(hudIdleTimer);
   hudIdleTimer = setTimeout(() => {
     if (!isAnyOverlayOpen()) {
@@ -581,6 +659,8 @@ genesisUI = initGenesisUI({
   syncPlacedRelicsToMountain,
   loadVisitorStonesFor,
   refreshGalaxyOverview: galaxyNav.refreshGalaxyOverview,
+  refreshMuteBtn,
+  onGenesisComplete: () => startFirstVisitGuide(1600),
   syncDockMode: galaxyNav.syncDockMode,
   closeModal: () => {
     closeModal();
@@ -807,6 +887,7 @@ try {
       settingsUI?.closeDrawer?.();
       orbitCompassEl?.classList.remove('open');
       companionReplyCard.style.display = 'block';
+      advanceFirstVisitGuide(0);
       wakeHud();
 
       const personaPrompt = tone === 'zen' ? persona.promptZen : persona.promptHealing;
@@ -1294,6 +1375,9 @@ onLangChange(() => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   trackFunnelEvent('visit');
+  if (isOnboarded && !state.visitingTarget) {
+    startFirstVisitGuide(1800);
+  }
   if (isOnboarded && !localStorage.getItem('fushan_zoom_guide_done')) {
     setTimeout(() => {
       if (!isAnyOverlayOpen() && !localStorage.getItem('fushan_zoom_guide_done')) {

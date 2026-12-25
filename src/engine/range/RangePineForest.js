@@ -53,12 +53,12 @@ function createPineCanopyGeometry() {
 
     const np = g.attributes.position;
     const nn = g.attributes.normal;
-    // 下层深黛绿、顶层明翠绿，增强 3A 层次感
-    const shade = 0.68 + li * 0.11;
+    // 下层沉稳深黛松影、顶层东方苍绿，压低卡通亮绿饱和度并与 3A 崖岩/活根藤桥统一电影感
+    const shade = 0.48 + li * 0.14;
     for (let i = 0; i < np.count; i++) {
       posArr.push(np.getX(i), np.getY(i), np.getZ(i));
       normArr.push(nn.getX(i), nn.getY(i), nn.getZ(i));
-      colArr.push(shade * 0.86, shade * 1.04, shade * 0.84);
+      colArr.push(shade * 0.76, shade * 0.94, shade * 0.84);
     }
     const gi = g.index;
     for (let i = 0; i < gi.count; i++) {
@@ -194,7 +194,7 @@ export function buildRangePineForest({
   });
 
   const canopyUniforms = {
-    uLeafTint: { value: new THREE.Color(0x3a7a3e) },
+    uLeafTint: { value: new THREE.Color(0x2c5c3c) },
     uSnowColor: { value: new THREE.Color(0xf1f6fb) },
     uSnowAmount: { value: 0.14 },
     uSnowLine: { value: 1.28 }
@@ -232,7 +232,7 @@ export function buildRangePineForest({
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         vec3 pTint = uLeafTint * vec3(0.74, 0.94, 0.72);
+         vec3 pTint = uLeafTint * vec3(0.84, 0.96, 0.86);
          float pUp = clamp(normalize(vPineWNorm).y, 0.0, 1.0);
          float pSnow = smoothstep(uSnowLine, uSnowLine + 0.45, vPineWPos.y) * smoothstep(0.45, 0.85, pUp) * max(uSnowAmount, 0.15);
          diffuseColor.rgb *= pTint;

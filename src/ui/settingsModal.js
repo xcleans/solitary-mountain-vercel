@@ -1,7 +1,7 @@
 import { trackFunnelEvent } from '../api/analytics.js';
 import { SOUNDSCAPE_PRESETS } from '../engine/audio.js';
 import { getRealCelestialInfo } from '../engine/celestial.js';
-import { ART_STYLE_LIST, BIOME_LIST, COMPANION_LIST, MOUNTAIN_FORM_LIST } from '../engine/core/catalogMeta.js';
+import { ART_STYLE_LIST, BIOME_LIST, COMPANION_LIST, isCompanionUnlocked, MOUNTAIN_FORM_LIST } from '../engine/core/catalogMeta.js';
 import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
 import { getRelicSpawnConfig, setRelicSpawnConfig } from '../engine/relics.js';
 import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seasons.js';
@@ -175,8 +175,7 @@ export function createSettingsUI(deps) {
           <div class="muted" style="margin-bottom:6px">${t('companionDesc')}</div>
           <div class="pill-row">
             ${COMPANION_LIST.map((c) => {
-              const mins = Number(archive.focusMinutes || 0);
-              const unlocked = isCollectorUnlocked() || (!c.collectorOnly && mins >= c.unlockMins);
+              const unlocked = isCompanionUnlocked(c, archive, isCollectorUnlocked());
               const active = (state.companionId || 'traveler') === c.id;
               return `<button class="btn small glass companion-btn ${active ? 'active' : ''}" data-cid="${c.id}">${unlocked ? '' : '🔒 '}${t(`companion_${c.id}`)}</button>`;
             }).join('')}
@@ -336,13 +335,18 @@ export function createSettingsUI(deps) {
         btn.onclick = () => {
           const cid = btn.dataset.cid;
           const meta = COMPANION_LIST.find((c) => c.id === cid);
-          const mins = Number(archive.focusMinutes || 0);
-          const unlocked = isCollectorUnlocked() || (!meta?.collectorOnly && mins >= (meta?.unlockMins || 0));
+          const unlocked = isCompanionUnlocked(meta, archive, isCollectorUnlocked());
           if (!unlocked) {
-            showToast(meta?.collectorOnly
-              ? t('toastCollectorRequired')
-              : t('toastCompanionLocked', { mins: meta?.unlockMins || 15 }));
-            if (meta?.collectorOnly) openDrawer('key');
+            if (meta?.unlockAct === 'lantern') {
+              showToast(t('toastCompanionLockedLantern', { mins: meta.unlockMins || 5 }));
+            } else if (meta?.unlockAct === 'oracle') {
+              showToast(t('toastCompanionLockedOracle', { mins: meta.unlockMins || 15 }));
+            } else {
+              showToast(meta?.collectorOnly
+                ? t('toastCollectorRequired')
+                : t('toastCompanionLocked', { mins: meta?.unlockMins || 15 }));
+              if (meta?.collectorOnly) openDrawer('key');
+            }
             return;
           }
           setCompanion?.(cid);

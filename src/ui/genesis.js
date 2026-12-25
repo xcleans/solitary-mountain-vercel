@@ -144,6 +144,8 @@ export function initGenesisUI(deps) {
     syncPlacedRelicsToMountain,
     loadVisitorStonesFor,
     refreshGalaxyOverview,
+    refreshMuteBtn,
+    onGenesisComplete,
     syncDockMode,
     closeModal,
     showToast
@@ -583,8 +585,11 @@ export function initGenesisUI(deps) {
     document.body.classList.remove('in-genesis');
     genesisOverlay.classList.add('hidden');
     renderer?.resetRangeForPlanet?.({ planetId: id, seed });
+    audio.fadeInAmbient?.(1.8);
+    refreshMuteBtn?.();
     audio.playGuqinChord();
     trackFunnelEvent('genesis_complete');
+    onGenesisComplete?.();
     if (!localStorage.getItem('fushan_zoom_guide_done')) {
       const guideEl = document.getElementById('zoomGuideHalo');
       if (guideEl) {
@@ -663,8 +668,11 @@ export function initGenesisUI(deps) {
         getRenderer()?.resetRangeForPlanet?.({ planetId: res.planetId, seed });
         syncPlacedRelicsToMountain();
         closeModal();
+        audio.fadeInAmbient?.(1.6);
+        refreshMuteBtn?.();
         audio.playGuqinChord();
         trackFunnelEvent('key_restore');
+        onGenesisComplete?.();
         showToast(t('toastRestored', { id: res.planetId }));
         loadVisitorStonesFor(seed);
         refreshGalaxyOverview();

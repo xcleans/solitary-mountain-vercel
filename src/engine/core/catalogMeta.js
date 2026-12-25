@@ -1,12 +1,23 @@
 // 纯数据目录元信息（零 Three.js 依赖，供 UI 与渲染解耦共享，防止静态导入拖入重型 3D 引擎包）
 
 export const COMPANION_LIST = [
-  { id: 'traveler', unlockMins: 0, collectorOnly: false },
-  { id: 'cat', unlockMins: 0, collectorOnly: false },
-  { id: 'dog', unlockMins: 15, collectorOnly: false },
-  { id: 'panda', unlockMins: 30, collectorOnly: false },
-  { id: 'deer', unlockMins: 999, collectorOnly: true }
+  { id: 'traveler', unlockMins: 0, unlockAct: null, collectorOnly: false },
+  { id: 'cat', unlockMins: 0, unlockAct: null, collectorOnly: false },
+  { id: 'panda', unlockMins: 0, unlockAct: null, collectorOnly: false },
+  { id: 'dog', unlockMins: 5, unlockAct: 'lantern', collectorOnly: false },
+  { id: 'deer', unlockMins: 15, unlockAct: 'oracle', collectorOnly: false }
 ];
+
+export function isCompanionUnlocked(meta, archive = {}, collectorUnlocked = false) {
+  if (!meta) return false;
+  if (collectorUnlocked) return true;
+  if (meta.collectorOnly) return false;
+  const mins = Number(archive?.focusMinutes || 0);
+  if ((meta.unlockMins || 0) <= 0 || mins >= (meta.unlockMins || 0)) return true;
+  if (meta.unlockAct === 'lantern' && (archive?.lanterns?.length || 0) >= 1) return true;
+  if (meta.unlockAct === 'oracle' && (archive?.oracles?.length || 0) >= 1) return true;
+  return false;
+}
 
 export const ART_STYLE_LIST = [
   { id: 'natural', mode: 3.0 },

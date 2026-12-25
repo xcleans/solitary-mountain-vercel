@@ -276,6 +276,23 @@ export class AmbientSoundscape {
     }
   }
 
+  // 创世成山瞬间平滑淡入山风环境音（严格尊重用户历史静音偏好，避免突兀爆音）
+  fadeInAmbient(durationSec = 1.8) {
+    if (this.muted) return;
+    const wasStarted = Boolean(this.ctx);
+    if (!this._ensureContext()) return;
+    const now = this.ctx.currentTime;
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.masterGain) {
+      this.masterGain.gain.cancelScheduledValues(now);
+      const startVal = wasStarted ? Math.max(0.002, this.masterGain.gain.value) : 0.002;
+      this.masterGain.gain.setValueAtTime(startVal, now);
+      this.masterGain.gain.exponentialRampToValueAtTime(0.72, now + Math.max(0.4, durationSec));
+    }
+  }
+
   getMediaStream() {
     if (this.muted) return null;
     if (!this._ensureContext()) return null;

@@ -55,15 +55,15 @@ vec3 applyVelvetMossSheen(vec3 mossAlbedo, vec3 worldNorm, vec3 viewDir, float m
 
 export const MOSS_SEASON_PALETTES = Object.freeze({
   spring: {
-    base: new THREE.Color(0x3f9645),
-    tip: new THREE.Color(0x74c956),
-    fern: new THREE.Color(0x4ba852),
+    base: new THREE.Color(0x2e663d),
+    tip: new THREE.Color(0x528e50),
+    fern: new THREE.Color(0x397345),
     frost: 0.08
   },
   summer: {
-    base: new THREE.Color(0x236b38),
-    tip: new THREE.Color(0x4ca34b),
-    fern: new THREE.Color(0x2d7d3e),
+    base: new THREE.Color(0x205233),
+    tip: new THREE.Color(0x3d7a46),
+    fern: new THREE.Color(0x29633a),
     frost: 0.02
   },
   autumn: {

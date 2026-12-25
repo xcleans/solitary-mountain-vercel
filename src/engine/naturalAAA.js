@@ -9,10 +9,10 @@ const TRAIL_MAP_EXTENT = 3.1;
 export const NATURAL_SEASONS = {
   spring: {
     id: 'spring',
-    mossTint: new THREE.Color(0x4ca64a),
-    lawnTint: new THREE.Color(0x6cb848),
-    grassTip: new THREE.Color(0x6ec24a),
-    leafTint: new THREE.Color(0x46823a),
+    mossTint: new THREE.Color(0x3b7847),
+    lawnTint: new THREE.Color(0x4f874a),
+    grassTip: new THREE.Color(0x5c9450),
+    leafTint: new THREE.Color(0x31603b),
     flowerTint: new THREE.Color(0xf7e4ea),
     snowColor: new THREE.Color(0xf1f5f9),
     snowAmount: 0.12,
@@ -21,10 +21,10 @@ export const NATURAL_SEASONS = {
   },
   summer: {
     id: 'summer',
-    mossTint: new THREE.Color(0x358c42),
-    lawnTint: new THREE.Color(0x4fa33c),
-    grassTip: new THREE.Color(0x5ab340),
-    leafTint: new THREE.Color(0x2f6b32),
+    mossTint: new THREE.Color(0x2b6b3e),
+    lawnTint: new THREE.Color(0x3e7a40),
+    grassTip: new THREE.Color(0x4a8a44),
+    leafTint: new THREE.Color(0x255433),
     flowerTint: new THREE.Color(0xfaf6e6),
     snowColor: new THREE.Color(0xf4f8fb),
     snowAmount: 0.02,
@@ -1147,14 +1147,14 @@ function createStarBellDewgrassGeometry() {
   return mergeIndexedBuffers(parts);
 }
 
-// 绒苔三叶簇：更浓密翠绿的丝绒苔枕（5 簇组合苔丘 + 三叶嫩芽）
+// 绒苔三叶簇：沉稳东方石绿丝绒苔枕（5 簇组合苔丘 + 三叶嫩芽，与 3A 岩壁/古亭统一色阶）
 function createVelvetMossCloverGeometry() {
   const parts = [];
   const domeGeo = new THREE.SphereGeometry(0.082, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.64);
-  parts.push(geomToPart(domeGeo, [0.18, 0.54, 0.22], 0.06, [1.14, 0.60, 1.04], [0, -0.005, 0]));
-  parts.push(geomToPart(domeGeo, [0.24, 0.64, 0.26], 0.08, [0.82, 0.52, 0.84], [0.056, -0.006, 0.028]));
-  parts.push(geomToPart(domeGeo, [0.16, 0.48, 0.20], 0.05, [0.74, 0.48, 0.72], [-0.048, -0.006, 0.036]));
-  parts.push(geomToPart(domeGeo, [0.22, 0.60, 0.24], 0.07, [0.68, 0.46, 0.68], [0.015, -0.006, -0.050]));
+  parts.push(geomToPart(domeGeo, [0.15, 0.39, 0.21], 0.18, [1.14, 0.56, 1.04], [0, -0.005, 0]));
+  parts.push(geomToPart(domeGeo, [0.20, 0.46, 0.24], 0.24, [0.82, 0.48, 0.84], [0.056, -0.006, 0.028]));
+  parts.push(geomToPart(domeGeo, [0.13, 0.34, 0.19], 0.14, [0.74, 0.45, 0.72], [-0.048, -0.006, 0.036]));
+  parts.push(geomToPart(domeGeo, [0.18, 0.43, 0.22], 0.20, [0.68, 0.44, 0.68], [0.015, -0.006, -0.050]));
   domeGeo.dispose();
 
   const leafGeo = new THREE.CircleGeometry(0.021, 5);
@@ -1162,10 +1162,10 @@ function createVelvetMossCloverGeometry() {
   for (let c = 0; c < 2; c++) {
     const ox = c === 0 ? 0.012 : -0.028;
     const oz = c === 0 ? -0.012 : 0.022;
-    const oy = c === 0 ? 0.060 : 0.048;
+    const oy = c === 0 ? 0.056 : 0.045;
     for (let l = 0; l < 3; l++) {
       const a = (l / 3) * Math.PI * 2 + c * 0.9;
-      parts.push(geomToPart(leafGeo, [0.38, 0.86, 0.34], 0.35, [1, 1, 1], [ox + Math.cos(a) * 0.015, oy, oz + Math.sin(a) * 0.015], [0, -a, 0]));
+      parts.push(geomToPart(leafGeo, [0.28, 0.60, 0.28], 0.42, [1, 1, 1], [ox + Math.cos(a) * 0.015, oy, oz + Math.sin(a) * 0.015], [0, -a, 0]));
     }
   }
   leafGeo.dispose();
@@ -1257,21 +1257,22 @@ function createAAAFloraMaterial(sharedUniforms, { swayAmp = 0.048, tintMode = 'g
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         float rootAo = mix(0.48, 1.0, smoothstep(0.0, 0.55, vBend));
+         float rootAo = mix(0.46, 1.0, smoothstep(0.0, 0.55, vBend));
          if (uTintMode > 0.5 && uTintMode < 1.5) {
            float isPlume = smoothstep(0.84, 0.94, diffuseColor.r);
-           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.38;
+           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.18;
            vec3 plumeCol = mix(vec3(0.95, 0.93, 0.86), uSnowColor, 0.25);
            diffuseColor.rgb = mix(bladeCol, plumeCol, isPlume) * rootAo;
          } else if (uTintMode > 1.5 && uTintMode < 2.5) {
            float isBell = smoothstep(0.86, 0.96, diffuseColor.r);
-           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.34;
+           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.16;
            diffuseColor.rgb = mix(bladeCol, uFlowerTint, isBell) * mix(0.66, 1.0, rootAo);
          } else if (uTintMode > 2.5) {
-           // 绒苔三叶簇：使用高饱和翡翠绿苔基底色
-           diffuseColor.rgb = diffuseColor.rgb * mix(uMossTint, uSeasonTip, 0.35) * 1.52;
+           // 绒苔三叶簇：沉稳苍绿苔枕 + 底部 AO 暗化，杜绝荧光亮绿拼贴感
+           float cushionAo = mix(0.54, 1.0, smoothstep(0.0, 0.42, vBend));
+           diffuseColor.rgb = diffuseColor.rgb * mix(uMossTint, uSeasonTip, 0.28) * 1.02 * cushionAo;
          } else {
-           diffuseColor.rgb = diffuseColor.rgb * uSeasonTip * 1.40 * rootAo;
+           diffuseColor.rgb = diffuseColor.rgb * uSeasonTip * 1.18 * rootAo;
          }
          diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, uSnowAmount * (0.28 + vBend * 0.42));`
       )

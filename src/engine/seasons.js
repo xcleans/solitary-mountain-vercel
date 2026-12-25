@@ -110,16 +110,76 @@ export function getOppositeSeasonProfile(day) {
 
 export function getTimeOfDayPalette(timeMode, season) {
   if (timeMode === 'dawn') {
-    return { skyTop: '#141933', skyMid: '#4c3252', skyBot: '#d98a73', sunHex: 0xffd1a3, sunInt: 2.0, starOpacity: 0.35 };
+    return {
+      skyTop: '#161b3a',
+      skyMid: '#5a3a5c',
+      skyBot: '#e39476',
+      sunHex: 0xffcfa0,
+      ambientHex: 0xf0b5a0,
+      cloudLitHex: 0xffe4d0,
+      cloudShadowHex: 0x5c476b,
+      cloudGlowHex: 0xffb380,
+      sunDir: [-0.76, 0.36, 0.54],
+      sunInt: 2.15,
+      starOpacity: 0.38
+    };
   }
   if (timeMode === 'noon') {
-    return { skyTop: '#0f2d4d', skyMid: '#1f567a', skyBot: '#4d8ca3', sunHex: 0xfff8e6, sunInt: 2.55, starOpacity: 0.18 };
+    return {
+      skyTop: '#103b66',
+      skyMid: '#2870a0',
+      skyBot: '#73b2cc',
+      sunHex: 0xfffaf0,
+      ambientHex: 0xbfe4ff,
+      cloudLitHex: 0xf8fcff,
+      cloudShadowHex: 0x6b92b5,
+      cloudGlowHex: 0xfff6dc,
+      sunDir: [0.24, 0.94, 0.25],
+      sunInt: 2.85,
+      starOpacity: 0.10
+    };
   }
   if (timeMode === 'dusk') {
-    return { skyTop: '#181026', skyMid: '#4d243b', skyBot: '#a64d42', sunHex: 0xff9f68, sunInt: 1.85, starOpacity: 0.55 };
+    return {
+      skyTop: '#1a102e',
+      skyMid: '#5c2644',
+      skyBot: '#c95e48',
+      sunHex: 0xff9352,
+      ambientHex: 0xd9846c,
+      cloudLitHex: 0xffcfb0,
+      cloudShadowHex: 0x4b2b4a,
+      cloudGlowHex: 0xff7b42,
+      sunDir: [0.80, 0.28, 0.53],
+      sunInt: 2.05,
+      starOpacity: 0.52
+    };
   }
   if (timeMode === 'night') {
-    return { skyTop: '#03060f', skyMid: '#091224', skyBot: '#132440', sunHex: 0x9cc5ff, sunInt: 1.15, starOpacity: 0.96 };
+    return {
+      skyTop: '#030612',
+      skyMid: '#081329',
+      skyBot: '#13284a',
+      sunHex: 0x9ecaff,
+      ambientHex: 0x5a7db8,
+      cloudLitHex: 0xa4c4e8,
+      cloudShadowHex: 0x162642,
+      cloudGlowHex: 0x7cb8ff,
+      sunDir: [-0.36, 0.74, -0.56],
+      sunInt: 1.25,
+      starOpacity: 0.98
+    };
   }
-  return { skyTop: season.skyTop, skyMid: season.skyMid, skyBot: season.skyBot, sunHex: season.sunHex, sunInt: 2.15, starOpacity: 0.78 };
+  return {
+    skyTop: season.skyTop,
+    skyMid: season.skyMid,
+    skyBot: season.skyBot,
+    sunHex: season.sunHex,
+    ambientHex: season.ambientHex,
+    cloudLitHex: 0xf4f8fc,
+    cloudShadowHex: 0x567798,
+    cloudGlowHex: 0xfff1d6,
+    sunDir: [0.52, 0.72, 0.45],
+    sunInt: 2.25,
+    starOpacity: 0.78
+  };
 }

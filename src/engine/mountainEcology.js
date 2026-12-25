@@ -180,6 +180,7 @@ export function createSharedEcologyUniforms() {
     uStyleMode: { value: 0.0 },
     uMountainForm: { value: 0.0 },
     uSnowLineOffset: { value: 0.10 },
+    uSnowLineOffsetB: { value: 0.10 },
     uMobile: { value: 0.0 },
     uRainWetness: { value: 0.22 },
     uMountainVis: { value: 1.0 },
@@ -195,15 +196,21 @@ export function createSharedEcologyUniforms() {
     uMidColorB: { value: new THREE.Color(0x4ca87a) },
     uRockColorB: { value: new THREE.Color(0x2d3c52) },
     uGrassTipCol: { value: new THREE.Color(0x66d4a2) },
+    uGrassTipColB: { value: new THREE.Color(0xe6b873) },
     uFlowerCol: { value: new THREE.Color(0x9bf6ff) },
+    uFlowerColB: { value: new THREE.Color(0xffb570) },
     uTreeColA: { value: new THREE.Color(0x19524a) },
     uTreeColB: { value: new THREE.Color(0x3a8f7c) },
+    uTreeColAB: { value: new THREE.Color(0x5c3626) },
+    uTreeColBB: { value: new THREE.Color(0xd97d48) },
     uVeinCol: { value: new THREE.Color(0x7be3f6) },
     uRimCol: { value: new THREE.Color(0x68d9ff) },
     uWaterDeepCol: { value: new THREE.Color(0x0e5269) },
     uWaterFoamCol: { value: new THREE.Color(0xc6f6ff) },
     uMistColA: { value: new THREE.Color(0x9be0ff) },
-    uMistColB: { value: new THREE.Color(0x1a3b63) }
+    uMistColB: { value: new THREE.Color(0x1a3b63) },
+    uCloudGlowCol: { value: new THREE.Color(0xfff1d6) },
+    uCloudDensityMul: { value: 1.0 }
   };
 }
 
@@ -248,39 +255,55 @@ export function createStyleSkyDome(sharedUniforms) {
       }
       float fbm(vec2 p) {
         float v = 0.0, a = 0.5;
-        for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.06 + vec2(1.9, 7.3); a *= 0.5; }
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.04 + vec2(3.1, 5.7);
+          a *= 0.5;
+        }
         return v;
       }
 
       void main() {
-        float y = clamp(vDir.y, -1.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(-0.48, -0.08, y));
-        col = mix(col, uZenith, smoothstep(-0.08, 0.28, y));
+        vec3 dir = normalize(vDir);
+        float y = clamp(dir.y, -1.0, 1.0);
+        vec3 col = mix(uHorizon, uMid, smoothstep(-0.48, -0.06, y));
+        col = mix(col, uZenith, smoothstep(-0.06, 0.34, y));
+
+        // 太阳方向柔和大气散射（让晨曦/正午/薄暮/极夜在所有画风的天空都有真实光感）
+        vec3 sDir = normalize(uSunDir);
+        float sunDot = max(0.0, dot(dir, sDir));
+        float sunHalo = pow(sunDot, 5.0) * 0.16 + pow(sunDot, 24.0) * 0.22;
+        vec3 sunTint = mix(uHorizon, vec3(1.0, 0.94, 0.84), 0.62);
+        col += sunTint * sunHalo * (1.0 - clamp(uDeepSpaceBlend, 0.0, 1.0));
 
         if (uStyleMode > 0.5 && uStyleMode < 1.5) {
-          vec2 paperUv = vDir.xz / (abs(vDir.y) + 0.65) * 8.0;
-          float fiber = noise(paperUv * 18.0) * 0.036 + noise(paperUv * 46.0) * 0.02;
+          // 水墨宣纸纤维 + 无缝方向投影远山淡墨剪影（移除 atan 极点拼缝）
+          vec2 paperUv = dir.xz / (abs(y) + 0.65) * 7.5;
+          float fiber = noise(paperUv * 18.0) * 0.032 + noise(paperUv * 44.0) * 0.018;
           col -= vec3(fiber);
-          float ang = atan(vDir.z, vDir.x);
-          float far1 = sin(ang * 3.0) * 0.05 + fbm(vec2(ang * 2.4, 1.2)) * 0.12 - 0.10;
-          float far2 = cos(ang * 4.0 + 1.0) * 0.04 + fbm(vec2(ang * 3.5, 4.5)) * 0.10 - 0.22;
-          float m1 = smoothstep(far1 + 0.02, far1 - 0.08, y) * smoothstep(-0.48, -0.08, y);
-          float m2 = smoothstep(far2 + 0.015, far2 - 0.07, y) * smoothstep(-0.52, -0.14, y);
-          col = mix(col, vec3(0.46, 0.55, 0.57), m1 * 0.34);
-          col = mix(col, vec3(0.32, 0.42, 0.46), m2 * 0.42);
+          vec2 horDir = normalize(dir.xz + vec2(1e-5, 0.0));
+          float ridgeA = fbm(horDir * 2.2 + vec2(1.4, -0.8)) * 0.18 - 0.14;
+          float ridgeB = fbm(horDir * 3.6 + vec2(-2.7, 3.1)) * 0.14 - 0.24;
+          float m1 = smoothstep(ridgeA + 0.03, ridgeA - 0.10, y) * smoothstep(-0.50, -0.08, y);
+          float m2 = smoothstep(ridgeB + 0.025, ridgeB - 0.09, y) * smoothstep(-0.54, -0.14, y);
+          vec3 inkFar1 = mix(uMid * 0.72, vec3(0.42, 0.50, 0.54), 0.45);
+          vec3 inkFar2 = mix(uZenith * 0.68, vec3(0.28, 0.37, 0.42), 0.45);
+          col = mix(col, inkFar1, m1 * 0.34);
+          col = mix(col, inkFar2, m2 * 0.40);
         } else if (uStyleMode > 1.5 && uStyleMode < 2.5) {
-          float ang = atan(vDir.z, vDir.x);
-          vec2 cuv = vec2(ang * 1.5 + uTime * 0.007, (y + 0.22) * 3.0);
-          float c1 = fbm(cuv * 1.9);
-          float c2 = fbm(cuv * 3.8 + vec2(2.1, -1.4));
-          float cloudBand = smoothstep(-0.46, -0.24, y) * (1.0 - smoothstep(-0.04, 0.20, y));
-          float density = c1 * 0.68 + c2 * 0.36;
-          float cumulus = smoothstep(0.44, 0.66, density) * cloudBand;
-          float topLit = smoothstep(0.50, 0.78, c1 + (y + 0.22) * 0.85);
-          vec3 animeCloud = mix(vec3(0.54, 0.68, 0.90), vec3(1.0, 0.98, 0.95), topLit);
-          float rimEdge = smoothstep(0.43, 0.52, density) * (1.0 - smoothstep(0.52, 0.64, density)) * cloudBand;
-          animeCloud += vec3(1.0, 0.88, 0.65) * rimEdge * 0.55;
-          col = mix(col, animeCloud, cumulus * 0.94);
+          // 唯美日漫无缝天空：彻底移除 atan 极点硬缝与块状云形状，改为丝绸域扭曲高空薄卷云 + 柔和地平霞光（立体云层交由真 3D 体积云承载）
+          vec2 skyPlane = dir.xz / (abs(y) + 0.58);
+          vec2 drift = vec2(uTime * 0.008, -uTime * 0.004);
+          float warp = fbm(skyPlane * 0.75 + drift);
+          float wisp = fbm(skyPlane * 1.35 + vec2(warp * 0.95, -warp * 0.65) + drift * 1.4);
+          float highBand = smoothstep(-0.18, 0.12, y) * (1.0 - smoothstep(0.32, 0.88, y));
+          float cirrus = smoothstep(0.48, 0.86, wisp) * highBand * 0.34;
+          vec3 wispCol = mix(uHorizon * 1.12, vec3(1.0, 0.97, 0.94), 0.62);
+          col = mix(col, wispCol, cirrus);
+          // 地平柔雾微光带（无任何硬边几何轮廓）
+          float horMist = exp(-pow((y + 0.12) / 0.26, 2.0)) * 0.28;
+          col = mix(col, mix(uHorizon, vec3(1.0, 0.96, 0.92), 0.38), horMist);
         }
 
         vec3 deepSpace = mix(vec3(0.012, 0.022, 0.052), vec3(0.004, 0.007, 0.020), smoothstep(-0.4, 0.5, y));
@@ -349,6 +372,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          uniform float uStyleMode;
          uniform float uMountainForm;
          uniform float uSnowLineOffset;
+         uniform float uSnowLineOffsetB;
          uniform float uMobile;
          uniform vec3 uSunDir;
          uniform vec3 uSkyHorizon;
@@ -359,6 +383,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          uniform vec3 uMidColorB;
          uniform vec3 uRockColorB;
          uniform vec3 uGrassTipCol;
+         uniform vec3 uGrassTipColB;
          uniform vec3 uVeinCol;
          uniform vec3 uRimCol;
 
@@ -406,6 +431,8 @@ export function createEtherealMountainMaterial(sharedUniforms) {
          vec3 rockCol = mix(uRockColorA, uRockColorB, foldMask);
          vec3 midCol = mix(uMidColorA, uMidColorB, foldMask);
          vec3 topCol = mix(uTopColorA, uTopColorB, foldMask);
+         vec3 grassTipEff = mix(uGrassTipCol, uGrassTipColB, foldMask);
+         float snowLineEff = mix(uSnowLineOffset, uSnowLineOffsetB, foldMask);
 
          vec3 cliffBase = rockCol * mix(0.62, 1.25, strata * 0.6 + cragDark * 0.4);
          float elevMossMask = smoothstep(-0.14, 0.24, h) * (1.0 - smoothstep(1.32, 1.92, h));
@@ -420,11 +447,11 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            fineMossN,
            elevMossMask
          );
-         vec3 meadowRich = mix(midCol * 0.78, mix(midCol, uGrassTipCol, 0.42), detailN);
+         vec3 meadowRich = mix(midCol * 0.78, mix(midCol, grassTipEff, 0.42), detailN);
          meadowRich = applyVelvetMossSheen(meadowRich, nrm, normalize(cameraPosition - vWorldPos), grassMask, fineMossN, 0.0);
 
          float snowNoise = detailN * 0.35 - (1.0 - flatSlope) * 0.26;
-         float snowLine = smoothstep(1.16 + uSnowLineOffset, 1.78 + uSnowLineOffset, h + snowNoise) * smoothstep(0.16, 0.66, upness);
+         float snowLine = smoothstep(1.16 + snowLineEff, 1.78 + snowLineEff, h + snowNoise) * smoothstep(0.16, 0.66, upness);
 
          // 山体原生开挖山道（与山岩彻底同源低对比：明度差 ±8%，收窄路床让山岩与暗苔自然显露）
          float trailEdgeNoise = (detailN - 0.5) * 0.22;
@@ -507,7 +534,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
            vec3 xuanPaper = vec3(0.90, 0.88, 0.82);
 
            vec3 rockInk = mix(sumiDark, mix(ochreWarm, xuanPaper * 0.92, 0.42), inkBand * 0.82 + dryBrush * 0.18);
-           vec3 slopeInk = mix(midCol * 0.75, mix(midCol, uGrassTipCol, 0.52), smoothstep(0.1, 0.85, grassMask + detailN * 0.25));
+           vec3 slopeInk = mix(midCol * 0.75, mix(midCol, grassTipEff, 0.52), smoothstep(0.1, 0.85, grassMask + detailN * 0.25));
            vec3 shanShui = mix(rockInk, slopeInk, clamp(grassMask * (1.0 - trailBed * 0.9) * 0.92 + smoothstep(0.35, 1.15, h) * 0.32, 0.0, 1.0));
            if (uMountainForm > 0.5) shanShui = mix(shanShui, finalAlbedo, 0.58);
            // 宋画同源淡墨山径：从山岩墨色 rockInk 柔和派生，明度差 ±9%，与宣纸山水浑然一体
@@ -533,7 +560,7 @@ export function createEtherealMountainMaterial(sharedUniforms) {
 
            vec3 animeRockLit = vec3(0.38, 0.44, 0.56);
            vec3 animeRockShadow = vec3(0.14, 0.24, 0.46);
-           vec3 animeGrassLit = mix(midCol * 0.95, uGrassTipCol * 1.05, detailN);
+           vec3 animeGrassLit = mix(midCol * 0.95, grassTipEff * 1.05, detailN);
            vec3 animeGrassShadow = mix(midCol * 0.48, vec3(0.12, 0.28, 0.44), 0.35);
            vec3 animeSnowLit = vec3(0.96, 0.98, 1.0);
            vec3 animeSnowShadow = vec3(0.50, 0.68, 0.92);
@@ -1373,28 +1400,38 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
            varying vec3 vWNorm;
            uniform vec3 uTreeColA;
            uniform vec3 uTreeColB;
+           uniform vec3 uTreeColAB;
+           uniform vec3 uTreeColBB;
            uniform vec3 uFlowerCol;
+           uniform vec3 uFlowerColB;
            uniform vec3 uRimCol;
            uniform vec3 uSunDir;
            uniform float uStyleMode;
            uniform float uSnowLineOffset;
+           uniform float uSnowLineOffsetB;
+           uniform float uFoldActive;
            uniform float uSpecies;`
         )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-           vec3 cA = uTreeColA;
-           vec3 cB = uTreeColB;
+           float tFold = smoothstep(-0.08, 0.08, vWPos.x) * uFoldActive;
+           vec3 tColA = mix(uTreeColA, uTreeColAB, tFold);
+           vec3 tColB = mix(uTreeColB, uTreeColBB, tFold);
+           vec3 fCol = mix(uFlowerCol, uFlowerColB, tFold);
+           float tSnowOff = mix(uSnowLineOffset, uSnowLineOffsetB, tFold);
+           vec3 cA = tColA;
+           vec3 cB = tColB;
            if (uSpecies > 1.5) {
-             cA = mix(uTreeColB * 0.72, uFlowerCol * 0.85, 0.56);
-             cB = mix(uFlowerCol * 1.06, uTreeColB, 0.24);
+             cA = mix(tColB * 0.72, fCol * 0.85, 0.56);
+             cB = mix(fCol * 1.06, tColB, 0.24);
            } else if (uSpecies > 0.5) {
-             cA = uTreeColA * 0.82;
-             cB = mix(uTreeColB, vec3(0.24, 0.56, 0.52), 0.32);
+             cA = tColA * 0.82;
+             cB = mix(tColB, vec3(0.24, 0.56, 0.52), 0.32);
            }
            vec3 pineCol = mix(cA * (0.82 + vTint * 0.3), cB, vTier * 0.88);
-           if (uSpecies < 0.5 && vTint > 0.84) pineCol = mix(cA, uFlowerCol * 0.92, vTier * 0.82);
-           float snowTip = smoothstep(0.68 + uSnowLineOffset * 0.52, 1.04 + uSnowLineOffset * 0.42, vTier + (vWPos.y - 0.84) * 0.42);
+           if (uSpecies < 0.5 && vTint > 0.84) pineCol = mix(cA, fCol * 0.92, vTier * 0.82);
+           float snowTip = smoothstep(0.68 + tSnowOff * 0.52, 1.04 + tSnowOff * 0.42, vTier + (vWPos.y - 0.84) * 0.42);
            pineCol = mix(pineCol, vec3(0.92, 0.96, 1.0), snowTip * 0.85);
 
            vec3 vDir = normalize(cameraPosition - vWPos);
@@ -1706,11 +1743,13 @@ export function createMountainEcosystem({ seed, field, traits, sharedUniforms, m
     // 古藤蔓桥下垂藤须随山风轻晃
     trailVisual.update?.(time);
 
-    // 3A 体积感云海与绕山立体积云团同步更新（含天光色温与太阳方向联动）
+    // 3A 体积感云海与绕山立体积云团同步更新（含天光色温、天气浓淡与太阳方向联动）
     volumetricClouds.syncPalette({
       litCol: sharedUniforms.uMistColA?.value,
       shadowCol: sharedUniforms.uMistColB?.value,
-      sunDir: sharedUniforms.uSunDir?.value
+      sunGlowCol: sharedUniforms.uCloudGlowCol?.value,
+      sunDir: sharedUniforms.uSunDir?.value,
+      densityMul: sharedUniforms.uCloudDensityMul?.value
     });
     volumetricClouds.update(time, dir, mountainVis);
 

@@ -1554,9 +1554,13 @@ export class ThreeWebGLRenderer {
       document.body.style.background = nextBg;
     }
 
-    // 极光与星空透明度
-    const auroraTarget = (isCosmicSkyStyle && (effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night') ? (effectiveWeather === 'aurora' ? 0.62 : 0.34) : 0.0) * mountainVis;
-    this.auroraMat.opacity += (auroraTarget - this.auroraMat.opacity) * 0.04;
+    // 极光与星空透明度（允许在任意画风中手动开启「极夜星光」或「深蓝极夜」清晰可见，不再被非宇宙画风屏蔽）
+    const wantAurora = effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night';
+    const auroraStrength = effectiveWeather === 'aurora'
+      ? (isCosmicSkyStyle ? 0.72 : 0.58)
+      : (s.timeOfDayOverride === 'night' ? (isCosmicSkyStyle ? 0.36 : 0.28) : 0.0);
+    const auroraTarget = (wantAurora ? auroraStrength : 0.0) * mountainVis;
+    this.auroraMat.opacity += (auroraTarget - this.auroraMat.opacity) * 0.06;
     if (this._auroraUniformsList) {
       for (let i = 0; i < this._auroraUniformsList.length; i++) {
         this._auroraUniformsList[i].uOpacity.value = this.auroraMat.opacity * (1.0 - i * 0.16);
@@ -1565,27 +1569,34 @@ export class ThreeWebGLRenderer {
     this.auroraMesh.visible = this.auroraMat.opacity > 0.005;
     this.auroraMesh.position.x = Math.sin(s.time * 0.14) * 1.2;
 
-    const baseStarOp = Math.max(tod.starOpacity, 0.58 + deepSpaceBlend * 0.38);
+    const showStarsOverride = effectiveWeather === 'aurora' || s.timeOfDayOverride === 'night';
+    const baseStarOp = showStarsOverride
+      ? Math.max(0.82, tod.starOpacity)
+      : (s.timeOfDayOverride === 'noon' ? Math.max(tod.starOpacity, deepSpaceBlend * 0.92) : Math.max(tod.starOpacity, 0.52 + deepSpaceBlend * 0.42));
     if (this.starUniforms) {
-      this.starUniforms.uOpacity.value = isCosmicSkyStyle ? baseStarOp : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
+      this.starUniforms.uOpacity.value = (isCosmicSkyStyle || showStarsOverride)
+        ? baseStarOp
+        : baseStarOp * smoothstep(0.18, 0.72, deepSpaceBlend);
       this.starUniforms.uPixelRatio.value = this._currentDpr;
     }
 
     // 日月天体轨道
+    const showCelestial = mountainVis > 0.05 && (isCosmicSkyStyle || showStarsOverride || s.timeOfDayOverride === 'dawn' || s.timeOfDayOverride === 'dusk');
     const sunA = s.time * 0.1 * dir + (s.day / 28) * Math.PI * 2;
     this.celestial.position.set(Math.cos(sunA) * 14, 5.2 + Math.sin(sunA) * 2.2, Math.sin(sunA) * 14 - 8);
     if (this.celestialUniforms) {
       this.celestialUniforms.uColor.value.setHex(tod.sunHex);
       const fullness = 1 - Math.abs(this.celestialUniforms.uPhase.value - 0.5) * 2;
       this.celestialHaloMat.color.setHex(tod.sunHex);
-      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (isCosmicSkyStyle ? 1 : 0);
+      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (showCelestial ? 1 : 0);
       this.celestialHalo.scale.setScalar(2.1 + fullness * 1.15);
     }
-    this.celestial.visible = mountainVis > 0.05 && isCosmicSkyStyle;
+    this.celestial.visible = showCelestial;
 
     // 天气与声景粒子
     const windBoost = Math.max(0, Math.min(1, Number(s.windBoost || 0)));
-    this.weatherSystem?.update({ effectiveWeather, soundscapePreset: s.soundscapePreset || 'wind', seasonA, mountainVis, time: s.time, dir, windBoost });
+    const isBrightSky = (!isCosmicSkyStyle && s.timeOfDayOverride !== 'night' && effectiveWeather !== 'aurora') || s.timeOfDayOverride === 'noon';
+    this.weatherSystem?.update({ effectiveWeather, soundscapePreset: s.soundscapePreset || 'wind', seasonA, mountainVis, time: s.time, dir, windBoost, isBrightSky });
 
     const preset = s.soundscapePreset || 'wind';
     if (this.hearthEmbers) {

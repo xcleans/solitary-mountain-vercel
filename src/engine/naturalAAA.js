@@ -294,6 +294,11 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
     uSnowColor: { value: NATURAL_SEASONS.summer.snowColor.clone() },
     uSnowAmount: { value: NATURAL_SEASONS.summer.snowAmount },
     uSnowLine: { value: NATURAL_SEASONS.summer.snowLine },
+    uMossTintB: { value: NATURAL_SEASONS.winter.mossTint.clone() },
+    uLawnTintB: { value: NATURAL_SEASONS.winter.lawnTint.clone() },
+    uSnowColorB: { value: NATURAL_SEASONS.winter.snowColor.clone() },
+    uSnowAmountB: { value: NATURAL_SEASONS.winter.snowAmount },
+    uSnowLineB: { value: NATURAL_SEASONS.winter.snowLine },
     uWaterDeep: { value: NATURAL_SEASONS.summer.waterDeep.clone() },
     uTrailClarity: { value: 1.15 },
     uRainWetness: sharedUniforms.uRainWetness || { value: 0.22 },
@@ -363,6 +368,11 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          uniform vec3 uSnowColor;
          uniform float uSnowAmount;
          uniform float uSnowLine;
+         uniform vec3 uMossTintB;
+         uniform vec3 uLawnTintB;
+         uniform vec3 uSnowColorB;
+         uniform float uSnowAmountB;
+         uniform float uSnowLineB;
          uniform vec3 uWaterDeep;
          uniform float uTrailClarity;
          uniform float uRainWetness;
@@ -447,11 +457,19 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          );
          vec3 cliffNW = triplanarNormalWorld(uCliffNor, vTerrainLPos, aaaWN, aaaTriW, 0.55, 1.15);
 
-         // 2. 浓润翡翠绿苔 + 高山草甸（更大覆盖率 + 更浓郁的深绿丝绒苔藓色）
+         // 2. 浓润翡翠绿苔 + 高山草甸（支持双季双缝：右侧自然过渡为对季苔色与积雪线）
+         float seamCoord = vTerrainLPos.x + sin(vTerrainLPos.y * 2.2 + uTime * 1.4) * 0.06;
+         float foldMask = smoothstep(-0.08, 0.08, seamCoord) * uFoldActive;
+         vec3 effMossTint = mix(uMossTint, uMossTintB, foldMask);
+         vec3 effLawnTint = mix(uLawnTint, uLawnTintB, foldMask);
+         vec3 effSnowColor = mix(uSnowColor, uSnowColorB, foldMask);
+         float effSnowAmount = mix(uSnowAmount, uSnowAmountB, foldMask);
+         float effSnowLine = mix(uSnowLine, uSnowLineB, foldMask);
+
          vec3 mossC1 = triplanarSample(uMossDiff, vTerrainLPos, aaaTriW, 0.88);
          vec3 mossC2 = triplanarSample(uMossDiff, vTerrainLPos, aaaTriW, 0.34);
          vec3 mossRaw = mix(mossC1, mossC2, 0.44);
-         vec3 mossSeasonTint = mix(uMossTint, uLawnTint, smoothstep(0.56, 0.86, aaaUp + (aaaMacroN - 0.5) * 0.14));
+         vec3 mossSeasonTint = mix(effMossTint, effLawnTint, smoothstep(0.56, 0.86, aaaUp + (aaaMacroN - 0.5) * 0.14));
          vec3 mossAlb = mossRaw * mossSeasonTint * 1.56;
          vec3 mossArm = triplanarSample(uMossArm, vTerrainLPos, aaaTriW, 0.88);
          vec3 mossNW = triplanarNormalWorld(uMossNor, vTerrainLPos, aaaWN, aaaTriW, 0.88, 0.96);
@@ -480,11 +498,11 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          aaaArm = mix(aaaArm, mossArm, vegMask);
          aaaWorldN = normalize(mix(aaaWorldN, mossNW, vegMask));
 
-         // 3. 冬季积雪与高海拔微霜
+         // 3. 冬季积雪与高海拔微霜（含双季双缝两侧独立积雪）
          float snowNoise = aaaMacroN * 0.26 + aaaFineN * 0.08;
-         float snowMask = smoothstep(uSnowLine, uSnowLine + 0.45, vTerrainHeight + snowNoise)
-                        * smoothstep(0.50, 0.84, aaaUp) * uSnowAmount;
-         aaaAlb = mix(aaaAlb, uSnowColor, snowMask);
+         float snowMask = smoothstep(effSnowLine, effSnowLine + 0.45, vTerrainHeight + snowNoise)
+                        * smoothstep(0.50, 0.84, aaaUp) * effSnowAmount;
+         aaaAlb = mix(aaaAlb, effSnowColor, snowMask);
          aaaArm.g = mix(aaaArm.g, 0.72, snowMask * 0.8);
          aaaWorldN = normalize(mix(aaaWorldN, aaaWN, snowMask * 0.78));
 
@@ -635,9 +653,8 @@ export function createAAATerrainMaterial(trailMapTex, biome, sharedUniforms, mob
          }
 
          diffuseColor.rgb *= aaaAlb;
-         float seamCoord = vTerrainLPos.x + sin(vTerrainLPos.y * 2.2 + uTime * 1.4) * 0.06;
-         float seamGlow = exp(-abs(seamCoord) * 26.0) * uFoldActive;
-         totalEmissiveRadiance += aaaFormEmissive + vec3(1.0, 0.84, 0.48) * seamGlow * 1.35;`
+         float seamGlow = exp(-abs(seamCoord) * 24.0) * uFoldActive;
+         totalEmissiveRadiance += aaaFormEmissive + vec3(1.0, 0.84, 0.48) * seamGlow * 1.15;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -1207,6 +1224,11 @@ function createAAAFloraMaterial(sharedUniforms, { swayAmp = 0.048, tintMode = 'g
     uFlowerTint: { value: NATURAL_SEASONS.summer.flowerTint.clone() },
     uSnowColor: { value: NATURAL_SEASONS.summer.snowColor.clone() },
     uSnowAmount: { value: NATURAL_SEASONS.summer.snowAmount },
+    uSeasonTipB: { value: NATURAL_SEASONS.winter.grassTip.clone() },
+    uMossTintB: { value: NATURAL_SEASONS.winter.mossTint.clone() },
+    uFlowerTintB: { value: NATURAL_SEASONS.winter.flowerTint.clone() },
+    uSnowAmountB: { value: NATURAL_SEASONS.winter.snowAmount },
+    uFoldActive: sharedUniforms.uFoldActive,
     uTintMode: { value: tintMode === 'plume' ? 1.0 : tintMode === 'bell' ? 2.0 : tintMode === 'moss' ? 3.0 : 0.0 },
     uSunDir: sharedUniforms.uSunDir
   };
@@ -1251,30 +1273,40 @@ function createAAAFloraMaterial(sharedUniforms, { swayAmp = 0.048, tintMode = 'g
          uniform vec3 uFlowerTint;
          uniform vec3 uSnowColor;
          uniform float uSnowAmount;
+         uniform vec3 uSeasonTipB;
+         uniform vec3 uMossTintB;
+         uniform vec3 uFlowerTintB;
+         uniform float uSnowAmountB;
+         uniform float uFoldActive;
          uniform float uTintMode;
          uniform vec3 uSunDir;`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+         float fFold = smoothstep(-0.08, 0.08, vFloraWPos.x) * uFoldActive;
+         vec3 effTip = mix(uSeasonTip, uSeasonTipB, fFold);
+         vec3 effMoss = mix(uMossTint, uMossTintB, fFold);
+         vec3 effFlower = mix(uFlowerTint, uFlowerTintB, fFold);
+         float effSnow = mix(uSnowAmount, uSnowAmountB, fFold);
          float rootAo = mix(0.46, 1.0, smoothstep(0.0, 0.55, vBend));
          if (uTintMode > 0.5 && uTintMode < 1.5) {
            float isPlume = smoothstep(0.84, 0.94, diffuseColor.r);
-           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.18;
+           vec3 bladeCol = diffuseColor.rgb * effTip * 1.18;
            vec3 plumeCol = mix(vec3(0.95, 0.93, 0.86), uSnowColor, 0.25);
            diffuseColor.rgb = mix(bladeCol, plumeCol, isPlume) * rootAo;
          } else if (uTintMode > 1.5 && uTintMode < 2.5) {
            float isBell = smoothstep(0.86, 0.96, diffuseColor.r);
-           vec3 bladeCol = diffuseColor.rgb * uSeasonTip * 1.16;
-           diffuseColor.rgb = mix(bladeCol, uFlowerTint, isBell) * mix(0.66, 1.0, rootAo);
+           vec3 bladeCol = diffuseColor.rgb * effTip * 1.16;
+           diffuseColor.rgb = mix(bladeCol, effFlower, isBell) * mix(0.66, 1.0, rootAo);
          } else if (uTintMode > 2.5) {
            // 绒苔三叶簇：沉稳苍绿苔枕 + 底部 AO 暗化，杜绝荧光亮绿拼贴感
            float cushionAo = mix(0.54, 1.0, smoothstep(0.0, 0.42, vBend));
-           diffuseColor.rgb = diffuseColor.rgb * mix(uMossTint, uSeasonTip, 0.28) * 1.02 * cushionAo;
+           diffuseColor.rgb = diffuseColor.rgb * mix(effMoss, effTip, 0.28) * 1.02 * cushionAo;
          } else {
-           diffuseColor.rgb = diffuseColor.rgb * uSeasonTip * 1.18 * rootAo;
+           diffuseColor.rgb = diffuseColor.rgb * effTip * 1.18 * rootAo;
          }
-         diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, uSnowAmount * (0.28 + vBend * 0.42));`
+         diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, effSnow * (0.28 + vBend * 0.42));`
       )
       .replace(
         '#include <aomap_fragment>',
@@ -1415,7 +1447,8 @@ export function buildUniqueFloraSystem(seed, field, trail, biome, sharedUniforms
       bell: placements.bell.length,
       moss: placements.moss.length
     },
-    applySeason(sPal) {
+    applySeason(sPal, sPalB = null, snowBoost = 0) {
+      const bPal = sPalB || sPal;
       Object.values(layers).forEach((inst) => {
         const u = inst.material.userData?.floraUniforms;
         if (!u) return;
@@ -1423,7 +1456,11 @@ export function buildUniqueFloraSystem(seed, field, trail, biome, sharedUniforms
         u.uMossTint.value.copy(sPal.mossTint);
         u.uFlowerTint.value.copy(sPal.flowerTint);
         u.uSnowColor.value.copy(sPal.snowColor);
-        u.uSnowAmount.value = sPal.snowAmount;
+        u.uSnowAmount.value = Math.max(sPal.snowAmount, snowBoost);
+        if (u.uSeasonTipB) u.uSeasonTipB.value.copy(bPal.grassTip);
+        if (u.uMossTintB) u.uMossTintB.value.copy(bPal.mossTint);
+        if (u.uFlowerTintB) u.uFlowerTintB.value.copy(bPal.flowerTint);
+        if (u.uSnowAmountB) u.uSnowAmountB.value = Math.max(bPal.snowAmount, snowBoost);
       });
     },
     dispose() {

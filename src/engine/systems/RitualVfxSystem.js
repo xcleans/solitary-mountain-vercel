@@ -246,15 +246,41 @@ export class RitualVfxSystem {
   }
 
   _buildFoldSeamRing() {
-    const geo = new THREE.RingGeometry(2.15, 2.23, 64);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xf6d58e,
+    // 双季双缝流光星尘带：用贴合山脊中轴 (x ≈ 0) 的微光粒子帷幕替代旧版生硬金色几何圆环，柔和自然无违和圆圈
+    const cnt = 52;
+    const pos = new Float32Array(cnt * 3);
+    const cols = new Float32Array(cnt * 3);
+    const cGold = new THREE.Color(0xffe19c);
+    const cCyan = new THREE.Color(0x8ae9ff);
+    this._foldMoteSeeds = [];
+    for (let i = 0; i < cnt; i++) {
+      const t = i / (cnt - 1);
+      const z = (t * 2 - 1) * 1.95;
+      const archY = Math.cos((t - 0.5) * Math.PI) * 1.65 - 0.15 + ((i * 37) % 100) / 100 * 0.55;
+      const xOff = (((i * 29) % 100) / 100 - 0.5) * 0.16;
+      pos[i * 3] = xOff;
+      pos[i * 3 + 1] = archY;
+      pos[i * 3 + 2] = z;
+      const c = i % 3 === 0 ? cCyan : cGold;
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
+      this._foldMoteSeeds.push({ baseY: archY, z, xOff, ph: i * 0.67, sp: 0.7 + (i % 4) * 0.25 });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.14,
+      map: this.particleTex,
+      vertexColors: true,
       transparent: true,
       opacity: 0.0,
-      side: THREE.DoubleSide
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
     });
-    this.foldRing = new THREE.Mesh(geo, mat);
-    this.foldRing.rotation.y = Math.PI / 2;
+    this.foldRing = new THREE.Points(geo, mat);
+    this.foldRing.visible = false;
     this.rootGroup.add(this.foldRing);
   }
 
@@ -627,9 +653,21 @@ export class RitualVfxSystem {
 
     // 折缝环
     if (this.foldRing) {
-      const targetOp = foldActive ? 0.65 * mountainVis : 0;
+      const targetOp = foldActive ? 0.78 * mountainVis : 0;
       this.foldRing.material.opacity += (targetOp - this.foldRing.material.opacity) * 0.1;
-      this.foldRing.rotation.z += 0.008 * dir;
+      this.foldRing.visible = this.foldRing.material.opacity > 0.01;
+      if (this.foldRing.visible && this._foldMoteSeeds) {
+        const arr = this.foldRing.geometry.attributes.position.array;
+        for (let i = 0; i < this._foldMoteSeeds.length; i++) {
+          const sd = this._foldMoteSeeds[i];
+          const y = sd.baseY + Math.sin(time * sd.sp * dir + sd.ph) * 0.18;
+          const x = sd.xOff + Math.sin(y * 2.2 + time * 1.4) * 0.06;
+          arr[i * 3] = x;
+          arr[i * 3 + 1] = y;
+          arr[i * 3 + 2] = sd.z + Math.cos(time * 0.45 + sd.ph) * 0.06;
+        }
+        this.foldRing.geometry.attributes.position.needsUpdate = true;
+      }
     }
 
     // 蒲公英凝结与蓄力微颤

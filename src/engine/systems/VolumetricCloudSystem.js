@@ -615,11 +615,16 @@ export class VolumetricCloudSystem {
     prevTex?.dispose?.();
   }
 
-  syncPalette({ litCol, shadowCol, sunGlowCol, sunDir } = {}) {
+  syncPalette({ litCol, shadowCol, sunGlowCol, sunDir, densityMul } = {}) {
     if (litCol) this.uniforms.uColorLit.value.lerp(litCol, 0.12);
     if (shadowCol) this.uniforms.uColorShadow.value.lerp(shadowCol, 0.12);
     if (sunGlowCol) this.uniforms.uSunGlowCol.value.lerp(sunGlowCol, 0.12);
     if (sunDir) this.uniforms.uSunDir.value.copy(sunDir).normalize();
+    if (Number.isFinite(densityMul)) {
+      const base = this.mode === 'range' ? 0.94 : 1.04;
+      const target = base * densityMul;
+      this.uniforms.uDensityMul.value += (target - this.uniforms.uDensityMul.value) * 0.08;
+    }
   }
 
   update(time, _dir = 1, mountainVis = 1.0) {

@@ -475,68 +475,135 @@ export class MountainBiome {
     const stylePreset = ART_STYLE_PRESETS[styleKey];
     const isCosmicSkyStyle = styleKey === 'ethereal' || styleKey === 'natural';
     const sp = getStyleSeasonPalette(styleKey, seasonA.id);
+    const spB = getStyleSeasonPalette(styleKey, seasonB.id);
     const mountainFormIndex = FORM_MAP[state.mountainForm] ?? 0;
+    const todMode = state.timeOfDayOverride || 'auto';
+    const hasExplicitTod = todMode !== 'auto';
+    const isAuroraWeather = effectiveWeather === 'aurora';
+    const isSnowWeather = effectiveWeather === 'snow';
+    const isRainWeather = effectiveWeather === 'rain';
+    const isFogWeather = effectiveWeather === 'fog';
 
-    // 雾效与背景色
+    // 预分配复用临时颜色/向量（60fps 零 GC）
+    const tmpSkyTop = this._tmpSkyTop || (this._tmpSkyTop = new THREE.Color());
+    const tmpSkyMid = this._tmpSkyMid || (this._tmpSkyMid = new THREE.Color());
+    const tmpSkyBot = this._tmpSkyBot || (this._tmpSkyBot = new THREE.Color());
+    const tmpAux = this._tmpAuxCol || (this._tmpAuxCol = new THREE.Color());
+    const tmpAux2 = this._tmpAuxCol2 || (this._tmpAuxCol2 = new THREE.Color());
+    const tmpAux3 = this._tmpAuxCol3 || (this._tmpAuxCol3 = new THREE.Color());
+    const tmpSunPos = this._tmpSunPos || (this._tmpSunPos = new THREE.Vector3());
+
+    // 雾效与背景色（所有画风均响应独立天气与昼夜天象）
     const fogBase = isCosmicSkyStyle
-      ? (effectiveWeather === 'fog' ? 0.038 : (effectiveWeather === 'rain' ? 0.022 : (effectiveWeather === 'snow' ? 0.015 : 0.0085)))
-      : (effectiveWeather === 'fog' ? 0.022 : 0.0042);
+      ? (isFogWeather ? 0.046 : (isRainWeather ? 0.026 : (isSnowWeather ? 0.018 : (effectiveWeather === 'clear' ? 0.0055 : 0.009))))
+      : (isFogWeather ? 0.032 : (isRainWeather ? 0.018 : (isSnowWeather ? 0.012 : 0.0045)));
     const fogTarget = fogBase * (1 - deepSpaceBlend * 0.96);
-    this.scene.fog.density += (fogTarget - this.scene.fog.density) * 0.06;
-    if (deepSpaceBlend > 0.5) {
-      this.scene.fog.color.set('#040710');
-    } else if (isCosmicSkyStyle) {
-      this.scene.fog.color.set(tod.skyMid);
-    } else {
-      this.scene.fog.color.setHex(sp.fogCol ?? stylePreset.fogCol);
+    this.scene.fog.density += (fogTarget - this.scene.fog.density) * 0.07;
+
+    tmpSkyTop.set(tod.skyTop);
+    tmpSkyMid.set(tod.skyMid);
+    tmpSkyBot.set(tod.skyBot);
+    if (isRainWeather) {
+      tmpSkyTop.lerp(tmpAux.setHex(0x162230), 0.38);
+      tmpSkyMid.lerp(tmpAux.setHex(0x243445), 0.36);
+      tmpSkyBot.lerp(tmpAux.setHex(0x3a4d5e), 0.34);
+    } else if (isFogWeather) {
+      tmpSkyMid.lerp(tmpAux.setHex(0x88a4b8), 0.28);
+      tmpSkyBot.lerp(tmpAux.setHex(0xb8cddb), 0.34);
+    } else if (isAuroraWeather) {
+      tmpSkyTop.lerp(tmpAux.setHex(0x040b1a), 0.62);
+      tmpSkyMid.lerp(tmpAux.setHex(0x091c30), 0.56);
+      tmpSkyBot.lerp(tmpAux.setHex(0x0e2a3d), 0.45);
     }
 
     // 共享生态着色器 Uniform
     const u = this.shaderUniforms;
     u.uStyleMode.value = stylePreset.mode;
     if (u.uMountainForm) u.uMountainForm.value = mountainFormIndex;
-    u.uSnowLineOffset.value = sp.snowLineOffset;
+    const snowOffA = isSnowWeather ? Math.min(sp.snowLineOffset, -0.52) : sp.snowLineOffset;
+    const snowOffB = isSnowWeather ? Math.min(spB.snowLineOffset, -0.52) : spB.snowLineOffset;
+    u.uSnowLineOffset.value = snowOffA;
+    if (u.uSnowLineOffsetB) u.uSnowLineOffsetB.value = snowOffB;
     u.uMobile.value = this.isMobile ? 1.0 : 0.0;
     u.uMountainVis.value = mountainVis;
     u.uDeepSpaceBlend.value = deepSpaceBlend;
     u.uTopColorA.value.setHex(seasonA.topHex);
     u.uRockColorA.value.setHex(seasonA.rockHex);
     u.uTopColorB.value.setHex(seasonB.topHex);
-    u.uMidColorB.value.setHex(seasonB.midHex);
     u.uRockColorB.value.setHex(seasonB.rockHex);
     u.uFoldActive.value += ((state.foldActive ? 1 : 0) - u.uFoldActive.value) * 0.1;
     u.uTime.value = state.time;
     u.uBreath.value = breathMain;
 
+    const cloudDensityTarget = isFogWeather ? 1.58 : (isRainWeather ? 1.24 : (isSnowWeather ? 1.12 : (effectiveWeather === 'clear' ? 0.74 : 0.96)));
+    if (u.uCloudDensityMul) u.uCloudDensityMul.value = cloudDensityTarget;
+    if (u.uCloudGlowCol) {
+      u.uCloudGlowCol.value.setHex(isAuroraWeather ? 0x6fffe0 : (tod.cloudGlowHex ?? 0xfff1d6));
+    }
+
     if (isCosmicSkyStyle) {
       u.uMidColorA.value.setHex(styleKey === 'natural' ? (sp.meadow ?? seasonA.midHex) : seasonA.midHex);
-      u.uSkyZenith.value.set(tod.skyTop);
-      u.uSkyMid.value.set(tod.skyMid);
-      u.uSkyHorizon.value.set(tod.skyBot);
+      u.uMidColorB.value.setHex(styleKey === 'natural' ? (spB.meadow ?? seasonB.midHex) : seasonB.midHex);
+      u.uSkyZenith.value.copy(tmpSkyTop);
+      u.uSkyMid.value.copy(tmpSkyMid);
+      u.uSkyHorizon.value.copy(tmpSkyBot);
       u.uTreeColA.value.setHex(seasonA.midHex).multiplyScalar(0.68);
       u.uTreeColB.value.setHex(seasonA.treeHex);
+      if (u.uTreeColAB) u.uTreeColAB.value.setHex(seasonB.midHex).multiplyScalar(0.68);
+      if (u.uTreeColBB) u.uTreeColBB.value.setHex(seasonB.treeHex);
       const grassMixHex = seasonA.id === 'winter' ? 0xe8f4ff : (seasonA.id === 'autumn' ? 0xf5b962 : 0xb8f5c8);
-      u.uGrassTipCol.value.setHex(seasonA.treeHex).lerp(new THREE.Color(grassMixHex), 0.36);
+      const grassMixHexB = seasonB.id === 'winter' ? 0xe8f4ff : (seasonB.id === 'autumn' ? 0xf5b962 : 0xb8f5c8);
+      u.uGrassTipCol.value.setHex(seasonA.treeHex).lerp(tmpAux.setHex(grassMixHex), 0.36);
+      if (u.uGrassTipColB) u.uGrassTipColB.value.setHex(seasonB.treeHex).lerp(tmpAux.setHex(grassMixHexB), 0.36);
       u.uFlowerCol.value.setHex(seasonA.particleHex || 0x9bf6ff);
+      if (u.uFlowerColB) u.uFlowerColB.value.setHex(seasonB.particleHex || 0xffb570);
       u.uVeinCol.value.setHex(seasonA.leyHex);
       u.uRimCol.value.setHex(seasonA.leyHex);
       u.uWaterDeepCol.value.setHex(seasonA.id === 'winter' ? 0x1d4d73 : 0x0f5169);
       u.uWaterFoamCol.value.setHex(seasonA.id === 'winter' ? 0xe6f6ff : 0xc8f7ff);
-      u.uMistColA.value.setHex(seasonA.topHex);
-      u.uMistColB.value.set(tod.skyBot);
+
+      tmpAux.setHex(hasExplicitTod ? (tod.cloudLitHex ?? 0xf4f8fc) : seasonA.topHex).lerp(tmpAux3.setHex(0xf4f8fc), 0.35);
+      tmpAux2.set(hasExplicitTod ? (tod.cloudShadowHex ?? 0x567798) : tod.skyBot);
+      if (isRainWeather) {
+        tmpAux.lerp(tmpAux3.setHex(0x9fb4c7), 0.48);
+        tmpAux2.lerp(tmpAux3.setHex(0x283a4d), 0.52);
+      } else if (isAuroraWeather) {
+        tmpAux.lerp(tmpAux3.setHex(0x9ef5e2), 0.24);
+        tmpAux2.lerp(tmpAux3.setHex(0x162a42), 0.48);
+      }
+      u.uMistColA.value.copy(tmpAux);
+      u.uMistColB.value.copy(tmpAux2);
     } else {
       u.uMidColorA.value.setHex(sp.meadow ?? stylePreset.meadow);
-      u.uSkyZenith.value.setHex(sp.zenith ?? stylePreset.zenith);
-      u.uSkyMid.value.setHex(sp.mid ?? stylePreset.mid);
-      u.uSkyHorizon.value.setHex(sp.horizon ?? stylePreset.horizon);
+      u.uMidColorB.value.setHex(spB.meadow ?? seasonB.midHex);
+      // 水墨 / 唯美日漫在用户手动选昼夜或极光时自然叠入对应天光色盘，避免昼夜/天气组合“看不出变化”
+      const styleTodBlend = isAuroraWeather ? 0.62 : (hasExplicitTod ? (todMode === 'night' ? 0.80 : 0.64) : 0.0);
+      u.uSkyZenith.value.setHex(sp.zenith ?? stylePreset.zenith).lerp(tmpSkyTop, styleTodBlend);
+      u.uSkyMid.value.setHex(sp.mid ?? stylePreset.mid).lerp(tmpSkyMid, styleTodBlend);
+      u.uSkyHorizon.value.setHex(sp.horizon ?? stylePreset.horizon).lerp(tmpSkyBot, styleTodBlend);
+      if (isRainWeather && !hasExplicitTod) {
+        u.uSkyZenith.value.lerp(tmpAux.setHex(0x2c3c4c), 0.35);
+        u.uSkyMid.value.lerp(tmpAux.setHex(0x4a5d6e), 0.32);
+        u.uSkyHorizon.value.lerp(tmpAux.setHex(0x708494), 0.28);
+      }
       u.uTreeColA.value.setHex(sp.treeA ?? 0x1b4d44);
       u.uTreeColB.value.setHex(sp.treeB ?? 0x3b8a6b);
+      if (u.uTreeColAB) u.uTreeColAB.value.setHex(spB.treeA ?? 0x5c3626);
+      if (u.uTreeColBB) u.uTreeColBB.value.setHex(spB.treeB ?? 0xd97d48);
       u.uGrassTipCol.value.setHex(sp.grassTip ?? stylePreset.grassTip);
+      if (u.uGrassTipColB) u.uGrassTipColB.value.setHex(spB.grassTip ?? seasonB.topHex);
       u.uFlowerCol.value.setHex(sp.flower ?? stylePreset.flower);
+      if (u.uFlowerColB) u.uFlowerColB.value.setHex(spB.flower ?? seasonB.particleHex);
       u.uWaterDeepCol.value.setHex(sp.waterDeep ?? stylePreset.waterDeep);
       u.uWaterFoamCol.value.setHex(sp.waterFoam ?? stylePreset.waterFoam);
-      u.uMistColA.value.setHex(sp.mistA ?? stylePreset.mistA);
-      u.uMistColB.value.setHex(sp.mistB ?? stylePreset.mistB);
+      u.uMistColA.value.setHex(sp.mistA ?? stylePreset.mistA).lerp(tmpAux.setHex(tod.cloudLitHex ?? 0xf4f8fc), styleTodBlend * 0.78);
+      u.uMistColB.value.setHex(sp.mistB ?? stylePreset.mistB).lerp(tmpAux.setHex(tod.cloudShadowHex ?? 0x567798), styleTodBlend * 0.78);
+    }
+
+    if (deepSpaceBlend > 0.5) {
+      this.scene.fog.color.set('#040710');
+    } else {
+      this.scene.fog.color.copy(u.uSkyMid.value);
     }
 
     this.ecologySystem?.update({
@@ -547,18 +614,31 @@ export class MountainBiome {
       flowerHex: sp.flower || seasonA.particleHex || 0x9bf6ff
     });
     this.mossEcology?.update({
-      seasonId: seasonA.id,
+      seasonId: isSnowWeather ? 'winter' : seasonA.id,
       mountainVis,
       ageLevel: state.ageLevel || 0
     });
 
-    hemiLight.color.setHex(isCosmicSkyStyle ? seasonA.ambientHex : 0xeaf4ff);
-    sunLight.color.setHex(isCosmicSkyStyle ? tod.sunHex : 0xfff5e4);
-    const weatherDim = effectiveWeather === 'rain' ? 0.78 : (effectiveWeather === 'fog' ? 0.84 : 1.0);
-    sunLight.intensity = (isCosmicSkyStyle ? tod.sunInt : 2.15) * weatherDim * (0.95 + breathMain * 0.08);
+    // 动态太阳方位（晨曦东升 / 正午高悬 / 薄暮西沉 / 极夜冷月）对全部 4 种画风生效
+    const azOff = this._activeBiome?.sunAzimuthOffset || 0;
+    const ca = Math.cos(azOff), sa = Math.sin(azOff);
+    const sd = tod.sunDir || [0.52, 0.72, 0.45];
+    tmpSunPos.set((sd[0] * ca - sd[2] * sa) * 6.8, sd[1] * 6.8, (sd[0] * sa + sd[2] * ca) * 6.8);
+    sunLight.position.lerp(tmpSunPos, 0.14);
+    u.uSunDir?.value?.copy(sunLight.position).normalize();
+
+    const weatherDim = isRainWeather ? 0.74 : (isFogWeather ? 0.84 : (isAuroraWeather ? 0.78 : 1.0));
+    const isNightLike = todMode === 'night' || (todMode === 'auto' && isAuroraWeather);
+    const isDuskOrDawn = todMode === 'dusk' || todMode === 'dawn';
+
+    hemiLight.color.setHex(isCosmicSkyStyle || hasExplicitTod || isAuroraWeather ? (tod.ambientHex ?? seasonA.ambientHex) : 0xeaf4ff);
+    sunLight.color.setHex(isCosmicSkyStyle || hasExplicitTod || isAuroraWeather ? tod.sunHex : 0xfff5e4);
+    sunLight.intensity = (isCosmicSkyStyle || hasExplicitTod || isAuroraWeather ? tod.sunInt : 2.20) * weatherDim * (0.95 + breathMain * 0.08);
 
     const isNaturalActive = styleKey === 'natural' && deepSpaceBlend < 0.72;
     const natSeason = NATURAL_SEASONS[seasonA.id] || NATURAL_SEASONS.summer;
+    const natSeasonB = NATURAL_SEASONS[seasonB.id] || NATURAL_SEASONS.winter;
+    const weatherSnowFloor = isSnowWeather ? 0.88 : 0.0;
     if (isNaturalActive) {
       if (!this._naturalEnvMap && !this._hdriLoading) {
         this._hdriLoading = true;
@@ -566,11 +646,10 @@ export class MountainBiome {
           this._naturalEnvMap = env;
         });
       }
-      const isNight = state.timeOfDayOverride === 'night' || (state.timeOfDayOverride === 'auto' && (new Date().getHours() >= 20 || new Date().getHours() < 5));
-      const isDuskOrDawn = state.timeOfDayOverride === 'dusk' || state.timeOfDayOverride === 'dawn';
-      const envScale = isNight ? 0.42 : (isDuskOrDawn ? 0.65 : 0.88);
+      const isNight = isNightLike || (todMode === 'auto' && (new Date().getHours() >= 20 || new Date().getHours() < 5));
+      const envScale = isNight ? 0.36 : (isDuskOrDawn ? 0.62 : (todMode === 'noon' ? 1.02 : 0.86));
       this.scene.environment = this._naturalEnvMap || null;
-      this.scene.environmentIntensity = (1 - deepSpaceBlend) * envScale * (mountainFormIndex >= 3 ? 1.25 : 1.0);
+      this.scene.environmentIntensity = (1 - deepSpaceBlend) * envScale * weatherDim * (mountainFormIndex >= 3 ? 1.25 : 1.0);
 
       if (this.mountainMesh && this.aaaMountainMaterial && this.mountainMesh.material !== this.aaaMountainMaterial) {
         this.mountainMesh.material = this.aaaMountainMaterial;
@@ -585,12 +664,17 @@ export class MountainBiome {
         tu.uMossTint.value.copy(natSeason.mossTint);
         tu.uLawnTint.value.copy(natSeason.lawnTint);
         tu.uSnowColor.value.copy(natSeason.snowColor);
-        tu.uSnowAmount.value = effectiveWeather === 'snow' ? Math.max(natSeason.snowAmount, 0.78) : natSeason.snowAmount;
-        tu.uSnowLine.value = effectiveWeather === 'snow' ? Math.min(natSeason.snowLine, 0.38) : natSeason.snowLine;
+        tu.uSnowAmount.value = Math.max(natSeason.snowAmount, weatherSnowFloor);
+        tu.uSnowLine.value = isSnowWeather ? Math.min(natSeason.snowLine, 0.28) : natSeason.snowLine;
+        if (tu.uMossTintB) tu.uMossTintB.value.copy(natSeasonB.mossTint);
+        if (tu.uLawnTintB) tu.uLawnTintB.value.copy(natSeasonB.lawnTint);
+        if (tu.uSnowColorB) tu.uSnowColorB.value.copy(natSeasonB.snowColor);
+        if (tu.uSnowAmountB) tu.uSnowAmountB.value = Math.max(natSeasonB.snowAmount, weatherSnowFloor);
+        if (tu.uSnowLineB) tu.uSnowLineB.value = isSnowWeather ? Math.min(natSeasonB.snowLine, 0.28) : natSeasonB.snowLine;
         tu.uWaterDeep.value.copy(natSeason.waterDeep);
         if (tu.uRainWetness) {
-          const targetWet = effectiveWeather === 'rain' ? 0.92 : (effectiveWeather === 'fog' ? 0.52 : (effectiveWeather === 'snow' ? 0.24 : 0.22));
-          tu.uRainWetness.value += (targetWet - tu.uRainWetness.value) * 0.06;
+          const targetWet = isRainWeather ? 0.95 : (isFogWeather ? 0.56 : (isSnowWeather ? 0.24 : 0.20));
+          tu.uRainWetness.value += (targetWet - tu.uRainWetness.value) * 0.08;
         }
         if (tu.uMountainForm) tu.uMountainForm.value = mountainFormIndex;
       }
@@ -602,16 +686,10 @@ export class MountainBiome {
       sunLight.castShadow = !this.isMobile && deepSpaceBlend < 0.45;
       if (gtaoPass) gtaoPass.enabled = !this.isMobile && deepSpaceBlend < 0.35;
 
-      const azOff = this._activeBiome?.sunAzimuthOffset || 0;
-      const ca = Math.cos(azOff), sa = Math.sin(azOff);
-      const sunElev = isDuskOrDawn ? 2.6 : (isNight ? 5.2 : 4.6);
-      sunLight.position.set(5.4 * ca - 4.0 * sa, sunElev, 5.4 * sa + 4.0 * ca);
-      u.uSunDir?.value?.copy(sunLight.position).normalize();
-      sunLight.color.setHex(tod.sunHex);
-      sunLight.intensity = Math.max(1.35, tod.sunInt * 1.18) * weatherDim * (0.95 + breathMain * 0.06);
-      hemiLight.color.setHex(isNight ? 0x6c8cc4 : (isDuskOrDawn ? 0xd9a896 : 0xb4d8f5));
-      hemiLight.groundColor.setHex(isNight ? 0x162030 : 0x364730);
-      hemiLight.intensity = isNight ? 0.56 : 0.72;
+      sunLight.intensity = Math.max(1.05, tod.sunInt * 1.18) * weatherDim * (0.95 + breathMain * 0.06);
+      hemiLight.color.setHex(isNight ? 0x5878b5 : (isDuskOrDawn ? (tod.ambientHex ?? 0xe0a28c) : (todMode === 'noon' ? 0xd2edff : 0xb4d8f5)));
+      hemiLight.groundColor.setHex(isNight ? 0x101828 : (isDuskOrDawn ? 0x3b2a2c : 0x364730));
+      hemiLight.intensity = isNight ? 0.46 : (todMode === 'noon' ? 0.84 : 0.70);
     } else {
       if (this.scene.environment) this.scene.environment = null;
       if (this.mountainMesh && this.mountainMesh.material !== this.mountainMaterial) {
@@ -626,11 +704,12 @@ export class MountainBiome {
       this.ecologySystem?.setStylizedTreesVisible?.(true);
       sunLight.castShadow = false;
       if (gtaoPass) gtaoPass.enabled = false;
+      hemiLight.intensity = isNightLike ? 0.52 : 0.78;
     }
 
     if (this.aaaFlora) {
       this.aaaFlora.group.visible = mountainVis > 0.03;
-      this.aaaFlora.applySeason(natSeason);
+      this.aaaFlora.applySeason(natSeason, natSeasonB, weatherSnowFloor);
     }
 
     const windBoost = Math.max(0, Math.min(1, Number(state.windBoost || 0)));

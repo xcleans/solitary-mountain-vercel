@@ -991,13 +991,18 @@ export class ThreeWebGLRenderer {
           uniform float uTime;
           uniform float uSeed;
           varying vec2 vUv;
+          varying float vFacing;
           void main() {
             vUv = uv;
             vec3 p = position;
             float wave = sin(p.x * 0.24 + uTime * 0.42 + uSeed) * 0.62 + cos(p.x * 0.48 - uTime * 0.30 + uSeed * 1.3) * 0.32;
             p.z += wave * (0.30 + uv.y * 0.95);
             p.y += sin(p.x * 0.16 + uTime * 0.24 + uSeed) * 0.24;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+            vec4 worldPos = modelMatrix * vec4(p, 1.0);
+            vec3 worldN = normalize(mat3(modelMatrix) * normal);
+            vec3 viewDir = normalize(cameraPosition - worldPos.xyz);
+            vFacing = abs(dot(worldN, viewDir));
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -1008,6 +1013,7 @@ export class ThreeWebGLRenderer {
           uniform vec3 uColMid;
           uniform vec3 uColHigh;
           varying vec2 vUv;
+          varying float vFacing;
           float aHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float aNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -1015,7 +1021,9 @@ export class ThreeWebGLRenderer {
             return mix(mix(aHash(i), aHash(i + vec2(1,0)), f.x), mix(aHash(i + vec2(0,1)), aHash(i + vec2(1,1)), f.x), f.y);
           }
           void main() {
-            float xEdge = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
+            float xEdge = smoothstep(0.0, 0.24, vUv.x) * (1.0 - smoothstep(0.76, 1.0, vUv.x));
+            // 掠射角柔化：彻底消除极光绸带弯折切线处的竖向锐利折边线
+            float grazingSoft = smoothstep(0.06, 0.36, vFacing);
             // 清晰跃动的竖向磁感线光柱 + 绸带褶皱
             float fold = sin(vUv.x * 14.0 + uTime * 0.34 + uSeed) * 0.5 + 0.5;
             float fineRays = aNoise(vec2(vUv.x * 46.0 + uTime * 0.16 + uSeed, vUv.y * 1.6 - uTime * 0.22)) * 0.58
@@ -1028,7 +1036,7 @@ export class ThreeWebGLRenderer {
             col = mix(col, uColHigh, smoothstep(0.44, 0.88, vUv.y));
             col += uColLow * lowRim * 0.55;
             float shimmer = 0.78 + 0.32 * sin(vUv.x * 42.0 - uTime * 1.8 + uSeed);
-            float alpha = xEdge * verticalProfile * (0.28 + 1.05 * pillars) * shimmer * uOpacity;
+            float alpha = xEdge * grazingSoft * verticalProfile * (0.28 + 1.05 * pillars) * shimmer * uOpacity;
             if (alpha < 0.004) discard;
             gl_FragColor = vec4(col * (1.18 + pillars * 0.65), alpha);
           }

@@ -8,7 +8,7 @@ import { DAYTIME_LABELS, getSeasonProfile, WEATHER_LABELS } from '../engine/seas
 import { getLang, t } from '../i18n/index.js';
 import { activateCollectorCode, getCollectorStatus, isCollectorUnlocked } from './collector.js';
 import { buildEncryptedSnapshot, getOrCreateRecoveryKey, sha256Hex } from './genesis.js';
-import { dissolveElementToStars, pulseOrbitRingFX } from './starDissolve.js';
+import { dissolveElementToStars, materializeElementFromStars, pulseOrbitRingFX } from './starDissolve.js';
 
 export function createSettingsUI(deps) {
   const {
@@ -708,11 +708,19 @@ export function createSettingsUI(deps) {
 
   const orbitCompassEl = document.getElementById('orbitCompass');
   const orbitCoreBtn = document.getElementById('orbitCoreBtn');
+  function dissolveOrbitSats() {
+    if (!orbitCompassEl?.classList.contains('open')) return;
+    orbitCompassEl.querySelectorAll('.orbit-sat').forEach((sat) => dissolveElementToStars(sat, { style: 'sat' }));
+  }
   if (orbitCoreBtn && orbitCompassEl) {
     orbitCoreBtn.onclick = (e) => {
       e.stopPropagation();
       const willOpen = !orbitCompassEl.classList.contains('open');
+      if (!willOpen) dissolveOrbitSats();
       orbitCompassEl.classList.toggle('open', willOpen);
+      if (willOpen) {
+        orbitCompassEl.querySelectorAll('.orbit-sat').forEach((sat) => materializeElementFromStars(sat, { style: 'sat' }));
+      }
       pulseOrbitRingFX(orbitCoreBtn, willOpen);
       audio.playChime(willOpen ? 528 : 392);
       wakeHud();
@@ -720,6 +728,7 @@ export function createSettingsUI(deps) {
     document.addEventListener('pointerdown', (e) => {
       if (!orbitCompassEl.contains(e.target) && orbitCompassEl.classList.contains('open')) {
         pulseOrbitRingFX(orbitCoreBtn, false);
+        dissolveOrbitSats();
         orbitCompassEl.classList.remove('open');
       }
     });
@@ -729,6 +738,7 @@ export function createSettingsUI(deps) {
   if (settingsBtnEl) {
     settingsBtnEl.onclick = (e) => {
       e.stopPropagation();
+      dissolveOrbitSats();
       orbitCompassEl?.classList.remove('open');
       if (isDrawerOpen()) closeDrawer();
       else openSettingsModal('sky');

@@ -29,7 +29,7 @@ import { createMorningMailUI } from './ui/morningMail.js';
 import { createRitualsUI } from './ui/rituals.js';
 import { createSculptToolbar } from './ui/sculptToolbar.js';
 import { createSettingsUI } from './ui/settingsModal.js';
-import { dissolveElementToStars, pulseOrbitRingFX, setStarDissolveContextProvider } from './ui/starDissolve.js';
+import { dissolveElementToStars, pulseOrbitRingFX, setStarDissolveContextProvider, watchStarMaterialize } from './ui/starDissolve.js';
 
 const api = new FuShanApiClient();
 const audio = new AmbientSoundscape();
@@ -249,8 +249,8 @@ function openModal(html) {
 function closeModal() {
   const mask = document.getElementById('modalMask');
   if (mask?.classList.contains('open')) {
-    const card = mask.querySelector('.modal-card') || mask;
-    dissolveElementToStars(card, { style: 'card', count: 38 });
+    const card = mask.querySelector('.modal') || mask;
+    dissolveElementToStars(card, { style: 'card', count: 70 });
   }
   mask?.classList.remove('open');
 }
@@ -764,6 +764,24 @@ try {
     artStyle: state.artStyle || 'natural'
   }));
 
+  // 所有二级浮卡 / 底栏 / 抽屉 / 弹窗：由隐藏变为可见时自动「星尘合成」
+  {
+    const isShown = (el) => el.style.display !== 'none' && getComputedStyle(el).display !== 'none';
+    FLOATING_DISMISS_IDS.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) watchStarMaterialize(el, isShown, { style: 'card' });
+    });
+    const drawer = document.getElementById('starDrawer');
+    if (drawer) watchStarMaterialize(drawer, (el) => el.classList.contains('open'), { style: 'drawer' });
+    const modalMaskEl = document.getElementById('modalMask');
+    if (modalMaskEl) {
+      watchStarMaterialize(modalMaskEl, (el) => el.classList.contains('open'), {
+        style: 'card',
+        target: () => modalMaskEl.querySelector('.modal')
+      });
+    }
+  }
+
   function dismissFloatingCards(exceptId = null) {
     FLOATING_DISMISS_IDS.forEach((id) => {
       if (id === exceptId) return;
@@ -793,6 +811,7 @@ try {
     }
     if (!inCompass && orbitCompassEl?.classList.contains('open')) {
       pulseOrbitRingFX(document.getElementById('orbitCoreBtn'), false);
+      orbitCompassEl.querySelectorAll('.orbit-sat').forEach((sat) => dissolveElementToStars(sat, { style: 'sat' }));
       orbitCompassEl.classList.remove('open');
     }
     if (!inFloating && !inStarDock && !inMorningBtn && !inDrawer && !inCompass) {
@@ -1186,6 +1205,7 @@ if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
   starCardEl.className = 'star-info-card glass';
   starCardEl.style.display = 'none';
   document.body.appendChild(starCardEl);
+  watchStarMaterialize(starCardEl, (el) => el.style.display !== 'none', { style: 'card' });
 
   let lastPickedStar = null;
 

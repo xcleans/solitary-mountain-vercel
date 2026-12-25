@@ -108,11 +108,12 @@ assert.equal(starSys._hygUniforms.uTwinkleStrength.value, 0, 'Twinkle should dec
 // 回到观星视角测试点星拾取
 starSys.update({ dt: 0.016, time: 1.0, baseStarOpacity: 0.95, deepSpaceBlend: 0.0, stargazeBlend: 1.0, pixelRatio: 1, camera: cam });
 const mockDom = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) };
+starSys.pickStarAt(640, 360, cam, mockDom); // V8 JIT warmup
 const t0 = performance.now();
 const picked = starSys.pickStarAt(640, 360, cam, mockDom);
 const pickMs = performance.now() - t0;
 assert(picked && picked.hip === 32349, `Expected Sirius picked at center, got ${picked?.en}`);
-assert(pickMs < 5, `Pick took too long: ${pickMs.toFixed(3)}ms`);
+assert(pickMs < 2, `Pick took too long: ${pickMs.toFixed(3)}ms`);
 starSys.dispose();
 console.log(`[PASS] 3. RealStarfieldSystem 物理闪烁衰减、现代/东方连线、亮星拾取 (${picked.zh}/${picked.en}, ${pickMs.toFixed(3)}ms) 通过`);
 

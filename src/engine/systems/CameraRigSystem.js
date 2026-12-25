@@ -74,12 +74,13 @@ export class CameraRigSystem {
     this.immersionPitch = Math.max(-0.38, Math.min(1.18, this.immersionPitch + dPitch));
   }
 
-  // 姿势 2：山巅仰望观星模式
-  enterStargaze({ x = 0.26, y = 1.95, z = 0.34, yaw = null } = {}) {
+  // 姿势 2：山巅仰望观星模式（落位于山巅肩脊微侧，底部 1/5 留出山巅与云海暗剪影，上方 4/5 完整深空天穹）
+  enterStargaze({ x = 1.05, y = 1.85, z = 1.25, yaw = null } = {}) {
     this.immersionTarget = 0.0;
-    this.stargazeAnchor.set(x, y + 0.32, z);
-    if (Number.isFinite(yaw)) this.stargazeYaw = yaw;
-    this.stargazePitch = 0.54;
+    this.stargazeAnchor.set(x, y - 0.14, z);
+    // 默认朝向越过主峰峰顶并面向人马/天鹅银河与大熊/北冕星空
+    this.stargazeYaw = Number.isFinite(yaw) ? yaw : Math.atan2(-x, -z);
+    this.stargazePitch = 0.36;
     this.stargazeFovTarget = 54;
     this.stargazeTarget = 1.0;
   }

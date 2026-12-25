@@ -83,9 +83,9 @@ void main() {
   vec4 mvPos = modelViewMatrix * vec4(mappedPos, 1.0);
   gl_Position = projectionMatrix * mvPos;
 
-  // 真实视星等光度映射（每差 1 等亮度差 2.512x，压缩至 HDR 观感曲线）
-  float flux = pow(10.0, -0.34 * (aMag - 1.2));
-  float bright = clamp(flux * uMinMagBoost, 0.06, 2.8);
+  // 真实视星等光度映射（HDR 胶片压缩曲线：确保 1~6 等星针尖清澈、银河星云繁密璀璨）
+  float flux = pow(10.0, -0.22 * (aMag - 2.6));
+  float bright = clamp(flux * uMinMagBoost, 0.16, 3.1);
 
   // 物理大气闪烁（近山/仰望天穹时微弱呼吸闪烁，拉远至深空时平滑归零）
   float tw1 = sin(uTime * (2.1 + fract(aSeed * 13.7) * 2.4) + aSeed * 62.83);
@@ -103,12 +103,12 @@ void main() {
   vColor = bvToBlackbody(aBv);
   vBrightness = bright;
 
-  float baseSize = mix(1.45, 5.2, smoothstep(8.5, -0.8, aMag));
-  float spikePad = spikeFactor * 16.0;
+  float baseSize = mix(1.95, 6.2, smoothstep(9.5, -0.8, aMag));
+  float spikePad = spikeFactor * 18.0;
   float sizePx = (baseSize + spikePad) * uPixelRatio * uFovScale * uPointScale;
   // 3D 视差近邻星微微增大
   float distFactor = mix(1.0, clamp(260.0 / max(24.0, -mvPos.z), 0.72, 2.4), uParallaxBlend);
-  gl_PointSize = clamp(sizePx * distFactor, 1.0, 44.0 * uPixelRatio);
+  gl_PointSize = clamp(sizePx * distFactor, 1.35, 48.0 * uPixelRatio);
 }
 `;
 
@@ -127,9 +127,9 @@ void main() {
   if (r > 0.5) discard;
 
   // 1) 暗星极锐针尖核心；亮星中心白炽过曝 + 外晕柔和黑体色温
-  float coreSharpness = mix(24.0, 72.0, vSpike);
+  float coreSharpness = mix(11.5, 54.0, vSpike);
   float core = exp(-r * r * coreSharpness);
-  float halo = exp(-r * r * mix(10.5, 16.0, vSpike)) * mix(0.28, 0.58, vSpike);
+  float halo = exp(-r * r * mix(6.8, 14.0, vSpike)) * mix(0.36, 0.62, vSpike);
 
   // 2) 仅一等亮星 (mag < 1.5) 叠加极克制艾里斑环 + 旋转 18° 柔和十字衍射芒
   float airy = 0.0;
@@ -225,18 +225,17 @@ void main() {
   float dustDetail = smoothstep(0.32, 0.76, fbm(d * 13.5 + vec3(9.1, 2.4, -3.5)));
   float darkDust = clamp(riftCore * (0.48 + 0.52 * riftZone) * (0.55 + 0.65 * dustDetail), 0.0, 0.86);
 
-  // 胶片级银心暖金 + 外旋臂冷蓝灰层次
-  vec3 coreWarm = vec3(0.30, 0.25, 0.20);
-  vec3 armCool = vec3(0.11, 0.16, 0.26);
-  vec3 mwCol = mix(armCool, coreWarm, pow(coreDir, 1.6) * exp(-pow(galLat / 0.17, 2.0)));
+  // 胶片级银心暖金 + 外旋臂冷蓝灰层次（克制曝光、暗尘裂谷对比鲜明）
+  vec3 coreWarm = vec3(0.46, 0.37, 0.28);
+  vec3 armCool = vec3(0.18, 0.27, 0.42);
+  vec3 mwCol = mix(armCool, coreWarm, pow(coreDir, 1.5) * exp(-pow(galLat / 0.18, 2.0)));
 
-  float lum = band * (0.52 + 0.58 * cloud) * (0.75 + 0.35 * fine) * (1.0 - darkDust);
+  float lum = band * (0.56 + 0.62 * cloud) * (0.76 + 0.36 * fine) * (1.0 - darkDust);
   // 银核人马座柔光增强
-  float bulge = exp(-pow(galLat / 0.18, 2.0)) * pow(max(0.0, galX), 3.0) * 0.42 * (1.0 - darkDust * 0.72);
+  float bulge = exp(-pow(galLat / 0.19, 2.0)) * pow(max(0.0, galX), 2.8) * 0.58 * (1.0 - darkDust * 0.74);
   vec3 col = mwCol * (lum + bulge) * uOpacity;
 
-  // 在暗尘带边缘保留微弱深空冷暗质感
-  float alpha = clamp((lum + bulge) * 0.72 * uOpacity, 0.0, 0.68);
+  float alpha = clamp((lum + bulge) * 0.85 * uOpacity, 0.0, 0.82);
   if (alpha < 0.003) discard;
   gl_FragColor = vec4(col, alpha);
 }
@@ -524,7 +523,7 @@ export class RealStarfieldSystem {
 
   _mountGaiaCatalog(parsed) {
     if (this._gaiaPoints) { disposeObject(this._gaiaPoints); this.group.remove(this._gaiaPoints); }
-    const { pts, uniforms } = this._buildStarPoints(parsed, { pointScale: 0.72, minMagBoost: 0.62, renderOrder: -10 });
+    const { pts, uniforms } = this._buildStarPoints(parsed, { pointScale: 0.78, minMagBoost: 0.88, renderOrder: -10 });
     this._gaiaPoints = pts;
     this._gaiaUniforms = uniforms;
     this.group.add(pts);

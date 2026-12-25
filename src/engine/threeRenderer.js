@@ -281,11 +281,12 @@ export class ThreeWebGLRenderer {
   enterStargazeMode() {
     if (!FEATURE_FLAGS.ENABLE_REAL_STARFIELD) return false;
     const py = this.peakY || 1.95;
+    // 落位主峰一侧肩脊，抬头越过山巅剪影仰望深空银河与星座
     this.cameraRig.enterStargaze({
-      x: 0.24,
+      x: 1.08,
       y: py,
-      z: 0.34,
-      yaw: this.state.yaw + Math.PI
+      z: 1.26,
+      yaw: Math.atan2(-1.08, -1.26)
     });
     this.callbacks.onStargazeChange?.(true);
     return true;
@@ -1691,8 +1692,11 @@ export class ThreeWebGLRenderer {
     const { styleKey, stylePreset, isCosmicSkyStyle } = biomeRes;
     if (stargazeBlend > 0.01) {
       if (this.scene.fog) {
-        this.scene.fog.density *= (1 - stargazeBlend * 0.86);
+        this.scene.fog.density *= (1 - stargazeBlend * 0.88);
       }
+      // 观星模式压低日光与天空漫反射，使底部 1/5 山巅化作静谧暗剪影，凸显上方 4/5 真实深空星空
+      this.sunLight.intensity *= (1 - stargazeBlend * 0.76);
+      this.hemiLight.intensity *= (1 - stargazeBlend * 0.58);
       const skyU = this.activeBiome?.ecologySystem?.styleSkyUniforms;
       if (skyU?.uOpacity) {
         skyU.uOpacity.value *= (1 - stargazeBlend);
@@ -1768,23 +1772,23 @@ export class ThreeWebGLRenderer {
       this.starField.visible = this.starUniforms.uOpacity.value > 0.005;
     }
 
-    // 日月天体轨道
-    const showCelestial = mountainVis > 0.05 && (isCosmicSkyStyle || showStarsOverride || s.timeOfDayOverride === 'dawn' || s.timeOfDayOverride === 'dusk');
+    // 日月天体轨道（山巅观星模式下压低强光日晕，避免洗白深空星幕）
+    const showCelestial = mountainVis > 0.05 && stargazeBlend < 0.72 && (isCosmicSkyStyle || showStarsOverride || s.timeOfDayOverride === 'dawn' || s.timeOfDayOverride === 'dusk');
     const sunA = s.time * 0.1 * dir + (s.day / 28) * Math.PI * 2;
     this.celestial.position.set(Math.cos(sunA) * 14, 5.2 + Math.sin(sunA) * 2.2, Math.sin(sunA) * 14 - 8);
     if (this.celestialUniforms) {
       this.celestialUniforms.uColor.value.setHex(tod.sunHex);
       const fullness = 1 - Math.abs(this.celestialUniforms.uPhase.value - 0.5) * 2;
       this.celestialHaloMat.color.setHex(tod.sunHex);
-      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (showCelestial ? 1 : 0);
+      this.celestialHaloMat.opacity = (0.18 + fullness * 0.45) * mountainVis * (1 - stargazeBlend) * (showCelestial ? 1 : 0);
       this.celestialHalo.scale.setScalar(2.1 + fullness * 1.15);
     }
     this.celestial.visible = showCelestial;
 
-    // 天气与声景粒子
+    // 天气与声景粒子（山巅观星模式退去贴脸近景落樱/粒子，保持望远镜视野纯净）
     const windBoost = Math.max(0, Math.min(1, Number(s.windBoost || 0)));
-    const isBrightSky = (!isCosmicSkyStyle && s.timeOfDayOverride !== 'night' && effectiveWeather !== 'aurora') || s.timeOfDayOverride === 'noon';
-    this.weatherSystem?.update({ effectiveWeather, soundscapePreset: s.soundscapePreset || 'wind', seasonA, mountainVis, time: s.time, dir, windBoost, isBrightSky });
+    const isBrightSky = (!isCosmicSkyStyle && s.timeOfDayOverride !== 'night' && effectiveWeather !== 'aurora' && stargazeBlend < 0.25) || (s.timeOfDayOverride === 'noon' && stargazeBlend < 0.25);
+    this.weatherSystem?.update({ effectiveWeather, soundscapePreset: s.soundscapePreset || 'wind', seasonA, mountainVis: mountainVis * (1 - stargazeBlend * 0.94), time: s.time, dir, windBoost, isBrightSky });
 
     const preset = s.soundscapePreset || 'wind';
     if (this.hearthEmbers) {

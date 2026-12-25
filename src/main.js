@@ -418,7 +418,7 @@ function renderFirstVisitGuide() {
   if (textEl) textEl.textContent = t(GUIDE_KEYS[guideStepIdx] || GUIDE_KEYS[0]);
   if (stepEl) stepEl.textContent = `${guideStepIdx + 1}/${GUIDE_KEYS.length}`;
   if (nextEl) nextEl.textContent = guideStepIdx >= GUIDE_KEYS.length - 1 ? t('guideDone') : t('guideNext');
-  el.style.display = 'inline-flex';
+  el.style.display = 'flex';
 }
 
 function syncFirstVisitGuide() {

@@ -278,6 +278,10 @@ export class ThreeWebGLRenderer {
     }
   }
 
+  triggerEntryGlide() {
+    this.cameraRig.triggerEntryGlide();
+  }
+
   enterStargazeMode() {
     if (!FEATURE_FLAGS.ENABLE_REAL_STARFIELD) return false;
     const py = this.peakY || 1.95;
@@ -1844,7 +1848,8 @@ export class ThreeWebGLRenderer {
     // 3) 仪式与交互 VFX 子系统更新
     const cometSyncIntensity = this.ritualVfx.update({
       time: s.time, dir, sl, mountainVis, cosmicWebVis, isCosmicSkyStyle,
-      seasonA, breathMain, breathHalo, breathDebris, camera: this.camera, foldActive: Boolean(s.foldActive)
+      seasonA, breathMain, breathHalo, breathDebris, camera: this.camera, foldActive: Boolean(s.foldActive),
+      stargazeBlend
     });
 
     // 4) 星海与深空子系统 + 私有 R2 资产挂载更新

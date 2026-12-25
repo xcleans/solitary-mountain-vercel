@@ -199,7 +199,7 @@
 
   <!-- 星海视角底部导航已移除，拉远时保持纯净星海视野 -->
 
-  <!-- 底部无外壳星轨三态合一：母星（放灯/问风/双生）· 星海锁星（返回母星/跃迁登山/取消）· 他星（重回星海/返回母星） -->
+  <!-- 底部无外壳星轨多态合一：守山（放灯/问风/观星/双生）· 观星/星海（净空/现代星座/东方星官/回山）· 锁星 · 他星 -->
   <nav class="starlight-dock hud-auto-fade" id="starlightDock" data-mode="home" aria-label="山灵互动">
     <div class="starlight-whisper" id="starlightWhisper">
       <span class="whisper-title" id="lockDockTitle"></span>
@@ -218,7 +218,7 @@
         <path d="M 8,18 Q 130,2 252,18" fill="none" stroke="url(#starlightArcGrad)" stroke-width="1" />
       </svg>
 
-      <!-- 态 1：母星单山三枚星光信标（纯光悬停出字） -->
+      <!-- 态 1：母星守山四枚星光信标（放灯 · 问风 · 观星 · 双生） -->
       <div class="starlight-group" data-for="home">
         <button class="star-beacon" id="lanternBtn" type="button" data-beacon="lantern" aria-label="放灯换灯">
           <span class="beacon-text" data-i18n="beaconLantern">放灯</span>
@@ -240,12 +240,69 @@
           </span>
         </button>
 
+        <button class="star-beacon mid" id="stargazeBtn" type="button" data-beacon="stargaze" aria-label="仰望星空">
+          <span class="beacon-text" data-i18n="beaconStargaze">观星</span>
+          <span class="beacon-orb">
+            <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3.5l1.3 4.2L17.5 9l-4.2 1.3L12 14.5l-1.3-4.2L6.5 9l4.2-1.3L12 3.5z" />
+              <path d="M4.5 19.5c2.4-2.4 5-3.6 7.5-3.6s5.1 1.2 7.5 3.6" />
+            </svg>
+          </span>
+        </button>
+
         <button class="star-beacon" id="twinBtn" type="button" data-beacon="twin" data-i18n-title="twinTitle" title="快捷键 Y-U-I-O" aria-label="双生共鸣">
           <span class="beacon-text" data-i18n="beaconTwin">双生</span>
           <span class="beacon-orb">
             <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3z" />
-              <circle cx="18.5" cy="17.5" r="1.4" />
+              <circle cx="8.5" cy="12" r="3" />
+              <circle cx="16.5" cy="10" r="2.2" />
+              <path d="M11.3 11.2l3-0.7" />
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <!-- 态 1B：仰望观星 / 星海拉远自适应星轨（净空 · 现代星座 · 东方星官 · 回山） -->
+      <div class="starlight-group" data-for="sky">
+        <button class="star-beacon is-active" id="skyModeNoneBtn" type="button" data-cmode="none" aria-label="净空">
+          <span class="beacon-text" data-i18n="beaconCleanSky">净空</span>
+          <span class="beacon-orb">
+            <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="7" cy="8" r="0.9" />
+              <circle cx="17.5" cy="9.5" r="1" />
+              <circle cx="15" cy="16.5" r="0.8" />
+            </svg>
+          </span>
+        </button>
+
+        <button class="star-beacon mid" id="skyModeModernBtn" type="button" data-cmode="modern" aria-label="现代星座">
+          <span class="beacon-text" data-i18n="beaconModernCon">现代星座</span>
+          <span class="beacon-orb">
+            <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 16l4-7 5 2 5-6" />
+              <circle cx="5" cy="16" r="1.2" />
+              <circle cx="9" cy="9" r="1.2" />
+              <circle cx="14" cy="11" r="1.2" />
+              <circle cx="19" cy="5" r="1.2" />
+            </svg>
+          </span>
+        </button>
+
+        <button class="star-beacon mid" id="skyModeEasternBtn" type="button" data-cmode="eastern" aria-label="东方星官">
+          <span class="beacon-text" data-i18n="beaconEasternCon">东方星官</span>
+          <span class="beacon-orb">
+            <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4.5 9.5L8.5 8.5L12 10L15 11.5L15 15.5L19 15L19 11L15 11.5" />
+            </svg>
+          </span>
+        </button>
+
+        <button class="star-beacon always-label" id="skyReturnBtn" type="button" aria-label="回山">
+          <span class="beacon-text" id="skyReturnLabel" data-i18n="beaconBackMountain">回山</span>
+          <span class="beacon-orb primary-orb">
+            <svg class="beacon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 18.5l6.5-10.5 3.8 5.2 2.7-3.4 5 8.7H3z" />
             </svg>
           </span>
         </button>

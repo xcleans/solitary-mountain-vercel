@@ -10,7 +10,10 @@ export class CameraRigSystem {
   constructor() {
     const initAspect = typeof innerWidth !== 'undefined' ? innerWidth / Math.max(1, innerHeight) : 16 / 9;
     this.camera = new THREE.PerspectiveCamera(initAspect < 0.85 ? 56 : 42, initAspect, 0.15, 32000);
-    this.entryEase = 0.0;
+    // 穿越星河抵达母星的电影级开场运镜：在首帧幕布消融前悬停于深空远距，消融瞬间启动 ~2.35s 丝滑降临
+    const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.entryEase = reduceMotion ? 1.0 : 0.0;
+    this._entryArmed = reduceMotion;
 
     // 「降落岛心」沉浸视角平滑插值态
     this.immersionTarget = 0.0;
@@ -40,7 +43,9 @@ export class CameraRigSystem {
   }
 
   triggerEntryGlide() {
-    this.entryEase = 0.0;
+    const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.entryEase = reduceMotion ? 1.0 : 0.0;
+    this._entryArmed = true;
   }
 
   enterImmersion({ x = 0.72, y = 0.65, z = 0.88, yaw = null } = {}) {
@@ -127,15 +132,18 @@ export class CameraRigSystem {
 
   update({ state, microVis, mountainVis, peakY, starMat, rootOffsetY = 0, dt = 0.016 }) {
     const sl = state.scaleLog;
-    // 一镜到底入场运镜：开场略偏向深空星幕，~1.05s 内按真实时间平滑推近浮山
-    if (this.entryEase < 1) {
-      this.entryEase = Math.min(1, this.entryEase + Math.min(0.06, Math.max(0.004, dt / 1.05)));
+    // 穿越星河降临浮山运镜：开场悬停在远距深空，幕布消融瞬间起飞，2.35s 四次方缓动平滑掠过星尘落位山前
+    const prevEntry = this.entryEase;
+    if (this._entryArmed && this.entryEase < 1) {
+      this.entryEase = Math.min(1, this.entryEase + Math.min(0.05, Math.max(0.003, dt / 2.35)));
     }
-    const easeOut = 1 - Math.pow(1 - this.entryEase, 3);
+    const easeOut = 1 - Math.pow(1 - this.entryEase, 4);
     const entryInv = 1 - easeOut;
-    const entryDistBoost = entryInv * 4.2;
-    const entryPitchOffset = -entryInv * 0.24;
-    const entrySkyLookY = entryInv * 1.15;
+    const entryDistBoost = entryInv * 26.5;
+    const entryYawSweep = -entryInv * 0.46;
+    const entryPitchOffset = -entryInv * 0.30;
+    const entrySkyLookY = entryInv * 2.2;
+    const entryFovBoost = entryInv * 15.0;
 
     const w = typeof innerWidth !== 'undefined' ? innerWidth : 1280;
     const h = typeof innerHeight !== 'undefined' ? innerHeight : 720;
@@ -145,15 +153,16 @@ export class CameraRigSystem {
     const rawDist = 9.8 * portraitDistFactor * Math.exp(-sl * zoomSlope) + entryDistBoost;
     const dist = Math.max(1.2, rawDist);
     const pitchClamped = Math.max(-0.52, Math.min(1.46, state.pitch + entryPitchOffset));
+    const effYaw = state.yaw + entryYawSweep;
     const panBlend = smoothstep(-0.85, -1.55, sl);
     const lookX = state.panX * panBlend;
     const lookZ = state.panZ * panBlend;
     const lookY = (state.panY || 0) * panBlend + (-0.18 * (1 - microVis) + peakY * 0.62 * microVis) * mountainVis + entrySkyLookY;
 
     this._orbitPos.set(
-      lookX + Math.sin(state.yaw) * Math.cos(pitchClamped) * dist,
+      lookX + Math.sin(effYaw) * Math.cos(pitchClamped) * dist,
       lookY + Math.sin(pitchClamped) * dist + 0.15 * (1 - microVis),
-      lookZ + Math.cos(state.yaw) * Math.cos(pitchClamped) * dist
+      lookZ + Math.cos(effYaw) * Math.cos(pitchClamped) * dist
     );
     this._orbitLook.set(lookX, lookY, lookZ);
 
@@ -224,17 +233,19 @@ export class CameraRigSystem {
     this.camera.lookAt(this._finalLook);
 
     const needsProjUpdate =
+      Math.abs(this.entryEase - prevEntry) > 0.0001 ||
+      (this.entryEase < 1 && Math.abs(this.camera.fov - (baseFov + entryFovBoost)) > 0.05) ||
       Math.abs(this.immersionBlend - prevBlend) > 0.0001 ||
       Math.abs(this.stargazeBlend - prevStarBlend) > 0.0001 ||
       (this.stargazeBlend > 0.0005 && Math.abs(this.stargazeFov - prevStarFov) > 0.01);
 
     if (needsProjUpdate) {
-      let targetFov = baseFov + (immFov - baseFov) * eImm;
+      let targetFov = baseFov + entryFovBoost + (immFov - baseFov) * eImm;
       targetFov = targetFov + (this.stargazeFov - targetFov) * eStar;
       this.camera.fov = targetFov;
       this.camera.near = 0.15 - 0.10 * Math.max(eImm, eStar);
       this.camera.updateProjectionMatrix();
-    } else if (this.immersionBlend <= 0.0005 && this.stargazeBlend <= 0.0005 && Math.abs(this.camera.near - 0.15) > 0.005) {
+    } else if (this.entryEase >= 1 && this.immersionBlend <= 0.0005 && this.stargazeBlend <= 0.0005 && (Math.abs(this.camera.near - 0.15) > 0.005 || Math.abs(this.camera.fov - baseFov) > 0.05)) {
       this.camera.fov = baseFov;
       this.camera.near = 0.15;
       this.camera.updateProjectionMatrix();

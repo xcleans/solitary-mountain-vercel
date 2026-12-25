@@ -721,10 +721,13 @@ try {
     if (bootVeilDissolved) return;
     bootVeilDissolved = true;
     container.classList.add('ready');
+    // 在幕布消融的同一帧启动 2.35s 穿越星河抵达母星运镜 + 极轻星光微闪，实现一镜到底丝滑衔接
+    renderer?.triggerEntryGlide?.();
+    state.wormholeFlash = Math.max(state.wormholeFlash || 0, 0.16);
     const veil = document.getElementById('cosmicBootVeil');
     if (veil) {
       veil.classList.add('dissolved');
-      setTimeout(() => veil.remove(), 950);
+      setTimeout(() => veil.remove(), 1250);
     }
   };
   setTimeout(dissolveBootVeil, 1400);
@@ -1131,44 +1134,23 @@ if (FEATURE_FLAGS.ENABLE_INFINITE_RANGE) {
   setRangeHudVisible(initVisible);
 }
 
-// Stage 1 真实星表双姿势观星 HUD（仅 ?preview=stars 激活，主站零污染）
+// 真实星空双姿势观星体验（已统一并入底部 #starlightDock 星轨多态坞，随场景自动变态）
 let syncStargazeModeUI = null;
 let syncStargazeFovBadge = null;
 let renderStarInfoCard = null;
 let syncStargazeDynamicHud = null;
 
+const stargazeDockBtn = document.getElementById('stargazeBtn');
+if (!FEATURE_FLAGS.ENABLE_REAL_STARFIELD && stargazeDockBtn) {
+  stargazeDockBtn.style.display = 'none';
+}
+
 if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
   const isEn = () => getLang() === 'en';
+  const skyReturnBtn = document.getElementById('skyReturnBtn');
+  const skyModeBtns = [...document.querySelectorAll('#starlightDock .star-beacon[data-cmode]')];
 
-  // 1) 山巅观星入口按钮（平时轻悬于左下角，不遮挡星环菜单与底部星光坞）
-  const enterBtn = document.createElement('button');
-  enterBtn.id = 'stargazeEnterBtn';
-  enterBtn.type = 'button';
-  enterBtn.className = 'stargaze-enter-btn glass';
-  document.body.appendChild(enterBtn);
-
-  // 2) 观星模式右上「回山」按钮
-  const exitBtn = document.createElement('button');
-  exitBtn.id = 'stargazeExitBtn';
-  exitBtn.type = 'button';
-  exitBtn.className = 'stargaze-exit-btn glass';
-  exitBtn.style.display = 'none';
-  document.body.appendChild(exitBtn);
-
-  // 3) 左下星座/东方星官连线切换胶囊（姿势 1 拉远星空 & 姿势 2 山巅观星双态共享）
-  const conBar = document.createElement('div');
-  conBar.id = 'stargazeConstellationBar';
-  conBar.className = 'stargaze-constellation-bar glass';
-  conBar.style.display = 'none';
-  conBar.innerHTML = `
-    <button type="button" class="sg-mode-btn active" data-cmode="none"></button>
-    <button type="button" class="sg-mode-btn" data-cmode="modern"></button>
-    <button type="button" class="sg-mode-btn" data-cmode="eastern"></button>
-    <span class="sg-fov-chip" id="stargazeFovChip" style="display:none">54°</span>
-  `;
-  document.body.appendChild(conBar);
-
-  // 4) 缩小山体时的极淡「浮山在此」锚点标签
+  // 1) 缩小山体时的极淡「浮山在此」锚点标签
   const homeAnchorEl = document.createElement('button');
   homeAnchorEl.id = 'homeAnchorTag';
   homeAnchorEl.type = 'button';
@@ -1176,7 +1158,7 @@ if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
   homeAnchorEl.style.display = 'none';
   document.body.appendChild(homeAnchorEl);
 
-  // 5) 点击亮星浮现的诗意天文签卡片
+  // 2) 点击亮星浮现的诗意天文签卡片（轻悬于底部星轨坞上方）
   const starCardEl = document.createElement('div');
   starCardEl.id = 'starInfoCard';
   starCardEl.className = 'star-info-card glass';
@@ -1187,33 +1169,37 @@ if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
 
   function refreshStargazeTexts() {
     const en = isEn();
-    enterBtn.textContent = en ? '✦ Stargaze' : '✦ 仰望星空';
-    exitBtn.textContent = en ? '⛰ Back to Mountain' : '⛰ 回山';
     homeAnchorEl.innerHTML = `<span class="anchor-dot"></span><span>${en ? 'Solitary Mountain' : '浮山在此'}</span>`;
-    const labels = en
-      ? { none: 'Clean', modern: 'Modern', eastern: 'Eastern' }
-      : { none: '无连线', modern: '现代星座', eastern: '东方星官' };
-    conBar.querySelectorAll('.sg-mode-btn').forEach((btn) => {
-      btn.textContent = labels[btn.dataset.cmode] || '';
-    });
     if (lastPickedStar) renderStarInfoCard(lastPickedStar);
   }
   refreshStargazeTexts();
   onLangChange(refreshStargazeTexts);
 
-  enterBtn.onclick = () => {
-    audio.unlock();
-    audio.playChime(587.33);
-    settingsUI?.closeDrawer?.();
-    ritualsUI?.closeAllInlineDocks?.();
-    renderer?.enterStargazeMode?.();
-  };
+  if (stargazeDockBtn) {
+    stargazeDockBtn.onclick = () => {
+      audio.unlock();
+      audio.playChime(587.33);
+      settingsUI?.closeDrawer?.();
+      ritualsUI?.closeAllInlineDocks?.();
+      renderer?.enterStargazeMode?.();
+    };
+  }
 
-  exitBtn.onclick = () => {
-    audio.unlock();
-    audio.playChime(440);
-    renderer?.exitStargazeMode?.();
-  };
+  if (skyReturnBtn) {
+    skyReturnBtn.onclick = () => {
+      audio.unlock();
+      audio.playChime(440);
+      if (renderer?.isStargazeActive?.()) {
+        renderer.exitStargazeMode();
+      } else {
+        state.focusedGalaxyPlanet = null;
+        state.targetPanX = 0;
+        state.targetPanY = 0;
+        state.targetPanZ = 0;
+        galaxyNav.setScaleLog(0);
+      }
+    };
+  }
 
   homeAnchorEl.onclick = () => {
     audio.unlock();
@@ -1225,37 +1211,33 @@ if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
     galaxyNav.setScaleLog(0);
   };
 
-  conBar.querySelectorAll('.sg-mode-btn').forEach((btn) => {
+  skyModeBtns.forEach((btn) => {
     btn.onclick = () => {
       const mode = btn.dataset.cmode || 'none';
       audio.unlock();
       audio.playChime(mode === 'eastern' ? 659.25 : (mode === 'modern' ? 587.33 : 440));
       renderer?.setConstellationMode?.(mode);
-      conBar.querySelectorAll('.sg-mode-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      skyModeBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
     };
   });
 
   syncStargazeFovBadge = (fov) => {
-    const el = document.getElementById('stargazeFovChip');
-    if (el && Number.isFinite(fov)) {
-      el.textContent = `${Math.round(fov)}°`;
+    if (!renderer?.isStargazeTargetOn?.()) return;
+    const subEl = document.getElementById('lockDockSub');
+    if (subEl && Number.isFinite(fov)) {
+      subEl.textContent = t('stargazeWhisperSub', { fov: Math.round(fov) });
     }
   };
 
   syncStargazeModeUI = (active) => {
     const on = Boolean(active);
     document.body.classList.toggle('in-stargaze', on);
-    exitBtn.style.display = on ? 'inline-flex' : 'none';
-    enterBtn.style.display = on ? 'none' : 'inline-flex';
-    const fovChip = document.getElementById('stargazeFovChip');
-    if (fovChip) fovChip.style.display = on ? 'inline-block' : 'none';
     audio.setStargazeMode?.(on);
+    galaxyNav.syncDockMode();
     if (on) {
-      conBar.style.display = 'inline-flex';
       syncStargazeFovBadge(renderer?.getStargazeFov?.() || 54);
-    } else if (state.scaleLog > -0.95) {
-      conBar.style.display = 'none';
     }
+    wakeHud();
   };
 
   renderStarInfoCard = (star) => {
@@ -1308,11 +1290,6 @@ if (FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
 
   let anchorFrame = 0;
   syncStargazeDynamicHud = () => {
-    const inStargaze = Boolean(renderer?.isStargazeActive?.());
-    const zoomedOutStars = !inStargaze && state.scaleLog < -0.95;
-    conBar.style.display = (inStargaze || zoomedOutStars) ? 'inline-flex' : 'none';
-    enterBtn.style.display = (inStargaze || !isOnboarded || state.scaleLog < -1.1) ? 'none' : 'inline-flex';
-
     if (++anchorFrame % 2 === 0) {
       const pos = renderer?.getHomeAnchorScreenPos?.();
       if (pos && pos.x > 24 && pos.x < window.innerWidth - 24 && pos.y > 40 && pos.y < window.innerHeight - 40) {

@@ -118,35 +118,70 @@ export class RitualVfxSystem {
       const angle = (i / 7) * Math.PI * 2;
       const basePts = [];
       const arr = new Float32Array(13 * 3);
+      const tArr = new Float32Array(13);
       for (let k = 0; k <= 12; k++) {
         const t = k / 12;
-        const r = (1 - t) * 0.74 + 0.10;
-        const bx = Math.cos(angle + t * 0.55) * r;
-        const by = -1.55 - t * 2.15;
-        const bz = Math.sin(angle + t * 0.55) * r;
+        const r = (1 - t) * 0.68 + 0.08;
+        const bx = Math.cos(angle + t * 0.62) * r;
+        const by = -1.38 - t * 1.48;
+        const bz = Math.sin(angle + t * 0.62) * r;
         basePts.push({ x: bx, y: by, z: bz, t });
         arr[k * 3] = bx;
         arr[k * 3 + 1] = by;
         arr[k * 3 + 2] = bz;
+        tArr[k] = t;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      const mat = new THREE.LineBasicMaterial({
-        color: 0x7be3f6,
+      geo.setAttribute('aT', new THREE.BufferAttribute(tArr, 1));
+      const uniforms = {
+        uColor: { value: new THREE.Color(0x7be3f6) },
+        uOpacity: { value: 0.24 },
+        uTime: this._timeUniform,
+        uPhase: { value: i * 0.91 },
+        uPluck: { value: 0.0 }
+      };
+      const mat = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: /* glsl */ `
+          attribute float aT;
+          varying float vT;
+          void main() {
+            vT = aT;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          uniform float uTime;
+          uniform float uPhase;
+          uniform float uPluck;
+          varying float vT;
+          void main() {
+            // 首尾柔滑渐隐 + 向下微流光脉冲（如蚕丝光脉自然垂落消融）
+            float endFade = smoothstep(0.0, 0.16, vT) * pow(max(0.0, 1.0 - vT), 0.85);
+            float pulse = 0.72 + 0.28 * sin(vT * 9.0 - uTime * 2.1 + uPhase);
+            float a = uOpacity * endFade * (pulse + uPluck * 0.65);
+            if (a < 0.004) discard;
+            vec3 col = mix(uColor, vec3(1.0, 0.94, 0.76), clamp(uPluck * 0.9 + (1.0 - vT) * 0.18, 0.0, 1.0));
+            gl_FragColor = vec4(col, clamp(a, 0.0, 0.95));
+          }
+        `,
         transparent: true,
-        opacity: 0.34,
+        depthWrite: false,
         blending: THREE.AdditiveBlending
       });
       const line = new THREE.Line(geo, mat);
       this.leyGroup.add(line);
 
-      const mid = basePts[6];
+      const mid = basePts[5];
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
       hitMesh.position.set(mid.x, mid.y, mid.z);
       hitMesh.userData = { leyIdx: i };
       this.leyHitGroup.add(hitMesh);
 
-      this.leyStrings.push({ idx: i, angle, basePts, geo, mat, line, pluck: 0, lastPluckMs: 0 });
+      this.leyStrings.push({ idx: i, angle, basePts, geo, mat, uniforms, line, pluck: 0, lastPluckMs: 0 });
     }
     this.rootGroup.add(this.leyGroup, this.leyHitGroup);
 
@@ -590,7 +625,7 @@ export class RitualVfxSystem {
   }
 
   handleLeyHover(raycaster, nowMs) {
-    if (!this.leyHitGroup || !this.leyStrings?.length) return false;
+    if (!this.leyHitGroup || !this.leyStrings?.length || !this.leyGroup?.visible) return false;
     const hits = raycaster.intersectObjects(this.leyHitGroup.children, false);
     if (!hits.length) return false;
     const leyIdx = hits[0].object.userData?.leyIdx;
@@ -605,15 +640,18 @@ export class RitualVfxSystem {
     return true;
   }
 
-  update({ time, dir, sl, mountainVis, cosmicWebVis, isCosmicSkyStyle, seasonA, breathMain, breathHalo, breathDebris, camera, foldActive }) {
+  update({ time, dir, sl, mountainVis, cosmicWebVis, isCosmicSkyStyle, seasonA, breathMain, breathHalo, breathDebris, camera, foldActive, stargazeBlend = 0 }) {
     const s = this.state;
     this._timeUniform.value = time;
 
-    // 7 根地脉光丝拨弦与呼吸
+    // 7 根地脉光丝拨弦与呼吸（近景保留抚弦奏古琴；一旦开始缩小拉远或仰望观星，立刻平滑淡出保持纯净画面）
+    const leyZoomFade = Math.max(0, Math.min(1, (sl + 0.82) / 0.42));
+    const leyVis = mountainVis * leyZoomFade * (1 - stargazeBlend);
     const techVis = isCosmicSkyStyle ? 1 : 0.38;
-    const baseLeyOp = (0.20 + breathMain * 0.24) * mountainVis * techVis;
+    const baseLeyOp = (0.20 + breathMain * 0.24) * leyVis * techVis;
     const leyColorObj = new THREE.Color(seasonA.leyHex);
     const pluckGoldObj = new THREE.Color(0xfef3c7);
+    if (this.leyGroup) this.leyGroup.visible = leyVis > 0.015;
     for (const str of this.leyStrings) {
       if (str.pluck > 0.005) {
         str.pluck *= 0.94;
@@ -630,8 +668,14 @@ export class RitualVfxSystem {
         }
         str.geo.attributes.position.needsUpdate = true;
       }
-      str.mat.color.copy(leyColorObj).lerp(pluckGoldObj, Math.min(1, str.pluck * 1.2));
-      str.mat.opacity = Math.min(1, baseLeyOp + str.pluck * 0.78 * mountainVis);
+      if (str.uniforms) {
+        str.uniforms.uColor.value.copy(leyColorObj).lerp(pluckGoldObj, Math.min(1, str.pluck * 1.2));
+        str.uniforms.uOpacity.value = Math.min(0.95, baseLeyOp * 0.85 + str.pluck * 0.72 * leyVis);
+        str.uniforms.uPluck.value = str.pluck;
+      } else {
+        str.mat.color.copy(leyColorObj).lerp(pluckGoldObj, Math.min(1, str.pluck * 1.2));
+        str.mat.opacity = Math.min(1, baseLeyOp + str.pluck * 0.78 * leyVis);
+      }
     }
     this.voidHaloMat.opacity = (0.05 + breathHalo * 0.10) * mountainVis * (isCosmicSkyStyle ? 1 : 0);
     this.voidHalo.scale.setScalar(0.94 + breathHalo * 0.18);

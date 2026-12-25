@@ -117,9 +117,11 @@ assert(pickMs < 2, `Pick took too long: ${pickMs.toFixed(3)}ms`);
 starSys.dispose();
 console.log(`[PASS] 3. RealStarfieldSystem 物理闪烁衰减、现代/东方连线、亮星拾取 (${picked.zh}/${picked.en}, ${pickMs.toFixed(3)}ms) 通过`);
 
-// 4. Task B3: CameraRigSystem 仰望观星平滑过渡 + 望远镜变焦 + 默认 Feature Flag 关闭
-assert.equal(FEATURE_FLAGS.ENABLE_REAL_STARFIELD, false, 'ENABLE_REAL_STARFIELD must default to false on main site');
+// 4. Task B3: CameraRigSystem 仰望观星平滑过渡 + 望远镜变焦 + 主站默认开启真实星空
+assert.equal(FEATURE_FLAGS.ENABLE_REAL_STARFIELD, true, 'ENABLE_REAL_STARFIELD should default to true on main site');
+assert(html.includes('id="stargazeBtn"') && html.includes('data-for="sky"'), 'Unified starlightDock stargaze & sky controls missing');
 const rig = new CameraRigSystem();
+rig.triggerEntryGlide();
 rig.enterStargaze({ x: 0.25, y: 1.9, z: 0.35, yaw: 0.4 });
 assert.equal(rig.isStargazeTargetOn(), true);
 const mockState = { scaleLog: 0, pitch: 0.32, yaw: 0.45, panX: 0, panY: 0, panZ: 0 };
@@ -133,7 +135,7 @@ rig.zoomStargazeFov(100);
 assert.equal(rig.stargazeFovTarget, 62, 'Stargaze FOV upper bound must be 62°');
 rig.exitStargaze();
 assert.equal(rig.isStargazeTargetOn(), false);
-console.log('[PASS] 4. CameraRigSystem 山巅仰望平滑过渡、24°↔62° 望远镜变焦与主站默认隔离通过');
+console.log('[PASS] 4. CameraRigSystem 穿越星河入场、山巅仰望过渡、24°↔62° 变焦与统一星轨坞校验通过');
 
 // 5. 安全红线检查：public/ 0 裸星表/模型泄露，api/ <= 12 Serverless Functions
 function walkFiles(dir) {

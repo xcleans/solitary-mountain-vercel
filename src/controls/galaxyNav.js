@@ -1,4 +1,5 @@
 import { trackFunnelEvent } from '../api/analytics.js';
+import { FEATURE_FLAGS } from '../engine/core/featureFlags.js';
 import { getLocalizedRelicName, getRelicSpawnConfig, inferRelicKind } from '../engine/relics.js';
 import { getLang, t } from '../i18n/index.js';
 
@@ -52,7 +53,17 @@ export function createGalaxyNav(deps) {
 
   function syncDockMode() {
     if (!hudBottomEl) return;
-    if (state.focusedGalaxyPlanet) {
+    const stargazing = Boolean(getRenderer()?.isStargazeTargetOn?.());
+    const inGalaxy = state.targetScaleLog < -1.15;
+    const skyReturnLabelEl = document.getElementById('skyReturnLabel');
+
+    if (stargazing) {
+      hudBottomEl.dataset.mode = 'stargaze';
+      const fov = Math.round(getRenderer()?.getStargazeFov?.() || 54);
+      if (lockTitleEl) lockTitleEl.textContent = t('stargazeWhisperTitle');
+      if (lockSubEl) lockSubEl.textContent = t('stargazeWhisperSub', { fov });
+      if (skyReturnLabelEl) skyReturnLabelEl.textContent = t('beaconBackMountain');
+    } else if (state.focusedGalaxyPlanet) {
       const planet = state.focusedGalaxyPlanet;
       hudBottomEl.dataset.mode = 'lock';
       if (lockTitleEl) {
@@ -78,6 +89,11 @@ export function createGalaxyNav(deps) {
       hudBottomEl.dataset.mode = 'remote';
       if (lockTitleEl) lockTitleEl.textContent = t('activePlanetTag', { id: p.planetId });
       if (lockSubEl) lockSubEl.textContent = t('gazingSub');
+    } else if (inGalaxy && FEATURE_FLAGS.ENABLE_REAL_STARFIELD) {
+      hudBottomEl.dataset.mode = 'galaxy_stars';
+      if (lockTitleEl) lockTitleEl.textContent = '';
+      if (lockSubEl) lockSubEl.textContent = '';
+      if (skyReturnLabelEl) skyReturnLabelEl.textContent = t('beaconReturnHomeSky');
     } else {
       hudBottomEl.dataset.mode = 'home';
       if (lockTitleEl) lockTitleEl.textContent = '';
@@ -104,6 +120,7 @@ export function createGalaxyNav(deps) {
     if (restoreDock && hudBottomEl) hudBottomEl.style.display = 'flex';
   }
 
+  let _lastInGalaxy = null;
   function refreshScaleLabelUI() {
     const inGalaxy = state.targetScaleLog < -1.15;
     document.body.classList.toggle('in-galaxy', inGalaxy);
@@ -111,6 +128,12 @@ export function createGalaxyNav(deps) {
     document.body.classList.toggle('galaxy-pure-preview', purePreview);
     if (viewPresetBarEl) {
       viewPresetBarEl.style.display = purePreview ? 'flex' : 'none';
+    }
+    if (_lastInGalaxy !== null && _lastInGalaxy !== inGalaxy) {
+      _lastInGalaxy = inGalaxy;
+      syncDockMode();
+    } else {
+      _lastInGalaxy = inGalaxy;
     }
   }
 

@@ -128,23 +128,8 @@ export class GalaxyCosmosSystem {
       this.galaxyGroup.remove(child);
     }
     this.galaxyNodes = [];
+    // 已移除早期沙盘式平面参考圆环与星体下方竖直垂线，令浮山群自然悬浮于真实深空星海
     this.galaxyPlaneRings = [];
-
-    for (const r of [54, 118, 186]) {
-      const pts = [];
-      for (let k = 0; k <= 72; k++) {
-        const a = (k / 72) * Math.PI * 2;
-        pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
-      }
-      const rGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      const rMat = new THREE.LineBasicMaterial({
-        color: r === 118 ? 0xf6d58e : 0x7be3f6,
-        transparent: true,
-        opacity: 0
-      });
-      this.galaxyGroup.add(new THREE.Line(rGeo, rMat));
-      this.galaxyPlaneRings.push({ mat: rMat, baseOp: r === 118 ? 0.16 : 0.1 });
-    }
 
     const list = [];
     const seenSeeds = new Set();
@@ -327,19 +312,7 @@ export class GalaxyCosmosSystem {
         nodeGroup.add(homeOuterRing);
       }
 
-      let dropMat = null;
-      if (!p.isHome && Math.abs(p.y) > 0.8) {
-        const dropGeo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(0, -p.y, 0)
-        ]);
-        dropMat = new THREE.LineBasicMaterial({
-          color: p.exiled ? 0xfbbf24 : 0x7be3f6,
-          transparent: true,
-          opacity: 0
-        });
-        nodeGroup.add(new THREE.Line(dropGeo, dropMat));
-      }
+      const dropMat = null;
 
       this.galaxyGroup.add(nodeGroup);
       this.galaxyNodes.push({

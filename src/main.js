@@ -158,9 +158,22 @@ function computeAgeLevel() {
   return 0;
 }
 
-function syncAgeAndResonance() {
-  renderer?.setAgeLevel(computeAgeLevel());
+function syncAgeAndResonance({ announce = false } = {}) {
+  const nextAge = computeAgeLevel();
+  renderer?.setAgeLevel(nextAge);
   try {
+    const rawSeen = localStorage.getItem('fushan_seen_age_lv');
+    if (rawSeen === null) {
+      localStorage.setItem('fushan_seen_age_lv', String(nextAge));
+    } else {
+      const prevSeen = Number(rawSeen || 0);
+      if (nextAge > prevSeen) {
+        localStorage.setItem('fushan_seen_age_lv', String(nextAge));
+        if (announce && nextAge >= 1) {
+          showToast(`✦ ${t(`ageLevel_${nextAge}`)}`);
+        }
+      }
+    }
     const nowTs = Date.now();
     const links = JSON.parse(localStorage.getItem('fushan_resonance_links') || '[]')
       .filter((x) => x && nowTs - Number(x.at || 0) < 24 * 3600 * 1000);
@@ -187,7 +200,7 @@ if (constellationToggleBtn) {
 
 function saveArchive(syncCloud = true) {
   localStorage.setItem('fushan_archive', JSON.stringify(archive));
-  syncAgeAndResonance();
+  syncAgeAndResonance({ announce: true });
   if (syncCloud) scheduleCloudSync();
 }
 

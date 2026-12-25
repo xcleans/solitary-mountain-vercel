@@ -31,12 +31,15 @@ export function trackFunnelEvent(event, { oncePerSession = true } = {}) {
   const payload = JSON.stringify({ site: 'mountain', event });
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const blob = new Blob([payload], { type: 'application/json' });
+      // 使用 CORS-safelisted 的 text/plain 避免浏览器 sendBeacon 触发带凭据的 OPTIONS 预检拦截
+      const blob = new Blob([payload], { type: 'text/plain;charset=UTF-8' });
       if (navigator.sendBeacon(ANALYTICS_ENDPOINT, blob)) return;
     }
     fetch(ANALYTICS_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      mode: 'cors',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: payload,
       keepalive: true
     }).catch(() => {});

@@ -929,11 +929,57 @@ export class ThreeWebGLRenderer {
     this.ageMossPoints = null;
     this.ageMossMat = null;
 
-    this.ageSunHaloMat = new THREE.MeshBasicMaterial({
-      color: 0xfde68a, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    // 岁痕 Lv.2：山后柔和暖金日晕大气散射光（替代早期硬边 RingGeometry，无任何几何圆框，360° 始终位于山峰背光侧）
+    this.ageSunHaloUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uColorCore: { value: new THREE.Color(0xfff1c9) },
+      uColorOuter: { value: new THREE.Color(0xf6b96c) }
+    };
+    this.ageSunHaloMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: this.ageSunHaloUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision mediump float;
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColorCore;
+        uniform vec3 uColorOuter;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          // 柔和径向大气散射内核与外晕（无硬边圆圈）
+          float core = exp(-r * r * 4.2);
+          float corona = exp(-r * r * 1.55) * 0.44;
+          // 轻微流动的丁达尔山岚微光射线
+          float ang = atan(p.y, p.x);
+          float rayA = 0.5 + 0.5 * sin(ang * 5.0 + uTime * 0.14);
+          float rayB = 0.5 + 0.5 * cos(ang * 7.0 - uTime * 0.10 + 1.2);
+          float rays = (rayA * 0.6 + rayB * 0.4) * smoothstep(0.05, 0.34, r) * exp(-r * r * 2.4) * 0.24;
+          float edgeFade = 1.0 - smoothstep(0.68, 1.0, r);
+          float glow = (core * 0.72 + corona + rays) * edgeFade;
+          vec3 col = mix(uColorOuter, uColorCore, clamp(core * 1.25, 0.0, 1.0));
+          float alpha = glow * uOpacity;
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
     });
-    this.ageSunHalo = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.54, 64), this.ageSunHaloMat);
-    this.ageSunHalo.position.set(0, 2.2, -1.2);
+    this.ageSunHalo = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), this.ageSunHaloMat);
+    this.ageSunHalo.position.set(0, 1.65, -2.25);
     this.ageSunHalo.visible = false;
     this.rootGroup.add(this.ageSunHalo);
 
@@ -1155,12 +1201,43 @@ export class ThreeWebGLRenderer {
       this.synergyState.chrono = { pts, mat };
     }
     if (hasHalo) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xa5f3fc, transparent: true, opacity: 0.42, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.74, 48), mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = (this.peakY || 1.7) + 0.36;
-      this.synergyGroup.add(mesh);
-      this.synergyState.halo = { mesh, mat };
+      // 遗珍共鸣「星环清韵」：环绕主峰缓缓流转的青白星尘流光粒子带（替代早期硬边青色圆环）
+      const cnt = this.isMobile ? 20 : 30;
+      const pos = new Float32Array(cnt * 3);
+      const cols = new Float32Array(cnt * 3);
+      const seeds = [];
+      const cCyan = new THREE.Color(0xa5f3fc);
+      const cPearl = new THREE.Color(0xe0f2fe);
+      const cGold = new THREE.Color(0xfef3c7);
+      const basePeakY = (this.peakY || 1.7) + 0.14;
+      for (let i = 0; i < cnt; i++) {
+        const a = (i / cnt) * Math.PI * 2 + (i % 3) * 0.18;
+        const r = 0.44 + ((i * 37) % 100) / 100 * 0.46;
+        const yOff = ((i * 53) % 100) / 100 * 0.48;
+        pos[i * 3] = Math.cos(a) * r;
+        pos[i * 3 + 1] = basePeakY + yOff;
+        pos[i * 3 + 2] = Math.sin(a) * r;
+        const c = i % 5 === 0 ? cGold : (i % 2 === 0 ? cCyan : cPearl);
+        cols[i * 3] = c.r;
+        cols[i * 3 + 1] = c.g;
+        cols[i * 3 + 2] = c.b;
+        seeds.push({ a, r, yOff, sp: 0.18 + (i % 4) * 0.055, ph: i * 0.73 });
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      const mat = new THREE.PointsMaterial({
+        size: 0.135,
+        map: this.particleTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const pts = new THREE.Points(geo, mat);
+      this.synergyGroup.add(pts);
+      this.synergyState.halo = { pts, mat, seeds };
     }
     this.rootGroup.add(this.synergyGroup);
   }
@@ -1645,10 +1722,19 @@ export class ThreeWebGLRenderer {
       mat.opacity = 0.65 * mountainVis;
     }
     if (this.synergyState?.halo) {
-      const { mesh, mat } = this.synergyState.halo;
-      mesh.position.y = (this.peakY || 1.7) + 0.36 + (breathMain - 0.5) * 0.12;
-      mesh.rotation.z = s.time * 0.18;
-      mat.opacity = (0.24 + breathMain * 0.24) * mountainVis;
+      const { pts, mat, seeds } = this.synergyState.halo;
+      const arr = pts.geometry.attributes.position.array;
+      const basePeakY = (this.peakY || 1.7) + 0.14;
+      for (let i = 0; i < seeds.length; i++) {
+        const sd = seeds[i];
+        const ang = sd.a + s.time * sd.sp * dir;
+        const rad = sd.r + Math.sin(s.time * 0.8 + sd.ph) * 0.07;
+        arr[i * 3] = Math.cos(ang) * rad;
+        arr[i * 3 + 1] = basePeakY + sd.yOff + Math.sin(s.time * 1.15 + sd.ph) * 0.09 + (breathMain - 0.5) * 0.10;
+        arr[i * 3 + 2] = Math.sin(ang) * rad;
+      }
+      pts.geometry.attributes.position.needsUpdate = true;
+      mat.opacity = (0.48 + breathMain * 0.30) * mountainVis;
     }
 
     const isHomeNow = !s.expeditionTarget && !s.gazingTarget && !s.visitingTarget;
@@ -1671,8 +1757,15 @@ export class ThreeWebGLRenderer {
     if (this.ageSunHalo) {
       this.ageSunHalo.visible = isHomeNow && this.ageLevel >= 2 && mountainVis > 0.05;
       if (this.ageSunHalo.visible) {
-        this.ageSunHalo.rotation.z = s.time * 0.08 * dir;
-        this.ageSunHaloMat.opacity = (0.14 + breathMain * 0.1) * mountainVis;
+        const camLoc = this._tmpSunCam || (this._tmpSunCam = new THREE.Vector3());
+        this.rootGroup.worldToLocal(camLoc.copy(this.camera.position));
+        const lenXZ = Math.hypot(camLoc.x, camLoc.z);
+        const dirX = lenXZ > 0.01 ? camLoc.x / lenXZ : 0;
+        const dirZ = lenXZ > 0.01 ? camLoc.z / lenXZ : 1;
+        this.ageSunHalo.position.set(-dirX * 2.25, (this.peakY || 1.65) * 0.72 + 0.32, -dirZ * 2.25);
+        this.ageSunHalo.lookAt(this.camera.position);
+        this.ageSunHaloUniforms.uTime.value = s.time * dir;
+        this.ageSunHaloUniforms.uOpacity.value = (0.24 + breathMain * 0.10) * mountainVis;
       }
     }
     if (this.ageTwinMoon) {

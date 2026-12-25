@@ -1082,12 +1082,12 @@ export function buildRealisticBranchingTrees(seed, field, trail, biome, sharedUn
   return {
     group,
     foliageMat,
-    applySeason(sPal, sPalB = null, snowBoost = 0) {
+    applySeason(sPal, sPalB = null, snowBoostA = 0, snowBoostB = 0) {
       const bPal = sPalB || sPal;
       if (sPal?.leafTint) treeUniforms.uLeafTintA.value.copy(sPal.leafTint);
       if (bPal?.leafTint) treeUniforms.uLeafTintB.value.copy(bPal.leafTint);
-      treeUniforms.uSnowAmountA.value = Math.max(sPal?.snowAmount || 0, snowBoost);
-      treeUniforms.uSnowAmountB.value = Math.max(bPal?.snowAmount || 0, snowBoost);
+      treeUniforms.uSnowAmountA.value = Math.max(sPal?.snowAmount || 0, snowBoostA);
+      treeUniforms.uSnowAmountB.value = Math.max(bPal?.snowAmount || 0, snowBoostB);
     },
     dispose() {
       trunkGeos.forEach((g) => g.dispose());
@@ -1504,7 +1504,7 @@ export function buildUniqueFloraSystem(seed, field, trail, biome, sharedUniforms
       bell: placements.bell.length,
       moss: placements.moss.length
     },
-    applySeason(sPal, sPalB = null, snowBoost = 0) {
+    applySeason(sPal, sPalB = null, snowBoostA = 0, snowBoostB = 0) {
       const bPal = sPalB || sPal;
       Object.values(layers).forEach((inst) => {
         const u = inst.material.userData?.floraUniforms;
@@ -1513,11 +1513,11 @@ export function buildUniqueFloraSystem(seed, field, trail, biome, sharedUniforms
         u.uMossTint.value.copy(sPal.mossTint);
         u.uFlowerTint.value.copy(sPal.flowerTint);
         u.uSnowColor.value.copy(sPal.snowColor);
-        u.uSnowAmount.value = Math.max(sPal.snowAmount, snowBoost);
+        u.uSnowAmount.value = Math.max(sPal.snowAmount, snowBoostA);
         if (u.uSeasonTipB) u.uSeasonTipB.value.copy(bPal.grassTip);
         if (u.uMossTintB) u.uMossTintB.value.copy(bPal.mossTint);
         if (u.uFlowerTintB) u.uFlowerTintB.value.copy(bPal.flowerTint);
-        if (u.uSnowAmountB) u.uSnowAmountB.value = Math.max(bPal.snowAmount, snowBoost);
+        if (u.uSnowAmountB) u.uSnowAmountB.value = Math.max(bPal.snowAmount, snowBoostB);
       });
     },
     dispose() {

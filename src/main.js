@@ -412,10 +412,13 @@ function isAnyOverlayOpen() {
   const modalOpen = document.getElementById('modalMask').classList.contains('open');
   const drawerOpen = Boolean(settingsUI?.isDrawerOpen());
   const genesisOpen = Boolean(genesisUI?.isGenesisOpen());
-  const lockOpen = hudBottomEl?.dataset.mode === 'lock';
-  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'companionReplyCard', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar']
-    .some((id) => document.getElementById(id)?.style.display !== 'none');
-  return modalOpen || drawerOpen || genesisOpen || lockOpen || anyDockOpen || Boolean(state.expeditionTarget) || Boolean(state.gazingTarget) || Boolean(state.visitingTarget);
+  const compassOpen = Boolean(orbitCompassEl?.classList.contains('open'));
+  const anyDockOpen = ['lanternDock', 'lanternReplyCard', 'dandelionDock', 'dandelionListenHint', 'dandelionReplyCard', 'twinDock', 'companionReplyCard', 'memoryRewindBanner', 'relicSlipCard', 'morningMailCard', 'focusBreathBar', 'starInfoCard']
+    .some((id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && el.style.display !== 'none');
+    });
+  return modalOpen || drawerOpen || genesisOpen || compassOpen || anyDockOpen;
 }
 
 // 首次 3 步极简微光引导（无遮罩、不挡山、自动感知真实交互推进，完成或关闭后永不打扰）
@@ -504,9 +507,9 @@ function wakeHud() {
       document.body.classList.add('hud-idle');
       orbitCompassEl?.classList.remove('open');
     }
-  }, 3200);
+  }, 3000);
 }
-['pointerdown', 'pointermove', 'wheel', 'keydown'].forEach((ev) => {
+['pointerdown', 'pointermove', 'touchstart', 'wheel', 'keydown'].forEach((ev) => {
   window.addEventListener(ev, wakeHud, { passive: true });
 });
 wakeHud();

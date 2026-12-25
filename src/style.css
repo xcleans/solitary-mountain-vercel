@@ -808,18 +808,38 @@ body.in-sculpt-mode .starlight-dock[data-mode="home"] {
   opacity: 0;
   pointer-events: none;
 }
-.hud-auto-fade {
-  transition: opacity 0.65s ease;
+.hud-auto-fade,
+#galaxyOriginPill,
+#galaxyLabels,
+#firstVisitGuide,
+#rangeHudPill,
+#immersionExitPill {
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
-body.hud-idle .hud-auto-fade {
-  opacity: 0.14;
+#homeAnchorTag {
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease;
 }
-body.hud-idle .starlight-dock[data-mode="home"] {
-  opacity: 0.22;
+body.hud-idle .hud-auto-fade,
+body.hud-idle #starlightDock,
+body.hud-idle #galaxyOriginPill,
+body.hud-idle #galaxyLabels,
+body.hud-idle #firstVisitGuide,
+body.hud-idle #rangeHudPill,
+body.hud-idle #immersionExitPill {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
-body.hud-idle .hud-auto-fade:hover,
-body.hud-idle .starlight-dock[data-mode="home"]:hover {
-  opacity: 1;
+body.hud-idle #homeAnchorTag {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.hud-idle .hud-top.hud-auto-fade {
+  transform: translateY(-6px);
+}
+body.hud-idle #starlightDock {
+  transform: translate(-50%, 8px);
 }
 @media (max-width: 480px) {
   .starlight-group {
@@ -1674,30 +1694,7 @@ input, textarea, [contenteditable="true"], .allow-select {
   .icon-btn { padding: 7px 10px; font-size: 12px; }
 }
 
-/* 观山沉浸自动弱化：静止 4.5s 后入口柔和隐退，触碰或悬停瞬间唤醒 */
-.hud-auto-fade {
-  transition: opacity 0.9s ease, transform 0.9s ease, filter 0.9s ease;
-}
-body.hud-idle .hud-top.hud-auto-fade {
-  opacity: 0.14;
-  transform: translateY(-4px);
-}
-body.hud-idle .hud-bottom.hud-auto-fade {
-  opacity: 0.12;
-  transform: translate(-50%, 6px);
-}
-body.hud-idle .zoom-pill.hud-auto-fade {
-  opacity: 0.14;
-}
-body.hud-idle .hud-auto-fade:hover,
-body.hud-idle .hud-auto-fade:focus-within {
-  opacity: 1 !important;
-  transform: translateY(0);
-}
-body.hud-idle .hud-bottom.hud-auto-fade:hover,
-body.hud-idle .hud-bottom.hud-auto-fade:focus-within {
-  transform: translate(-50%, 0);
-}
+/* 观山沉浸自动隐退：统一由顶部 body.hud-idle 全界面零干扰规则接管（静止 3s 后彻底淡隐，任意触碰/移动/按键 0.28s 唤醒） */
 .inline-action-btn {
   white-space: nowrap;
   flex-shrink: 0;
